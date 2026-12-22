@@ -1,0 +1,303 @@
+/* Chats space (tabs.js): sidebar of saved chats + centred conversation. T3 Code-style controls in Tandem's own theme (glass, lines, wallpaper accent). */
+#spaces [data-space=chats][aria-pressed=true]{color:rgb(var(--acc));background:#9d86ff24}
+#spaces [data-space=chats].busy:after{content:'';width:6px;height:6px;border-radius:50%;background:rgb(var(--acc));margin-left:-2px;animation:cxPulse 1.2s ease-in-out infinite}
+@keyframes cxPulse{0%,55%{opacity:1;animation-timing-function:steps(3)}75%,90%{opacity:.35;animation-timing-function:steps(3)}100%{opacity:1}}
+
+html:not(.inTab) #tabPage{display:none}
+.inTab #app :is(#agentsArea,#rail,#localRail,#localFeed){display:none!important}
+#tabPage{grid-row:2;grid-column:1/-1;display:grid;grid-template-columns:262px minmax(0,1fr);min-width:0;min-height:0;overflow:hidden;border-radius:var(--r-lg,6px);
+  --a-in:#262628;--a-inb:rgba(255,255,255,.08);--a-focus:rgba(var(--acc),.45);--a-ring:rgba(var(--acc),.12);--a-bub:#2e2e30;--a-send:rgb(var(--acc));--a-sendfg:#141418;
+  --cx-line:var(--line);--cx-soft:rgba(var(--acc),.07);--cx-text:var(--fg);--cx-dim:var(--dim);--cx-accent:rgb(var(--acc))}
+#tabPage svg{flex:none}
+
+/* sidebar */
+.cxSide{display:flex;flex-direction:column;gap:8px;min-height:0;padding:12px 10px 10px;border-right:1px solid var(--cx-line);background:var(--rail,#0000001f)}
+.cxNew{display:flex;align-items:center;justify-content:center;gap:7px;height:36px;border-radius:var(--r,4px);border:1px solid var(--line2);background:var(--a-in,#ffffff0d);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer;transition:background .12s}
+.cxNew:hover{border-color:rgba(var(--acc),.5);background:rgba(var(--acc),.1)}
+.cxNew svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round}
+.cxSearch{height:32px;padding:0 10px;border-radius:var(--r,4px);border:1px solid transparent;background:var(--cx-soft);color:var(--cx-text);font:13px var(--sans);outline:none}
+.cxSearch:focus{border-color:var(--a-focus,#ffffff24)}
+.cxList{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px;margin:0 -4px;padding:0 4px;scrollbar-width:thin}
+.cxList h6,.cxMenuList h6{margin:10px 8px 4px;font:600 11px var(--sans);letter-spacing:.02em;color:#8d8f99;text-transform:none}
+.cxList h6:first-child{margin-top:2px}
+.cxItem{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;padding:7px 8px;border-radius:var(--r,4px);cursor:pointer;color:#c9cad1;outline:none}
+.cxItem:hover,.cxItem:focus-visible{background:var(--cx-soft)}
+.cxItem[aria-current=true]{background:rgba(var(--acc),.15);box-shadow:inset 2px 0 0 rgba(var(--acc),.9);color:#fff}
+.cxItem.dropOn{box-shadow:inset 0 0 0 1.5px var(--cx-accent);background:rgba(var(--acc),.1)}
+.cxIcons{display:flex;align-items:center}.cxIcons>*{margin-left:-5px}.cxIcons>:first-child{margin-left:0}
+.cxIcons svg{width:15px;height:15px}
+.cxTxt{display:grid;min-width:0}
+.cxTxt b{font:600 13px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxTxt small{font:12px/1.35 var(--sans);color:var(--cx-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxItem time{font:11px var(--sans);color:var(--cx-dim)}
+.cxBusy{width:7px;height:7px;border-radius:50%;background:var(--cx-accent);animation:cxPulse 1.2s ease-in-out infinite;margin-right:4px}
+.cxItem .cxDel{position:absolute;right:6px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:var(--r,4px);display:none;place-items:center;color:var(--cx-dim);background:var(--a-bg,#26272c);font-size:15px;line-height:1;cursor:pointer}
+.cxItem:hover .cxDel,.cxItem:focus-within .cxDel{display:grid}
+.cxItem .cxDel:hover{color:#ffb4ab}
+.cxSaved{font:11px var(--sans);color:var(--cx-dim);padding:2px 8px;opacity:.75}
+.cxNone{color:var(--cx-dim);font:13px var(--sans);padding:10px}
+
+/* conversation */
+.cxMain{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-width:0;min-height:0}
+#tabPage.noChat :is(.cxHead,.cxComposer,.cxStatus){display:none}
+#tabPage.noChat .cxMain{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);grid-template-areas:"log"}
+#tabPage.noChat :is(.cxPanes,.cxLogHead){display:none}
+.cxHead{display:flex;align-items:center;gap:8px;min-height:50px;box-sizing:border-box;padding:7px 16px;border-bottom:1px solid var(--cx-line);flex-wrap:wrap}
+.cxName{width:15em;min-width:6em;max-width:40%;background:none;border:1px solid transparent;border-radius:var(--r,4px);padding:5px 7px;color:var(--cx-text);font:650 14px var(--sans)}
+.cxName:hover,.cxName:focus{border-color:var(--line2);outline:none}
+.cxHead .sp,.cxBar .sp{flex:1}
+.cxShare{height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 12px var(--sans);cursor:pointer}
+.cxShare:hover{background:var(--cx-soft)}
+
+.cxFeed{overflow:auto;outline:none;scrollbar-gutter:stable both-edges;overscroll-behavior:contain}
+.cxCol{max-width:780px;margin:0 auto;padding:22px 24px 8px;display:flex;flex-direction:column;gap:22px;min-height:100%;box-sizing:border-box}
+.cxEmpty{margin:auto;max-width:440px;text-align:center;color:var(--cx-dim);font:14px/1.6 var(--sans)}
+.cxEmpty h2{margin:0 0 6px;color:var(--cx-text);font:650 22px var(--sans)}
+.cxEmpty b{color:var(--cx-text)}
+.cxStart{margin-top:14px;height:38px;padding:0 18px;border-radius:var(--r,4px);background:var(--a-send,rgb(var(--acc)));color:var(--a-sendfg,#17161c);font:650 13px var(--sans);cursor:pointer}
+.cxMsg{font:14.5px/1.65 var(--sans);color:var(--cx-text);overflow-wrap:anywhere}
+/* Your message: the box hugs the text; time and actions sit under it on hover and take no room. */
+.cxMsg.you{position:relative;align-self:flex-end;max-width:min(620px,86%);margin-bottom:10px}
+.cxMsg.you .md{width:fit-content;margin-left:auto;padding:8px 12px 7px;border-radius:var(--r-lg,6px);background:color-mix(in srgb,rgb(var(--acc)) 17%,#1b1c21);border:1px solid rgba(var(--acc),.3);color:#f4f5f8;line-height:1.5}
+.cxMsg .md{white-space:normal}
+.cxMsg .md>:first-child{margin-top:0}.cxMsg .md>:last-child{margin-bottom:0}
+.cxWho{display:flex;align-items:center;gap:7px;margin-bottom:4px;font:600 12.5px var(--sans);color:rgb(var(--acc))}
+.cxWho svg{width:16px;height:16px}
+.cxModelId{font-weight:500;color:var(--cx-dim)}
+.cxMsg[data-provider=claude] .cxWho{color:#f6a585}
+.cxMsg[data-provider=codex] .cxWho{color:#a9caff}
+.cxMsg[data-provider=local] .cxWho{color:#87dfcd}
+.cxMsg.agentMsg{padding-left:12px;border-left:2px solid var(--line2)}
+.cxMsg .xMeta{display:flex;gap:12px;align-items:center;margin-top:5px;font:11.5px var(--sans);color:var(--cx-dim)}
+.cxMsg.you .xMeta{position:absolute;top:100%;right:0;height:22px;margin:0;padding-right:2px;white-space:nowrap;justify-content:flex-end}
+.xMeta button{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.xMeta button:hover{color:var(--cx-text)}
+.xErr{color:#ffb4ab}
+.cxDots{display:inline-flex;gap:4px;vertical-align:middle;margin-right:8px}
+.cxDots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3;animation:cxDot 1s infinite}
+.cxDots i:nth-child(2){animation-delay:.15s}.cxDots i:nth-child(3){animation-delay:.3s}
+@keyframes cxDot{0%,55%{opacity:1;animation-timing-function:steps(3)}75%,90%{opacity:.35;animation-timing-function:steps(3)}100%{opacity:1}}
+.cxNote{color:var(--cx-dim);font-size:13px}
+
+.cxStatus{max-width:780px;width:100%;margin:0 auto;padding:0 28px 4px;min-height:18px;font:12px var(--sans);color:var(--cx-dim);box-sizing:border-box}
+.cxComposer{max-width:780px;width:calc(100% - 32px);margin:0 auto 14px;box-sizing:border-box;border:1px solid var(--a-inb,var(--line2));border-radius:var(--r-lg,6px);background:var(--a-in,#ffffff0b);transition:border-color .12s,box-shadow .12s}
+.cxComposer:focus-within{border-color:var(--a-focus,#ffffff38);box-shadow:0 0 0 3px var(--a-ring,transparent)}
+.cxComposer textarea{display:block;width:100%;box-sizing:border-box;min-height:52px;max-height:240px;padding:13px 16px 4px;resize:none;background:none;border:0;outline:none;color:var(--cx-text);font:14.5px/1.5 var(--sans)}
+.cxBar{display:flex;align-items:center;gap:6px;padding:6px 8px 8px 10px;flex-wrap:wrap}
+.cxPill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--r,4px);border:1px solid transparent;color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;background:none}
+.cxPill:hover{background:var(--cx-soft);color:var(--cx-text)}
+.cxPill svg{width:14px;height:14px}
+.cxPill .chev{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;opacity:.7}
+#tabPage:not(.isGroup) .cxTalkWrap,#tabPage.isTeam .cxTalkWrap,#tabPage [hidden]{display:none!important}
+.cxMode{border-color:var(--cx-line)}
+.cxTalkWrap{display:inline-flex;align-items:center;border-radius:var(--r,4px);border:1px solid rgba(var(--acc),.4)}
+.cxTalk{color:rgb(var(--acc));padding-right:4px}
+.cxRounds{background:none;border:0;color:rgb(var(--acc));font:600 12px var(--sans);padding:0 6px 0 0;cursor:pointer;outline:none}
+.cxRounds option{background:#1b1c20}
+.cxStop{height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid #ff9a8a55;color:#ffb4ab;font:600 12px var(--sans);cursor:pointer}
+.cxStop[hidden]{display:none}
+.cxSend{width:32px;height:32px;border-radius:var(--r,4px);display:grid;place-items:center;background:var(--a-send,var(--fg));color:var(--a-sendfg,#141418);cursor:pointer;transition:filter .12s}
+.cxSend:hover{filter:brightness(1.12)}
+
+/* menu */
+.cxMenu{--a-in:#141417;--a-inb:rgba(255,255,255,.1);--a-bg:rgba(23,23,25,.96);--a-send:rgb(var(--acc));--a-sendfg:#141418}
+.cxMenu{position:fixed;z-index:951;display:flex;flex-direction:column;padding:6px;border-radius:var(--r-lg,6px);background:var(--a-bg,#1a1a1e);border:1px solid var(--line2);box-shadow:0 16px 44px #0009;color:var(--fg);backdrop-filter:blur(18px);font:13px var(--sans);box-sizing:border-box}
+.cxMenu[hidden]{display:none}
+.cxMenuQ{height:32px;flex:none;margin:0 0 4px;padding:0 10px;border-radius:var(--r,4px);border:1px solid var(--a-inb,#ffffff1a);background:var(--a-in,#101013);color:inherit;font:inherit;outline:none}
+.cxMenuQ[hidden]{display:none}
+.cxMenuList{overflow:auto;min-height:0;scrollbar-width:thin}
+.cxMenuList h6{margin:8px 8px 3px}
+.cxMenuList h6:first-child{margin-top:2px}
+.cxOpt{display:flex;align-items:center;gap:9px;width:100%;padding:7px 9px;border-radius:var(--r,4px);text-align:left;color:inherit;font:inherit;cursor:pointer;background:none;border:0}
+.cxOpt:hover,.cxOpt:focus{background:rgba(var(--acc),.12);outline:none}
+.cxOpt svg{width:15px;height:15px}
+.cxOpt .cxGrp{stroke:currentColor;stroke-width:1.5;fill:none}
+.cxOptL{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxOpt small{color:#8d8f99;font-size:11.5px;white-space:nowrap}
+.cxOpt.more{color:#8d8f99;font-size:12px}
+.xDot{width:9px;height:9px;border-radius:50%;background:#87dfcd;display:inline-block;flex:none}
+.xDot.agent{background:none;border:2px solid #87dfcd;width:7px;height:7px}
+
+
+@media(max-width:1000px){#tabPage{grid-template-columns:210px minmax(0,1fr)}.cxCol{padding-inline:16px}}
+@media(prefers-reduced-motion:reduce){.cxDots i,.cxBusy,#spaces [data-space=chats].busy:after{animation:none}}
+
+/* Layout like Agents: chat list (rail) | conversation | Agents' own side panel (#logDock, moved here while Chats
+   is open). Group chats in Split view get one pane per member; Unified shows one conversation. */
+#app #tabPage.panel{background:none;border:0;border-radius:0;backdrop-filter:none;box-shadow:none;gap:8px;overflow:visible;
+  grid-template-columns:var(--side-w,262px) minmax(0,1fr) var(--dock-w,minmax(380px,27%));
+  --cx-panel:var(--paper,#18181b);--cx-pborder:var(--line)}
+#app #tabPage.panel.logOff,#app #tabPage.panel.noChat{grid-template-columns:var(--side-w,262px) minmax(0,1fr)}
+#app #tabPage.panel.sideOff{grid-template-columns:minmax(0,1fr) var(--dock-w,minmax(380px,27%))}
+#app #tabPage.panel.sideOff:is(.logOff,.noChat){grid-template-columns:minmax(0,1fr)}
+#tabPage.sideOff .cxSide,#tabPage:is(.logOff,.noChat) #logDock{display:none!important}
+#tabPage #logDock{grid-column:auto;grid-row:auto;min-height:0;min-width:0}
+#pane-chatlog{overflow:auto;min-height:0;scrollbar-width:thin}
+#pane-chatlog:not(.on){display:none}
+.cxDockCol{display:flex;flex-direction:column;gap:14px;padding:12px 14px}
+.cxDockCol .cxMsg{font-size:13.5px;line-height:1.55}
+.cxDockCol .cxMsg.you{max-width:92%}
+.cxToNote{font-style:italic}
+.live #app #tabPage{--cx-panel:rgba(12,13,17,var(--wall-shade,.33));--cx-pborder:#ffffff2b;--a-bub:#14151b80;--cx-dim:#c4c6cd}
+#tabPage .cxSide{background:var(--rail);border:1px solid var(--line);border-radius:var(--panel-radius,6px)}
+#tabPage :is(.cxPane,.cxComposer),#tabPage.split .cxHead{background:var(--cx-panel);border:1px solid var(--cx-pborder);border-radius:var(--panel-radius,6px);overflow:hidden}
+
+.cxMain{grid-template-areas:"head" "pipe" "log" "status" "comp";grid-template-rows:auto auto minmax(0,1fr) auto auto}
+.cxPipe{grid-area:pipe}
+.cxHead{grid-area:head}.cxPanes{grid-area:panes}.cxFeed{grid-area:log}.cxStatus{grid-area:status}.cxComposer{grid-area:comp}
+#tabPage:not(.split) .cxPanes,#tabPage.split .cxFeed{display:none}
+#tabPage.split .cxMain{grid-template-areas:"head" "pipe" "panes" "status" "comp"!important;grid-template-rows:auto auto minmax(0,1fr) auto auto!important;row-gap:8px}
+#tabPage.split .cxHead{min-height:44px}
+#tabPage.split .cxStatus{max-width:none;margin:0;padding:0 8px}
+.cxPanes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(290px,1fr);gap:8px;min-height:0;overflow-x:auto;scrollbar-width:thin}
+.cxPane{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
+.cxPane>header{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border-bottom:1px solid var(--line);background:#0d0e1140}
+.cxPanePick{display:inline-flex;align-items:center;gap:7px;min-width:0;height:28px;padding:0 9px;border-radius:var(--r,4px);color:var(--cx-text);font:650 14px var(--sans);cursor:pointer}
+.cxPanePick:hover{background:var(--cx-soft)}
+.cxPanePick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxPanePick svg{width:16px;height:16px}
+.cxPanePick .chev{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;opacity:.6}
+.cxPane[data-provider=claude] .cxPanePick>svg:first-child{color:var(--coral)}
+.cxPane>header small{font:11.5px var(--sans);color:var(--cx-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cxPane>header .sp{flex:1}
+.cxPaneX{width:24px;height:24px;border-radius:var(--r,4px);display:grid;place-items:center;color:var(--cx-dim);font-size:16px;line-height:1;cursor:pointer}
+.cxPaneX:hover{background:#ffffff14;color:#ffb4ab}
+.cxPaneFeed{overflow:auto;min-height:0;scrollbar-width:thin;overscroll-behavior:contain}
+.cxPaneCol{display:flex;flex-direction:column;gap:14px;padding:12px 14px}
+.cxPaneEmpty{margin:24px auto;color:var(--cx-dim);font:13px var(--sans);text-align:center}
+.cxPane .cxMsg{font-size:14px}
+.cxPane .cxMsg:not(.you) .cxWho{display:none}
+.cxPane .cxMsg.agentMsg{padding-left:0;border-left:0}
+.cxPaneForm{display:flex;align-items:flex-end;gap:6px;margin:0 8px 8px;padding:6px 6px 6px 12px;border:1px solid var(--a-inb);border-radius:var(--r-lg,6px);background:var(--a-in)}
+.cxPaneForm:focus-within{border-color:var(--a-focus)}
+.cxPaneForm textarea{flex:1;min-height:22px;max-height:160px;padding:4px 0;resize:none;background:none;border:0;outline:none;color:var(--cx-text);font:13.5px/1.5 var(--sans)}
+.cxPaneForm .cxSend{width:28px;height:28px}
+.live #app #tabPage :is(.cxComposer,.cxPaneForm){background:rgba(18,19,23,.67)}
+.live #app #tabPage :is(.cxCol,.cxPaneCol,.cxDockCol,.cxHead,.cxPane>header){text-shadow:0 1px 2px #000a}
+.live #app #tabPage .cxMsg .md{color:#fafafa}
+.live #app #tabPage :is(.cxMain,.cxPane):focus-within{border-color:rgba(var(--wall-acc,161,180,203),.6)}
+@media(max-width:1250px){#app #tabPage.panel:not(.logOff,.noChat,.sideOff){grid-template-columns:var(--side-w,220px) minmax(0,1fr) var(--dock-w,minmax(300px,30%))}#app #tabPage.panel:is(.logOff,.noChat):not(.sideOff){grid-template-columns:var(--side-w,220px) minmax(0,1fr)}}
+
+/* Two layouts, one frame: chat list | conversation (Unified) or a pane per model (Split) | group chat,
+   with the message box as its own panel underneath. */
+#tabPage:not(.split) :is(.cxHead,.cxPipe,.cxFeed){background:var(--cx-panel);border:1px solid var(--cx-pborder);border-bottom:0}
+#tabPage:not(.split) .cxHead{border-radius:var(--panel-radius,6px) var(--panel-radius,6px) 0 0;border-bottom:1px solid var(--cx-line)}
+#tabPage:not(.split) .cxPipe{border-top:0;border-bottom:1px solid var(--cx-line)}
+#tabPage:not(.split) .cxFeed{border-top:0;border-bottom:1px solid var(--cx-pborder);border-radius:0 0 var(--panel-radius,6px) var(--panel-radius,6px)}
+#tabPage.split .cxPipe{background:var(--cx-panel);border:1px solid var(--cx-pborder);border-radius:var(--panel-radius,6px)}
+#app #tabPage .cxComposer{max-width:none;width:100%;margin:0;border-radius:var(--panel-radius,6px);overflow:visible}
+#app #tabPage .cxStatus{max-width:none;margin:0;padding:2px 10px;min-height:20px}
+.cxReview:not([hidden]){margin:10px 12px 0}
+.cxHead{flex-wrap:nowrap;min-width:0}
+.cxName{flex:0 1 15em}
+.cxFolder{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;line-height:28px;border-color:var(--cx-line)}
+.cxTabs{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto}
+.cxTabList{display:flex;gap:3px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.cxTab{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 10px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;white-space:nowrap}
+.cxTab svg{width:13px;height:13px}
+.cxTab:hover{background:var(--cx-soft)}
+.cxTab[aria-selected=true]{color:var(--cx-text);background:rgba(var(--acc),.14)}
+.cxGo{flex:none;width:28px;height:28px;border-radius:var(--r,4px);color:var(--cx-text);font:600 18px/1 var(--sans);cursor:pointer}
+.cxGo:hover{background:var(--cx-soft)}
+/* Two panes fit side by side; more loop left and right. */
+.cxPanes{grid-auto-columns:calc((100% - 8px)/2);scrollbar-width:none}
+#tabPage:not(.isGroup) .cxPanes{grid-auto-columns:100%}
+.cxTo{display:contents}
+.cxToChip{display:inline-flex;align-items:center;height:30px;border-radius:var(--r,4px);border:1px solid var(--cx-line);background:var(--cx-soft);color:var(--cx-text);font:600 12.5px var(--sans);max-width:260px;min-width:0}
+.cxToChip[data-on=false]{color:var(--cx-dim);background:none;border-style:dashed}
+.cxToChip>button{color:inherit;font:inherit;cursor:pointer}
+.cxToChip>button:first-child{display:inline-flex;align-items:center;gap:7px;height:100%;padding:0 10px;min-width:0}
+.cxToChip>button:first-child>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxToChip small{font:500 11px var(--sans);color:rgb(var(--acc));white-space:nowrap}
+.cxToChip svg{width:14px;height:14px}
+.cxToChip .chev{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;opacity:.7}
+.cxToChip .cxChipX{width:24px;height:100%;margin-left:-6px;color:var(--cx-dim);font-size:15px;line-height:1}
+.cxToChip .cxChipX:hover{color:#ffb4ab}
+.cxToAll{height:28px;padding:0 8px;color:rgb(var(--acc));font:600 12px var(--sans);cursor:pointer}
+#tabPage button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
+.cxGate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px solid rgba(var(--acc),.4);border-radius:var(--r,4px);background:rgba(var(--acc),.08);font:13px var(--sans)}
+.cxGate span{flex:1;min-width:12em;color:var(--cx-dim)}
+.cxGate button{height:32px;padding:0 14px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 12.5px var(--sans);cursor:pointer}
+.cxGate .go{background:rgb(var(--acc));border-color:transparent;color:#141418}
+#cxFolderDlg,#cxDiffDlg{background:#19191c;color:var(--fg);border:1px solid var(--line2);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans)}
+#cxFolderDlg::backdrop,#cxDiffDlg::backdrop{background:#0009}
+#cxFolderDlg{width:min(480px,94vw);padding:20px}
+#cxFolderDlg h2{margin:0;font-size:17px}#cxFolderDlg p{margin:6px 0 12px;color:#bbbcc4;font-size:13px}
+#cxFolderDlg input{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:var(--r,4px);border:1px solid #ffffff28;background:#101013;color:inherit;font:inherit}
+#cxFolderDlg footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#cxFolderDlg footer button{padding:7px 14px;border-radius:var(--r,4px);border:1px solid #ffffff25;color:inherit;font:inherit;cursor:pointer}
+#cxFolderDlg .primary{background:rgb(var(--acc));color:#141418;border-color:transparent}
+#cxDiffDlg{width:min(900px,94vw);max-height:84vh;padding:0;overflow:hidden}
+#cxDiffDlg[open]{display:flex;flex-direction:column}
+#cxDiffDlg header{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line2)}#cxDiffDlg .sp{flex:1}
+#cxDiffDlg header button{width:28px;height:28px;font-size:18px;color:inherit;cursor:pointer}
+#cxDiffDlg pre{margin:0;padding:12px 0;overflow:auto;font:12px/1.55 var(--mono)}
+#cxDiffDlg pre span{display:block;padding:0 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+#cxDiffDlg .add{background:#5bd18b1c;color:#a6ecc0}#cxDiffDlg .del{background:#ff8d7d1a;color:#ffb9ae}#cxDiffDlg .hunk{color:#8d8f99}
+.cxGroupHead{display:flex;align-items:center;margin-top:10px}
+.cxGroupHead:first-child{margin-top:0}
+.cxFold{flex:1;display:flex;align-items:center;gap:7px;height:30px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-text);font:600 12.5px var(--sans);cursor:pointer}
+.cxFold small{font:500 11.5px var(--sans);color:var(--cx-dim)}
+.cxFold svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;opacity:.7}
+.cxFold[aria-expanded=false] svg{rotate:-90deg}
+.cxPlus{width:30px;height:30px;border-radius:var(--r,4px);color:var(--cx-dim);font:500 18px/1 var(--sans);cursor:pointer}
+.cxFold:hover,.cxPlus:hover{background:var(--cx-soft);color:var(--cx-text)}
+.cxList .cxNone{margin:2px 8px 6px;padding:0;text-align:left;font-size:12px}
+.cxProfile{display:flex;align-items:center;border-radius:var(--r,4px)}
+.cxProfile:is(:hover,:focus-within){background:var(--cx-soft)}
+.cxPUse{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:9px;padding:7px 8px;text-align:left;color:#c9cad1;cursor:pointer}
+.cxPEdit{flex:none;height:28px;margin-right:6px;padding:0 8px;border-radius:var(--r,4px);font:600 12px var(--sans);color:var(--cx-dim);cursor:pointer;opacity:0}
+.cxProfile:hover .cxPEdit,.cxPEdit:focus-visible{opacity:1}
+.cxPEdit:hover{color:var(--cx-text);background:var(--cx-soft)}
+.cxRole{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin-right:6px}
+.cxRole>small{font:600 12px var(--sans);color:var(--cx-dim)}
+.cxMoreWork{width:30px;padding:0!important}
+#tabPage.isTeam .cxAdd{display:none}
+.cxBar{flex-wrap:wrap}
+/* One space: Sandbox. The other buttons stay for the code that opens those pages. */
+#app #spaces :is([data-space=agents],[data-space=local]){display:none!important}
+.cxMore{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:8px;border-top:1px solid var(--cx-line)}
+.cxMore button{height:32px;padding:0 10px;border-radius:var(--r,4px);text-align:left;color:var(--cx-dim);font:600 12.5px var(--sans);cursor:pointer}
+.cxMore button:hover{background:var(--cx-soft);color:var(--cx-text)}
+#tHome .homeMain nav>[data-go=chats]{grid-column:1/-1}
+#tHome .homeMain nav>:is([data-go=agents],[data-go=local]){display:none}
+@media(max-width:900px){#app #tabPage.panel:not(.sideOff){grid-template-columns:190px minmax(0,1fr)}#tabPage #logDock{display:none!important}.cxFolder{display:none}.cxPanes{grid-auto-columns:100%}}
+/* Codex and Claude: state, limits and controls */
+.cxMain{grid-template-areas:"head" "use" "pipe" "log" "status" "comp";grid-template-rows:auto auto auto minmax(0,1fr) auto auto}
+.cxUseBar{grid-area:use;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));background:var(--cx-panel);border:1px solid var(--cx-pborder);border-block:0 1px;border-bottom-color:var(--cx-line)}
+#tabPage.split .cxUseBar{display:none}
+.cxUse{--a-acc:#8fb8f5;--a-fg:var(--cx-text);--a-dim:var(--cx-dim);min-width:0;padding:9px 16px 10px;box-shadow:-1px 0 var(--cx-line)}
+.cxUse.claude{--a-acc:var(--coral)}
+.cxUse[hidden]{display:none}
+.cxUseTop{display:flex;align-items:center;gap:6px;min-width:0;height:28px;margin-bottom:5px}
+.cxUseName{display:inline-flex;align-items:center;gap:7px;flex:none;font:650 14px var(--sans);color:var(--cx-text)}
+.cxUseName svg{width:16px;height:16px;color:var(--a-acc)}
+.cxUseState{min-width:0;margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px var(--sans)}
+.cxUseTop .sp{flex:1}
+.cxUseTop .pk{flex:0 1 auto;min-width:0;height:26px;padding:0 7px;font-size:12px}
+:is(.cxUsePermit,.cxUseCtx){display:inline-flex;align-items:center;gap:5px;flex:none;height:26px;padding:0 6px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer}
+:is(.cxUsePermit,.cxUseCtx):hover{background:var(--cx-soft);color:var(--cx-text)}
+:is(.cxUsePermit,.cxUseCtx):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
+:is(.cxUsePermit,.cxUseCtx)[hidden]{display:none}
+.cxUsePermit[data-mode=full]{color:#ffab98}
+.cxUseCtx svg{width:16px;height:16px}
+.cxUse .meters{padding:0;gap:16px}
+.cxPane:has(>.cxUse){grid-template-rows:auto auto minmax(0,1fr) auto}
+.cxPane>.cxUse{padding:8px 12px 9px;border-bottom:1px solid var(--line);box-shadow:none}
+.cxPane .cxUseName{display:none}.cxPane .cxUseState{margin-left:0}
+#tabPage.noChat .cxUseBar{display:none}
+#tabPage .cxUse{background:none}
+.cxUse .mcheck{margin-block:-4px}
+.cxUseTop .pk>svg:first-child{display:none}
+.cxUseTop select.effort+.pk,.cxUseState{flex:none}
+/* The Display tab's size button: the panel takes the whole width. */
+#app #tabPage.panel.dockFull:not(.logOff,.noChat){grid-template-columns:minmax(0,1fr)}
+#tabPage.dockFull:not(.logOff,.noChat)>:is(.cxSide,.cxMain){display:none}
+
+/* Copy, Stop and Steer are always visible, not only on hover. */
+.cxMsg .xMeta button{color:var(--cx-text);opacity:.78;padding:2px 0}.cxMsg .xMeta button:hover{opacity:1;text-decoration:underline;text-underline-offset:3px}
+.cxMsg.you{margin-bottom:24px}
+.cxMsg .xMeta .cxStopOne{opacity:1;color:var(--red);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:3px;padding:2px 9px;font-weight:600}.cxMsg .xMeta .cxStopOne:hover{background:#ff9a8a1f;text-decoration:none}
+.cxSteer{height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--line);background:none;color:var(--cx-text);font:600 12px var(--sans);cursor:pointer}
+.cxSteer{color:rgb(var(--acc));border-color:rgba(var(--acc),.45)}.cxSteer:hover{background:rgba(var(--acc),.12)}.cxSteer[hidden]{display:none}
+.cxActs{display:flex;gap:6px;align-items:center;margin-left:auto;flex:none}

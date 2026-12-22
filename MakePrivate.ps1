@@ -1,0 +1,72 @@
+$ErrorActionPreference="Stop"
+Set-Location $PSScriptRoot
+New-Item -ItemType Directory -Force PrivateSetup | Out-Null
+# Package separately so a running desktop never locks the build output.
+# Static CRT: a clean Windows has no VC++ Redistributable (vcruntime140.dll).
+$ver=([regex]'AssemblyVersion\("([\d.]+)"\)').Match([IO.File]::ReadAllText("$PWD\AgentBoard.cs")).Groups[1].Value
+if(!$ver){throw 'App version not found in AgentBoard.cs'}
+if((Get-Content -Raw board\version.json | ConvertFrom-Json).version+'.0' -ne $ver){throw 'board\version.json and AgentBoard.cs have different versions'}
+$env:RUSTFLAGS="-C target-feature=+crt-static"
+# Keep this PC's folder names out of the program.
+$cargo=if($env:CARGO_HOME){$env:CARGO_HOME}else{"$HOME\.cargo"}
+if("$cargo$PWD" -notmatch ' '){$env:RUSTFLAGS+=" --remap-path-prefix=$cargo=cargo --remap-path-prefix=$PWD=tandem"}
+# Version info so Task Manager and file properties show "Tandem Core" instead of a bare file name.
+$rc=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter rc.exe -ErrorAction SilentlyContinue | ? FullName -match '\\x64\\' | Sort-Object FullName | Select-Object -Last 1
+if($rc){
+ $res="$PWD\PrivateSetup\tandem-core-$ver.res"
+ if(!(Test-Path $res)){
+  $v=$ver.Replace('.',',')
+@"
+1 VERSIONINFO FILEVERSION $v PRODUCTVERSION $v FILEOS 0x40004 FILETYPE 1
+BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904B0" BEGIN
+VALUE "CompanyName", "Tandem"
+VALUE "FileDescription", "Tandem Core"
+VALUE "FileVersion", "$ver"
+VALUE "OriginalFilename", "tandem-core.exe"
+VALUE "ProductName", "Tandem"
+VALUE "ProductVersion", "$ver"
+END END BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END END
+"@ | Set-Content -Encoding ascii "$PWD\PrivateSetup\tandem-core.rc"
+  & $rc.FullName /nologo /fo $res "$PWD\PrivateSetup\tandem-core.rc"
+  if($LASTEXITCODE){throw 'Version resource failed'}
+ }
+ $env:RUSTFLAGS+=" -C link-arg=$res"
+}else{Write-Warning 'rc.exe not found: tandem-core.exe ships without version info'}
+& cargo build --release --locked --manifest-path core\Cargo.toml --target-dir PrivateSetup\cargo-target --bin tandem-core
+if($LASTEXITCODE){throw "Installer core compile failed"}
+$base=Join-Path $PWD ("PrivateSetup\"+(Get-Date -Format yyyyMMdd-HHmmss))
+$d="$base\app"
+New-Item -ItemType Directory -Path "$d\board\icon","$d\tandem-sync" | Out-Null
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /r:System.Web.Extensions.dll /r:WPF\UIAutomationClient.dll /r:WPF\UIAutomationTypes.dll /r:WPF\WindowsBase.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.Web.WebView2.Core.dll /win32icon:board\icon\tandem.ico "/out:$d\Tandem.exe" AgentBoard.cs PageView.cs Wallpaper.cs FrameSurface.cs SceneWindow.cs ComputerControl.cs
+if($LASTEXITCODE){throw "Desktop compile failed"}
+Copy-Item Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.WinForms.dll,WebView2Loader.dll $d
+$node=(Get-Command node.exe).Source
+Copy-Item $node $d
+Copy-Item (Join-Path (Split-Path $node) LICENSE) "$d\Node-LICENSE.txt"
+Copy-Item LICENSE,NOTICE,THIRD-PARTY-NOTICES.txt $d
+$runtime = 'run.mjs versions.mjs versions.js versions.css github.mjs version.json connect.js connect.mjs ai.css ai.js archive.js asks.css asks.js carousel.js chat-log.mjs checkpoints.mjs core.mjs crossagent.mjs extras.mjs fun.css fun.js fun.mjs gpu.mjs helpers.css helpers.js index.html library.css library.js menus.css menus.js profiles.js library.mjs local-agent.mjs local-duo.css local-duo.js local-chat.mjs local-history.css local-history.js local-history.mjs localproxy.mjs mobile.html model-tools.mjs parallel.mjs pc-glow.ps1 pc-helper.ps1 pc-mcp.mjs picker.css picker.js providers.mjs runtime.mjs server.mjs spelling.js spelling.mjs surface.css surface.js tabs.css tabs.js tandem-tools.mjs team-dialog.css team-dialog.js team-view.css team-view.js team.mjs tool-loop.mjs vault.css vault.js vault.mjs' -split ' '
+New-Item -ItemType Directory -Force -Path "$d\board\skills" | Out-Null
+Copy-Item -Recurse -LiteralPath "board\skills\ask-user" -Destination "$d\board\skills\ask-user"
+Copy-Item -Recurse -LiteralPath "board\canvas" -Destination "$d\board\canvas"
+foreach ($name in $runtime) { Copy-Item -LiteralPath "board\$name" -Destination "$d\board" }
+New-Item -ItemType Directory -Path "$d\core\target\release" | Out-Null
+Copy-Item -LiteralPath 'PrivateSetup\cargo-target\release\tandem-core.exe' -Destination "$d\core\target\release"
+Copy-Item board\icon\tandem.ico,board\icon\tandem.png,board\icon\tandem.svg "$d\board\icon"
+Copy-Item tandem-sync\sync.mjs "$d\tandem-sync"
+'Tandem desktop for Windows x64. Launch Tandem.exe. Requires Microsoft Edge WebView2 Runtime. Node.js is included. For Qwen or DeepSeek open Local models and enter the address of your local OpenAI-compatible server, then Find models. Models and model servers are separate. Codex and Claude Code require their respective CLIs on PATH and your own sign-in. Wallpaper Engine and ffmpeg are optional. Install Wallpaper Engine separately through Steam, start it, then open Appearance > Live wallpaper > Refresh. Phone access is disabled. To uninstall use Settings > Apps > Installed apps > Tandem > Uninstall, or run Uninstall.exe in this folder; you can keep or delete your chats and settings. Downloaded local models are kept.' | Set-Content "$d\README.txt"
+function SetupInfo($title,$file){
+ "[assembly:System.Reflection.AssemblyTitle(""$title"")][assembly:System.Reflection.AssemblyProduct(""Tandem"")][assembly:System.Reflection.AssemblyCompany(""Tandem"")][assembly:System.Reflection.AssemblyVersion(""$ver"")][assembly:System.Reflection.AssemblyFileVersion(""$ver"")]" | Set-Content -Encoding utf8 $file
+}
+SetupInfo 'Tandem Uninstall' "$base\UninstallInfo.cs"
+SetupInfo 'Tandem Setup' "$base\SetupInfo.cs"
+# Same source without the payload: the uninstaller that Installed apps runs.
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /win32icon:board\icon\tandem.ico "/out:$d\Uninstall.exe" TandemSetup.cs "$base\UninstallInfo.cs"
+if($LASTEXITCODE){throw "Uninstaller compile failed"}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($d,"$base\payload.zip")
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /win32icon:board\icon\tandem.ico "/resource:$base\payload.zip,payload.zip" "/out:$base\TandemSetup.exe" TandemSetup.cs "$base\SetupInfo.cs"
+if($LASTEXITCODE){throw "Setup compile failed"}
+$p=Start-Process -FilePath "$base\TandemSetup.exe" -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait
+if($p.ExitCode){throw "Extraction failed"}
+Get-ChildItem $d -File -Recurse | ForEach-Object {if((Get-FileHash $_.FullName).Hash -ne (Get-FileHash ($_.FullName.Replace($d,"$base\Verify"))).Hash){throw "Hash mismatch"}}
+$base

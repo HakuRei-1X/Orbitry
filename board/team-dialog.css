@@ -1,0 +1,39 @@
+/* Team setup (team-dialog.js): planner, builders and auditor joined top to bottom. */
+#teamDlg{width:min(520px,94vw);max-height:88vh;overflow:auto;padding:22px;box-sizing:border-box;background:#17171a;color:var(--fg);border:1px solid var(--line2);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans);scrollbar-width:thin}
+#teamDlg::backdrop{background:#0009}
+#teamDlg h2{margin:0;font-size:18px}
+#teamDlg p{margin:0;color:#b4b6bf;font-size:13px}
+#teamDlg .tdFolder{display:flex;align-items:baseline;gap:9px;margin:10px 0 18px;font-size:12px;color:#8d8f99;min-width:0}
+#teamDlg .tdFolder span{flex:none}
+#teamDlg code{font:12px var(--mono);color:#c9cad1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#teamDlg section{position:relative;display:grid;grid-template-columns:14px minmax(0,1fr);gap:14px;padding-bottom:18px}
+#teamDlg section:not(:last-child):before{content:'';position:absolute;left:6px;top:20px;bottom:-5px;border-left:2px dashed rgba(var(--acc),.4)}
+#teamDlg .tdNode{width:14px;height:14px;margin-top:4px;box-sizing:border-box;border-radius:var(--r,4px);border:2px solid rgb(var(--acc));background:#17171a;z-index:1}
+#teamDlg section[data-role=builder] .tdNode{background:rgb(var(--acc))}
+#teamDlg h3{margin:0;font:650 14px var(--sans)}
+#teamDlg .tdSlots{display:grid;gap:6px;margin-top:8px}
+#teamDlg .tdSlot{display:flex;gap:6px;align-items:center}
+#teamDlg select{height:34px;min-width:0;padding:0 10px;border-radius:var(--r,4px);border:1px solid var(--line2);background-color:#101013;color:inherit;font:13px var(--sans)}
+#teamDlg .tdSlot select{flex:1}
+#teamDlg button{border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:inherit;font:600 12px var(--sans);padding:7px 12px;cursor:pointer}
+#teamDlg button:hover:not(:disabled){background:rgba(var(--acc),.1)}
+#teamDlg button:disabled{opacity:.45;cursor:default}
+#teamDlg .tdX{width:34px;height:34px;padding:0;font-size:16px;color:#a9abb5}
+#teamDlg .tdAdd{margin-top:6px;border-style:dashed}
+#teamDlg .tdNote{margin-top:8px;font-size:12px;color:#9b9da7}
+#teamDlg details{margin-top:8px}
+#teamDlg summary{width:max-content;cursor:pointer;font-size:12px;color:#a9abb5}
+#teamDlg summary i{margin-left:8px;font-style:normal;color:rgb(var(--acc))}
+#teamDlg textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:9px 10px;resize:vertical;border-radius:var(--r,4px);border:1px solid var(--line2);background:#101013;color:inherit;font:13px/1.5 var(--sans)}
+#teamDlg .tdText{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+#teamDlg .tdText small{color:#8d8f99;font-size:11.5px}
+#teamDlg .tdOpts{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;padding-top:14px;border-top:1px solid var(--line)}
+#teamDlg .tdOpts label{display:flex;align-items:center;gap:8px;font-size:13px}
+#teamDlg .tdCheck{cursor:pointer}
+#teamDlg .tdCheck input{accent-color:rgb(var(--acc));width:16px;height:16px;margin:0}
+#teamDlg p.tdErr{margin-top:12px;color:#ffb4ab}
+#teamDlg footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#teamDlg footer .primary{background:rgb(var(--acc));border-color:transparent;color:#141418}
+#teamDlg footer .primary:hover:not(:disabled){background:rgb(var(--acc));filter:brightness(1.1)}
+#teamDlg :is(button,select,textarea,summary,input):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}
+#teamDlg [hidden]{display:none!important}

@@ -1,0 +1,20 @@
+#helperBox{position:fixed;left:18px;top:70px;z-index:8000;width:min(360px,42vw);max-height:40vh;overflow:auto;padding:10px 12px;border-radius:var(--r-lg,6px);background:#17181eee;border:1px solid #ffffff1a;box-shadow:0 12px 40px #0009;color:#dfe0e6;font:12.5px/1.45 var(--sans);backdrop-filter:blur(12px);scrollbar-width:thin}
+.atHome #helperBox{display:none}
+#helperBox header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#helperBox header small{color:#9a9ca6}
+#helperBox .hlpClear{margin-left:auto;all:unset;margin-left:auto;cursor:pointer;color:#9a9ca6;font-size:11.5px}
+#helperBox .hlpClear:hover{color:#fff}
+.hlp{border-top:1px solid #ffffff10;padding:6px 0}
+.hlp summary{display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none;min-width:0}
+.hlp summary::-webkit-details-marker{display:none}
+.hlpArrow{color:#777}
+.hlpQ{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#c9cad2}
+.hlpState{flex:none;font-size:11px;color:#9a9ca6}
+.hlp.running .hlpState{color:rgb(var(--acc))}
+.hlp.done .hlpState{color:#5bd18b}
+.hlp.failed .hlpState,.hlp.stopped .hlpState{color:#e8877a}
+.hlpStop{all:unset;cursor:pointer;font:600 11px var(--sans);padding:2px 8px;border-radius:var(--r,4px);border:1px solid #ffffff22;color:#e8877a}
+.hlpStop:hover{border-color:#e8877a}
+.hlpBody{margin-top:6px;color:#b9bac3}
+.hlpBody p{margin:0 0 6px;overflow-wrap:anywhere}
+.hlpRes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;padding:6px 8px;border-radius:var(--r,4px);background:#101115;color:#e4e5ea}

@@ -1,0 +1,64 @@
+﻿#funAI{width:1000px;max-width:95vw;height:min(750px,90vh);margin:auto;padding:0;background:#171715;color:#f4f2ec;border:1px solid #484843;border-radius:var(--r-lg,6px);font:15px "Segoe UI",sans-serif}
+#funAI::backdrop{background:#000a}
+#funAI[open]{display:grid;grid-template-columns:235px minmax(0,1fr);grid-template-rows:100%}
+#funAI [hidden]{display:none!important}
+#funAI :where(aside,main,.cardEditor){display:flex;flex-direction:column;min-height:0;min-width:0;padding:20px;gap:14px}
+#funAI aside{background:#20201e;border-right:1px solid #ffffff0e}
+#funAI :is(header,footer,.funConfig,main form,section button){display:flex;align-items:center;gap:9px}
+#funAI header,#funAI footer{justify-content:space-between;font-weight:600}
+#funAI :is(button,input,textarea,select){font:inherit;background:#292927;color:inherit;border:1px solid #42423e;border-radius:var(--r,4px);padding:8px 11px;min-width:0}
+#funAI button{cursor:pointer;font-size:14px}
+#funAI button:hover,#funAI button[aria-pressed=true]{border-color:#ff8953;color:#ff996c}
+#funAI :is(section,.funLog){overflow:auto;flex:1}
+#funAI section button{width:100%;margin-bottom:7px;overflow-wrap:anywhere;text-align:left}
+#funAI i{display:grid;place-items:center;background:#463228;color:#ffaf80;font:600 20px Georgia;width:38px;height:38px;flex:none;border-radius:var(--r,4px);overflow:hidden}
+#funAI img{width:100%}
+#funAI strong{margin-right:auto;font-size:21px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#funAI main :is(textarea,.funConfig select){flex:1}
+#funAI textarea{resize:vertical;max-height:25vh}
+#funAI .funLog{padding:20px 8px 0;user-select:text;border-block:1px solid #ffffff14}
+#funAI article{margin:0 0 22px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+#funAI article b{color:#ff9866;font-size:13px}
+#funAI article[data-role=user] b,#funAI small,#funAI output{color:#bdbbb3}
+#funAI form button:last-child{background:#ff945e;color:#20150e;font-weight:600}
+#funAI .cardEditor{position:absolute;inset:0;background:#191917;overflow:auto;padding-inline:max(20px,12%)}
+#funAI label{display:grid;gap:6px}
+#funAI main :is(header select,button){flex:none}
+#funAI .funConfig select{width:0}
+#funAI main header select{font-weight:400}
+#funAI .pickMenu button{background:transparent;border-color:transparent;text-align:left;font:14px var(--sans);flex:none}
+#funAI .pickMenu button:is(:hover,:focus-visible){background:#ffffff10;color:#fff}
+#funAI .pickMenu button[aria-selected=true]{background:#ff945e20;color:#ffab80}
+#funAI button[aria-pressed=true]{background:#382b24}
+#funAI article[data-role=user]{width:fit-content;margin-left:auto;max-width:88%;padding:9px 15px 12px;border-radius:var(--r-lg,6px) var(--r-lg,6px) 4px var(--r-lg,6px);background:#292927}
+#funAI .pending{color:#bdbbb3;font-style:italic}
+#funAI :is(section button,small){overflow-wrap:anywhere}
+#funAI :is(button,select):disabled{opacity:.65;cursor:default}
+#funAI small{min-height:1.3em}
+#funAI main form button{min-width:68px}
+@media(max-width:740px){
+ #funAI[open]{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}
+ #funAI :is(aside,main){padding:12px;gap:8px}
+ #funAI aside{display:grid;grid-template-columns:1fr auto;border:0}
+ #funAI aside header{grid-column:1/-1}
+ #funAI section{display:flex;gap:6px;min-width:0}
+ #funAI section button{width:auto;max-width:150px;flex:none;margin:0}
+ #funAI i{width:25px;height:25px;font-size:15px}
+ #funAI strong{font-size:17px}
+ #funAI button{padding:6px 8px}
+ #funAI [data-add]{font-size:0}
+ #funAI [data-add]:after{content:"+ Card";font-size:14px}
+ #funAI .funLog{padding:12px 2px 0}
+}
+@media(max-width:480px){
+ #funAI :is(header,.funConfig){gap:6px;flex-wrap:wrap}
+ #funAI main header strong{flex-basis:100%}
+ #funAI main .funConfig select{flex-basis:100%}
+ #funAI main .funConfig button{flex:1}
+ #funAI main header select{margin-right:auto}
+}
+@media(max-height:650px){
+ #funAI main{overflow:auto}
+ #funAI .funLog{min-height:110px}
+ #funAI :is(aside,main){padding:10px;gap:7px}
+}

@@ -1,0 +1,111 @@
+# Tandem full computer use: native helper. Reads one JSON command per stdin line, writes one JSON reply per line.
+# Started only by pc-mcp.mjs while the user has turned on "Full computer use" for an agent.
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
+Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
+using System; using System.Drawing; using System.Drawing.Imaging; using System.IO; using System.Threading;
+using System.Runtime.InteropServices; using System.Text;
+public static class Pc {
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] struct PT{public int x,y;}
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint f);
+  public static uint PointPid(int x,int y){ var h=GetAncestor(WindowFromPoint(new PT{x=x,y=y}),2); uint pid; GetWindowThreadProcessId(h,out pid); return pid; }
+  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+  [DllImport("user32.dll")] static extern uint SendInput(uint n,INPUT[] i,int size);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT{public int dx,dy;public uint data,flags,time;public IntPtr extra;}
+  [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT{public ushort vk,scan;public uint flags,time;public IntPtr extra;}
+  [StructLayout(LayoutKind.Explicit)] struct U{[FieldOffset(0)]public MOUSEINPUT m;[FieldOffset(0)]public KEYBDINPUT k;}
+  [StructLayout(LayoutKind.Sequential)] struct INPUT{public uint type;public U u;}
+  public static volatile bool Killed, Injecting;
+  public static int W, H;
+  public static void Init(){
+    SetProcessDPIAware(); W=GetSystemMetrics(0); H=GetSystemMetrics(1);
+    // Kill switch: a real Esc press (not one we are injecting) stops all control until the next turn.
+    var t=new Thread(()=>{ while(true){ if(!Injecting && (GetAsyncKeyState(0x1B)&0x8000)!=0) { Killed=true; Console.Out.WriteLine("{\"escape\":true}"); Console.Out.Flush(); return; } Thread.Sleep(25);} });
+    t.IsBackground=true; t.Start();
+  }
+  public static string Shot(int x0,int y0,int sw,int sh,int maxW){
+    using(var bmp=new Bitmap(sw,sh)){
+      using(var g=Graphics.FromImage(bmp)) g.CopyFromScreen(x0,y0,0,0,bmp.Size);
+      int w=Math.Min(maxW,sw), h=(int)Math.Round((double)sh*w/sw);
+      using(var small=new Bitmap(bmp,w,h)) using(var ms=new MemoryStream()){
+        var enc=Array.Find(ImageCodecInfo.GetImageEncoders(),e=>e.MimeType=="image/jpeg");
+        var p=new EncoderParameters(1); p.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,70L);
+        small.Save(ms,enc,p); return Convert.ToBase64String(ms.ToArray());
+      }
+    }
+  }
+  public static IntPtr Active(){return GetForegroundWindow();}
+  public static string Foreground(out uint pid){
+    var h=GetForegroundWindow(); var s=new StringBuilder(256); GetWindowText(h,s,256); GetWindowThreadProcessId(h,out pid); return s.ToString();
+  }
+  static INPUT M(uint flags,uint data=0){var i=new INPUT{type=0};i.u.m.flags=flags;i.u.m.data=data;return i;}
+  static INPUT K(ushort vk,ushort scan,uint flags){var i=new INPUT{type=1};i.u.k.vk=vk;i.u.k.scan=scan;i.u.k.flags=flags;return i;}
+  static void Send(params INPUT[] a){ Injecting=true; try{ SendInput((uint)a.Length,a,Marshal.SizeOf(typeof(INPUT))); Thread.Sleep(30);} finally{ Injecting=false; } }
+  public static void Move(int x,int y){ SetCursorPos(x,y); Thread.Sleep(20); }
+  public static void Click(string button,int count){
+    uint d=button=="right"?8u:button=="middle"?0x20u:2u, u=d*2;
+    for(int i=0;i<count;i++){ Send(M(d),M(u)); Thread.Sleep(60); }
+  }
+  public static void Down(){Send(M(2));} public static void Up(){Send(M(4));}
+  public static void Scroll(int clicks,bool horizontal){ Send(M(horizontal?0x1000u:0x800u,(uint)(clicks*120))); }
+  public static void Type(string text,IntPtr target){
+    foreach(char c in text){ if(Killed)return; if(Active()!=target)throw new InvalidOperationException("Focus changed. Typing stopped."); if(c=='\r')continue; if(c=='\n'||c=='\t'){ushort v=(ushort)(c=='\n'?0x0D:0x09);Send(K(v,0,0),K(v,0,2));} else Send(K(0,c,4),K(0,c,4|2)); Thread.Sleep(8); }
+  }
+  public static void Keys(ushort[] vks){
+    var a=new INPUT[vks.Length*2];
+    for(int i=0;i<vks.Length;i++){ a[i]=K(vks[i],0,0); a[a.Length-1-i]=K(vks[i],0,2); }
+    Send(a);
+  }
+}
+'@
+[Pc]::Init()
+$VK = @{ ctrl=0x11; control=0x11; shift=0x10; alt=0x12; win=0x5B; super=0x5B; cmd=0x5B; enter=0x0D; return=0x0D; tab=0x09; esc=0x1B; escape=0x1B; space=0x20;
+  backspace=0x08; delete=0x2E; del=0x2E; home=0x24; end=0x23; pageup=0x21; pagedown=0x22; up=0x26; down=0x28; left=0x25; right=0x27; insert=0x2D }
+function Get-Vk([string]$k) {
+  $k = $k.ToLower()
+  if ($VK.ContainsKey($k)) { return $VK[$k] }
+  if ($k -match '^f([1-9]|1[0-2])$') { return 0x6F + [int]$Matches[1] }
+  if ($k.Length -eq 1) { return [int][char]$k.ToUpper() }
+  throw "Unknown key: $k"
+}
+function Test-Password {
+  try { $f = [Windows.Automation.AutomationElement]::FocusedElement; return [bool]$f.Current.IsPassword } catch { return $false }
+}
+[Console]::Out.WriteLine('{"ready":true,"w":' + [Pc]::W + ',"h":' + [Pc]::H + '}'); [Console]::Out.Flush()
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $r = @{ ok = $true }
+  try {
+    $c = $line | ConvertFrom-Json
+    if ([Pc]::Killed -and $c.op -ne 'status') { throw 'STOPPED: the user pressed Esc. Computer control is off for the rest of this turn.' }
+    $activeWindow = [Pc]::Active()
+    if ($c.op -in 'key','type') {
+      if (!$activeWindow.ToInt64() -or $activeWindow.ToInt64() -ne $c.target) { throw 'Focus changed. Check the window again.' }
+      if ($c.limit -and [Windows.Forms.Screen]::FromHandle($activeWindow).DeviceName -ne $c.limit) { throw 'Focused window is on another screen.' }
+    }
+    [uint32]$fpid = 0; $title = [Pc]::Foreground([ref]$fpid)
+    $r.window = $title
+    try { $r.proc = (Get-Process -Id $fpid).ProcessName } catch { $r.proc = '' }
+    switch ($c.op) {
+      'status' { $r.target = $activeWindow.ToInt64(); $r.display = [Windows.Forms.Screen]::FromHandle($activeWindow).DeviceName; $r.killed = [Pc]::Killed; if ($null -ne $c.x) { try { $r.pointProc = (Get-Process -Id ([Pc]::PointPid([int]$c.x, [int]$c.y))).ProcessName } catch { $r.pointProc = '' } } }
+      'screenshot' { $r.image = [Pc]::Shot([int]$c.sx, [int]$c.sy, [int]$c.sw, [int]$c.sh, [int]$c.maxw); $r.thumb = [Pc]::Shot([int]$c.sx, [int]$c.sy, [int]$c.sw, [int]$c.sh, 240) }
+      'screens' { $r.screens = @([Windows.Forms.Screen]::AllScreens | ForEach-Object { @{ device = $_.DeviceName; x = $_.Bounds.X; y = $_.Bounds.Y; w = $_.Bounds.Width; h = $_.Bounds.Height } }); $r.cursor = @{ x = [Windows.Forms.Cursor]::Position.X; y = [Windows.Forms.Cursor]::Position.Y } }
+      'move' { [Pc]::Move($c.x, $c.y) }
+      'click' { [Pc]::Move($c.x, $c.y); [Pc]::Click([string]$c.button, [int]$c.count) }
+      'drag' { [Pc]::Move($c.x, $c.y); [Pc]::Down(); foreach ($i in 1..10) { [Pc]::Move([int]($c.x + ($c.x2 - $c.x) * $i / 10), [int]($c.y + ($c.y2 - $c.y) * $i / 10)) }; [Pc]::Up() }
+      'scroll' { [Pc]::Move($c.x, $c.y); [Pc]::Scroll([int]$c.clicks, [bool]$c.horizontal) }
+      'type' { if (Test-Password) { throw 'Blocked: the focused field is a password box. Ask the user to type it.' }; [Pc]::Type([string]$c.text,$activeWindow) }
+      'key' { $vks = @(([string]$c.keys -split '\+') | ForEach-Object { [uint16](Get-Vk $_.Trim()) }); [Pc]::Keys($vks) }
+      default { throw "Unknown op $($c.op)" }
+    }
+    if ([Pc]::Killed) { throw 'STOPPED: the user pressed Esc. Computer control is off for the rest of this turn.' }
+  } catch { $r = @{ ok = $false; error = "$($_.Exception.Message)"; killed = [Pc]::Killed } }
+  [Console]::Out.WriteLine(($r | ConvertTo-Json -Compress)); [Console]::Out.Flush()
+}

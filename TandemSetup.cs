@@ -1,0 +1,200 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+// One source, two programs: TandemSetup.exe (payload.zip embedded) installs or updates; Uninstall.exe (no payload,
+// shipped inside the app folder) is what Settings > Apps > Installed apps runs.
+// Flags: --silent (no prompts, no launch), --dir <folder> (install location), --uninstall [--delete-data], --verify (build check).
+class Setup {
+ const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Tandem";
+ const string Manifest="install-files.txt";
+ static string log;
+ static bool silent;
+ static void Record(string message) {
+  try { File.AppendAllText(log, DateTime.Now.ToString("s")+" "+message+Environment.NewLine); }
+  catch { /* Diagnostics must never block setup. */ }
+ }
+ static DialogResult Ask(string message, MessageBoxButtons buttons, MessageBoxIcon icon) {
+  if(silent) return buttons==MessageBoxButtons.YesNoCancel||buttons==MessageBoxButtons.YesNo?DialogResult.Yes:DialogResult.OK;
+  return MessageBox.Show(message,"Tandem Setup",buttons,icon,MessageBoxDefaultButton.Button1,MessageBoxOptions.DefaultDesktopOnly);
+ }
+ static string Arg(string[] args,string name){ int i=Array.IndexOf(args,name); return i>=0&&i+1<args.Length?args[i+1]:null; }
+ static string Norm(string p){ return Path.GetFullPath(p).TrimEnd('\\')+"\\"; }
+
+ // Shortcuts: create when missing; only ever replace or delete ones that point into our folder.
+ static dynamic Shell(){ return Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); }
+ static bool Ours(string link,string dir){
+  try { return File.Exists(link)&&Norm(Path.GetDirectoryName((string)Shell().CreateShortcut(link).TargetPath)+"\\").Equals(Norm(dir),StringComparison.OrdinalIgnoreCase); } catch { return false; }
+ }
+ static void Shortcut(string dir,string folder) {
+  if(!Directory.Exists(folder)) throw new IOException("Shortcut folder unavailable: "+folder);
+  string link=Path.Combine(folder,"Tandem.lnk");
+  if(File.Exists(link)&&!Ours(link,dir)) { Record("Kept existing shortcut "+link); return; }
+  dynamic s=Shell().CreateShortcut(link);
+  s.TargetPath=Path.Combine(dir,"Tandem.exe"); s.WorkingDirectory=dir; s.IconLocation=Path.Combine(dir,"Tandem.exe")+",0"; s.Description="Tandem";
+  s.Save();
+ }
+ static string[] Links(){ return new[]{
+  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Tandem.lnk"),
+  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Tandem.lnk") }; }
+
+ // Tandem.exe, node.exe and tandem-core.exe from this folder, plus Tandem's own llama-server (models folder).
+ static Process[] Running(string dir){
+  string self=Process.GetCurrentProcess().Id.ToString(), root=Norm(dir);
+  return Process.GetProcesses().Where(p=>{
+   try { if(p.Id.ToString()==self) return false; string f=p.MainModule.FileName;
+    return f.StartsWith(root,StringComparison.OrdinalIgnoreCase)||p.ProcessName.Equals("llama-server",StringComparison.OrdinalIgnoreCase)&&f.IndexOf(@"\Tandem\",StringComparison.OrdinalIgnoreCase)>=0; }
+   catch { return false; }
+  }).ToArray();
+ }
+ static void Stop(Process[] list){
+  foreach(var p in list){ try { p.Kill(); p.WaitForExit(5000); } catch {} }
+  if(list.Length>0) System.Threading.Thread.Sleep(500);
+ }
+ static long SizeKb(string dir){ try { return new DirectoryInfo(dir).EnumerateFiles("*",SearchOption.AllDirectories).Sum(f=>f.Length)/1024; } catch { return 0; } }
+
+ static void Register(string dir){
+  string exe=Path.Combine(dir,"Tandem.exe");
+  using(var k=Registry.CurrentUser.CreateSubKey(Key)){
+   k.SetValue("DisplayName","Tandem");
+   k.SetValue("DisplayIcon",exe+",0");
+   k.SetValue("DisplayVersion",FileVersionInfo.GetVersionInfo(exe).FileVersion??"1.0");
+   k.SetValue("Publisher","Tandem");
+   k.SetValue("InstallLocation",dir);
+   k.SetValue("InstallDate",DateTime.Now.ToString("yyyyMMdd"));
+   k.SetValue("UninstallString","\""+Path.Combine(dir,"Uninstall.exe")+"\" --uninstall");
+   k.SetValue("QuietUninstallString","\""+Path.Combine(dir,"Uninstall.exe")+"\" --uninstall --silent");
+   k.SetValue("EstimatedSize",(int)Math.Min(int.MaxValue,SizeKb(dir)),RegistryValueKind.DWord);
+   k.SetValue("NoModify",1,RegistryValueKind.DWord);
+   k.SetValue("NoRepair",1,RegistryValueKind.DWord);
+  }
+ }
+
+ static int Install(string dir,bool test,string here){
+  string exe=Path.Combine(dir,"Tandem.exe");
+  bool update=Directory.Exists(dir);
+  if(update&&test){ Record("Existing folder preserved"); return 2; }
+  if(update){
+   var r=Ask(File.Exists(exe)
+     ?"Tandem is already installed. Update it to this version?\nYour chats and settings are kept. Tandem closes if it is open.\n\n"+dir+"\n\nYes: update    No: open the installed version"
+     :"Install Tandem into this folder? Chats and settings already there are kept.\n\n"+dir,
+     File.Exists(exe)?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,MessageBoxIcon.Question);
+   if(r==DialogResult.No) return Launch(dir,exe);
+   if(r!=DialogResult.Yes&&r!=DialogResult.OK){ Record("Cancelled"); return 1; }
+   Stop(Running(dir));
+  }else if(!test&&Ask("Install Tandem for this Windows account?\n\n"+dir+"\n\nAdds Tandem to the Start menu, the desktop and Installed apps. Requires Windows 10 or 11 (x64) and Microsoft Edge WebView2.",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK){ Record("Cancelled"); return 1; }
+
+  Record("Extracting Tandem");
+  using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+  using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
+   var files=zip.Entries.Where(e=>e.Name.Length>0).Select(e=>e.FullName.Replace('/','\\')).ToList();
+   if(update){
+    // Overwrite program files only; everything else in the folder (chats, settings, profiles) stays.
+    string root=Norm(dir);
+    foreach(var e in zip.Entries){
+     if(e.Name.Length==0) continue;
+     string target=Path.GetFullPath(Path.Combine(dir,e.FullName));
+     if(!target.StartsWith(root,StringComparison.OrdinalIgnoreCase)) throw new IOException("Bad payload path "+e.FullName);
+     Directory.CreateDirectory(Path.GetDirectoryName(target));
+     e.ExtractToFile(target,true);
+    }
+   }else{
+    string temp=dir+".install-"+Guid.NewGuid().ToString("N");
+    zip.ExtractToDirectory(temp);
+    Directory.CreateDirectory(Path.GetDirectoryName(dir));
+    Directory.Move(temp,dir);
+   }
+   if(!test) File.WriteAllLines(Path.Combine(dir,Manifest),files);
+  }
+  Record("Installed");
+  string warning="";
+  try {
+   if(test) Shortcut(dir,here);
+   else { foreach(var l in Links()) Shortcut(dir,Path.GetDirectoryName(l)); Register(dir); }
+   Record("Shortcuts and Installed apps entry checked");
+  }catch(Exception ex){
+   Record("Shortcut or registration unavailable: "+ex.Message);
+   if(test) throw;
+   warning="\nShortcuts could not be created. You can open Tandem.exe from the folder above.\n";
+  }
+  if(test||silent) return 0;
+  if(Ask("Tandem "+(update?"updated":"installed")+" successfully.\n\n"+dir+"\n"+warning+"\nOpen Tandem now?",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes) return 0;
+  return Launch(dir,exe);
+ }
+
+ static int Launch(string dir,string exe){
+  Record("Opening Tandem");
+  using(var app=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=dir,UseShellExecute=false})){
+   if(app.WaitForExit(3500)){
+    Record("Launcher exited with code "+app.ExitCode);
+    if(app.ExitCode!=0) throw new Exception("Tandem closed during startup. Exit code "+app.ExitCode);
+   }else Record("Tandem running after launch");
+  }
+  return 0;
+ }
+
+ static int Uninstall(string dir,bool deleteData){
+  if(!File.Exists(Path.Combine(dir,"Tandem.exe"))&&!File.Exists(Path.Combine(dir,Manifest))) throw new IOException("Tandem is not installed in "+dir);
+  if(!silent){
+   var r=Ask("Remove Tandem?\n\nYes: remove Tandem and keep your chats and settings (a later install picks them up)\nNo: remove Tandem and delete your chats and settings too\n\n"+dir+"\n\nDownloaded local models are not removed.",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+   if(r==DialogResult.Cancel){ Record("Uninstall cancelled"); return 1; }
+   deleteData=r==DialogResult.No;
+  }
+  Stop(Running(dir));
+  foreach(var l in Links()) if(Ours(l,dir)) try { File.Delete(l); } catch {}
+  try { Registry.CurrentUser.DeleteSubKeyTree(Key,false); } catch {}
+  string self=Process.GetCurrentProcess().MainModule.FileName, root=Norm(dir);
+  if(deleteData){
+   foreach(var f in Directory.EnumerateFiles(dir,"*",SearchOption.AllDirectories).ToList())
+    if(!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
+   // Local agent settings live beside the models folder (server.mjs); the models themselves stay.
+   string shared=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Tandem");
+   if(Directory.Exists(shared)) foreach(var f in Directory.GetFiles(shared,"local-agent-*.json")) try { File.Delete(f); } catch {}
+  }else{
+   string list=Path.Combine(dir,Manifest);
+   var files=File.Exists(list)?File.ReadAllLines(list):new string[0];
+   foreach(var rel in files){
+    string f=Path.GetFullPath(Path.Combine(dir,rel));
+    if(f.StartsWith(root,StringComparison.OrdinalIgnoreCase)&&!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { File.Delete(f); } catch {}
+   }
+   try { File.Delete(list); } catch {}
+  }
+  // Remove folders left empty, deepest first.
+  foreach(var d in Directory.EnumerateDirectories(dir,"*",SearchOption.AllDirectories).OrderByDescending(x=>x.Length).ToList())
+   try { if(deleteData) Directory.Delete(d,true); else if(!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch {}
+  Record("Uninstalled"+(deleteData?" with data":", data kept"));
+  // This program cannot delete itself while running: a hidden cmd finishes after it exits.
+  string selfIn=self.StartsWith(root,StringComparison.OrdinalIgnoreCase)?"del /f /q \""+self+"\" & ":"";
+  Process.Start(new ProcessStartInfo("cmd.exe","/c ping -n 3 127.0.0.1 >nul & "+selfIn+"rmdir \""+dir.TrimEnd('\\')+"\" 2>nul"){CreateNoWindow=true,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden});
+  if(!silent) Ask("Tandem was removed."+(deleteData?"":"\nYour chats and settings are still in\n"+dir),MessageBoxButtons.OK,MessageBoxIcon.Information);
+  return 0;
+ }
+
+ [STAThread] static int Main(string[] args) {
+  bool test=args.Contains("--verify"), remove=args.Contains("--uninstall");
+  silent=args.Contains("--silent");
+  string stage=remove?"Uninstalling":"Starting setup";
+  try {
+   string here=AppDomain.CurrentDomain.BaseDirectory;
+   log=Path.Combine(test?here:Path.GetTempPath(),"TandemSetup.log");
+   Record(stage);
+   string dir=Arg(args,"--dir");
+   if(dir!=null) dir=Path.GetFullPath(dir).TrimEnd('\\');
+   else if(test) dir=Path.Combine(here,"Verify");
+   else if(remove&&Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")==null) dir=here.TrimEnd('\\');
+   else dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Tandem");
+   if(remove) return Uninstall(dir,args.Contains("--delete-data"));
+   if(Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")==null) throw new IOException("This is the uninstaller. Run TandemSetup.exe to install.");
+   return Install(dir,test,here);
+  }catch(Exception ex){
+   Record(stage+" failed: "+ex.Message);
+   if(!test&&!silent) MessageBox.Show(stage+" failed.\n\n"+ex.Message+"\n\nSetup log: "+log,"Tandem Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);
+   return 2;
+  }
+ }
+}

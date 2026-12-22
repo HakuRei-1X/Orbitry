@@ -1,0 +1,20 @@
+/* Saved Local chats list (local-history.js). Codex's Local workspace decides where it sits. */
+.lhList{display:flex;flex-direction:column;min-height:0;gap:6px;font-size:13px}
+.lhList header{display:flex;align-items:center;gap:8px;padding:2px 4px}
+.lhList header b{flex:1;font-weight:600;color:var(--dim,#dadbe0)}
+.lhNew{border:1px solid #ffffff1c;background:#ffffff0d;color:inherit;border-radius:var(--r,4px);padding:3px 10px;font:inherit;cursor:pointer}
+.lhNew:hover{background:#ffffff1a}
+.lhList ul{list-style:none;margin:0;padding:0;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.lhItem{position:relative;display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"t r d" "m r d";align-items:center;column-gap:2px;padding:6px 8px;border-radius:var(--r,4px);cursor:pointer;outline:none}
+.lhItem:hover,.lhItem:focus-visible{background:#ffffff0d}
+.lhItem.on{background:#ffffff17}
+.lhTitle{grid-area:t;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lhItem small{grid-area:m;color:var(--faint,#babdc5);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lhRen,.lhDel{border:0;background:none;color:var(--faint,#babdc5);border-radius:var(--r,4px);width:24px;height:24px;cursor:pointer;opacity:0;font:inherit}
+.lhRen{grid-area:r}.lhDel{grid-area:d}
+.lhItem:hover :is(.lhRen,.lhDel),.lhItem:focus-within :is(.lhRen,.lhDel){opacity:1}
+.lhRen:hover{background:#ffffff1a;color:#fff}.lhDel:hover{background:#ff6b6b26;color:#ffab98}
+.lhEmpty{margin:4px;color:var(--faint,#babdc5);font-size:12px}
+.lhSearch{margin:0 4px;padding:6px 9px;border-radius:var(--r,4px);border:1px solid #ffffff1c;background:#0000002e;color:inherit;font:inherit;font-size:12px;outline:none}
+.lhSearch:focus{border-color:var(--accent,#ffffff40)}
+.lhList ul{flex:1}

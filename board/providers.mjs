@@ -1,0 +1,186 @@
+import path from 'node:path';
+import { clean } from './runtime.mjs';
+
+export function claudeArgs({policy,session,extra,kind}) {
+  // The host handles questions instead of silently denying in print mode.
+  const args = ['-p','--input-format','stream-json','--output-format','stream-json',
+    '--verbose','--include-partial-messages','--permission-prompts','host','--permission-prompt-tool','stdio'];
+  if (session) args.push('--resume',session);
+  if (policy.discord && kind==='chat') args.push('--no-session-persistence');
+  if (policy.model) args.push('--model',policy.model);
+  if (kind==='chat'||policy.discord) args.push('--effort',policy.effort);
+  // Keep project rules and user-configured tool lists. Do not inherit a second permission mode.
+  const rest=[];
+  for(let i=0;i<extra.length;i++) {
+    if(extra[i]==='--permission-mode'){ i++; continue; }
+    if(extra[i].startsWith('--permission-mode='))continue;
+    rest.push(extra[i]);
+  }
+  if (policy.chat) { args.push('--permission-mode','default','--tools','WebSearch,WebFetch','--strict-mcp-config','--mcp-config',JSON.stringify({mcpServers:{}})); return args; }
+  args.push('--permission-mode','acceptEdits',...rest);
+  // Full computer use: each action still goes through Tandem's approval card unless always-allowed.
+  const servers={};
+  if (policy.pc) servers['tandem-pc']=pcServer(policy.pc);
+  // Ask/plan/to-do cards in Tandem. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
+  const deny=policy.guide?['Edit','Write','NotebookEdit']:[]; // Planner and auditor turns guide; they never edit.
+  if (policy.tools) { servers.tandem=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode'); }
+  if (deny.length) args.push('--disallowedTools',...deny);
+  if (Object.keys(servers).length) args.push('--mcp-config',JSON.stringify({mcpServers:servers}));
+  const allow = policy.mode === 'ask' && !policy.discord ? [] : ['WebSearch','WebFetch'];
+  if (policy.tools) allow.push('mcp__tandem__ask_user','mcp__tandem__propose_plan','mcp__tandem__update_todos','mcp__tandem__ask_agent');
+  if(policy.full) allow.push('Read','Write','Edit','Glob','Grep','Bash','PowerShell','NotebookEdit');
+  if (allow.length) {
+    // --allowedTools is variadic. Do not override the existing Git allowlist.
+    const i=args.findIndex(t=>t==='--allowedTools'||t==='--allowed-tools');
+    if (i<0) args.push('--allowedTools',...allow); else args.splice(i+1,0,...allow);
+  }
+  return args;
+}
+
+export function toolsServer(t) {
+  return {command:process.execPath,args:[t.mcp],env:{TANDEM_TOOLS_URL:t.url,TANDEM_TOOLS_KEY:t.key,TANDEM_TOOLS_AGENT:t.agent}};
+}
+export function pcServer(pc) {
+  return {command:process.execPath,args:[pc.mcp],env:{TANDEM_PC_AGENT:pc.agent,TANDEM_PC_STOP:pc.stop}};
+}
+function send(p, data) {
+  if (!p.killed && p.stdin.writable) p.stdin.write(JSON.stringify(data)+'\n');
+}
+const claudeContent=(prompt,images=[])=>images.length?[...images.map(url=>({type:'image',source:{type:'base64',media_type:(/^data:(image\/(?:png|jpeg|gif|webp));/.exec(url)||[,'image/jpeg'])[1],data:url.split(',')[1]}})),{type:'text',text:prompt}]:prompt;
+export function claudeTurn(p, prompt, ask, event, images=[]) {
+  send(p,{type:'user',message:{role:'user',content:claudeContent(prompt,images)},parent_tool_use_id:null,session_id:''});
+  let ended=false;
+  const onLine=m=>{
+    if (m.type === 'control_request') {
+      const r = m.request || {};
+      const answer = allow=>send(p,{type:'control_response',response:{subtype:'success',request_id:m.request_id,
+        response:allow?{behavior:'allow',updatedInput:r.input}:{behavior:'deny',message:'Permission not granted by the user.'}}});
+      if (r.subtype!=='can_use_tool'||!r.tool_name) return answer(false);
+      return ask(m.request_id, r.tool_name, [r.decision_reason,r.description,JSON.stringify(r.input,null,2)].filter(Boolean).join('\n'),answer,typeof r.input?.command==='string'?r.input.command:'');
+    }
+    if (m.type==='control_cancel_request') return ask(m.request_id,null);
+    event(m);
+    if(m.type==='result'){ ended=true; p.stdin.end(); }
+  };
+  // Steer: a user message written mid-turn is read by Claude at its next step; the turn keeps going.
+  onLine.steer=(text,imgs=[])=>{ if(ended||!p.stdin.writable)return Promise.resolve(false);
+    send(p,{type:'user',message:{role:'user',content:claudeContent(text,imgs)},parent_tool_use_id:null,session_id:''}); return Promise.resolve(true); };
+  return onLine;
+}
+
+export function codexOptions({policy,cwd,session,autoCompact,memDir}) {
+  const opts={
+    cwd, sandbox:policy.chat||policy.guide?'read-only':policy.full?'danger-full-access':'workspace-write',
+    approvalPolicy:policy.chat?'never':'on-request', approvalsReviewer:policy.mode==='auto'?'auto_review':'user',
+    config:{web_search:policy.mode==='ask' && !policy.discord?'cached':'live'}
+  };
+  if(policy.chat){
+    opts.config.features={shell_tool:false,unified_exec:false,apps:false,plugins:false,computer_use:false,multi_agent:false};
+    opts.config.mcp_servers={};
+  }
+  if (policy.pc) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),'tandem-pc':pcServer(policy.pc)};
+  if (policy.tools) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),tandem:{...toolsServer(policy.tools),tool_timeout_sec:3600}};
+  if (session) {opts.threadId=session;opts.excludeTurns=true;}
+  else if (policy.discord||policy.persona) opts.ephemeral=true;
+  if(policy.persona){opts.config.web_search='disabled';opts.config.features={...opts.config.features,memories:false,image_generation:false};}
+  if (policy.model) opts.model=policy.model;
+  if (autoCompact && !policy.discord) opts.config.model_auto_compact_token_limit=autoCompact;
+  // Local llama.cpp model through Tandem's gateway (Responses API). Compact well before its smaller window fills.
+  if (policy.local) {
+    opts.config.model_provider='tandem_local';
+    opts.config.model_providers={tandem_local:{name:'Tandem local',base_url:policy.local.base+'/v1',wire_api:'responses',experimental_bearer_token:policy.local.key}};
+    opts.config.model_context_window=policy.local.ctx;
+    opts.config.model_auto_compact_token_limit=Math.round(policy.local.ctx*0.8);
+    // Small models pick wrong tools when offered many: keep shell, edits and Tandem's own tools.
+    opts.config.features={...opts.config.features,multi_agent:false,apps:false,plugins:false,computer_use:false,image_generation:false};
+    opts.config.web_search='disabled';
+  }
+  // A shared memory file in a parent folder must not grant writes to that entire folder.
+  if(!policy.chat && memDir && path.basename(memDir)==='memory' && !policy.discord)
+    opts.config.sandbox_workspace_write={writable_roots:[memDir]};
+  return opts;
+}
+
+export function codexTurn(p, options, prompt, handlers) {
+  const {ask,notify,fail,done}=handlers;
+  const request=(id,method,params)=>send(p,{id,method,params});
+  const opts=codexOptions(options);
+  let step=1, closed=false, threadId='', turnId='', steerId=1000; const steers=new Map();
+  let timer=setTimeout(()=>finish('Codex did not initialize within 45 seconds.'),45000);
+  function finish(error) {
+    if(closed)return;
+    closed=true; clearTimeout(timer);
+    if(error)fail(clean(error,1100)); else done();
+    p.stdin.end();
+    // Standalone app-server can stay alive briefly after stdin closes.
+    const reaper=setTimeout(()=>{ if(p.exitCode===null && !p.killed) p.kill(); },3500);
+    reaper.unref();
+    p.once('close',()=>clearTimeout(reaper));
+  }
+  p.once('close',()=>clearTimeout(timer));
+  request(1,'initialize',{clientInfo:{name:'tandem',version:'1.0.0'},capabilities:{experimentalApi:false}});
+  const onLine=m=>{
+    if (closed) return;
+    const x=m.params||{};
+    if (m.method && m.id!=null) {
+      const reply=result=>send(p,{id:m.id,result});
+      switch(m.method) {
+        case 'item/commandExecution/requestApproval':
+        case 'item/fileChange/requestApproval': {
+          const title=m.method.includes('commandExecution')?'Run command':'Edit files';
+          const details=[x.reason,x.cwd,x.command,x.grantRoot,x.networkApprovalContext && JSON.stringify(x.networkApprovalContext),handlers.item(x.itemId)].filter(Boolean);
+          return ask(m.id,title,[...new Set(details)].join('\n'),ok=>reply({decision:ok?'accept':'decline'}),Array.isArray(x.command)?x.command.join(' '):String(x.command||''));
+        }
+        case 'item/permissions/requestApproval':
+          return ask(m.id,'Grant permission for this turn',[x.reason,JSON.stringify(x.permissions,null,2)].filter(Boolean).join('\n'),ok=>reply({permissions:ok?x.permissions:{},scope:'turn'}));
+        case 'mcpServer/elicitation/request': return reply({action:'decline',content:null});
+        default: return send(p,{id:m.id,error:{code:-32601,message:'This request is not supported in Tandem'}});
+      }
+    }
+    if (m.id!=null) {
+      if (steers.has(m.id)) { const done=steers.get(m.id); steers.delete(m.id); return done(!m.error); }
+      if (m.id!==step) return;
+      if (m.error) return finish(m.error.message||'Codex could not start this turn.');
+      if (step===1) {
+        send(p,{method:'initialized'});
+        request(++step,options.session?'thread/resume':'thread/start',opts);
+      } else if (step===2) {
+        const id=m.result?.thread?.id;
+        if (!id) return finish('Codex returned no thread ID.');
+        threadId=id; handlers.started(id,m.result.model);
+        request(++step,'turn/start',{threadId:id,input:[{type:'text',text:prompt},...(options.images||[]).map(url=>({type:'image',url}))],effort:options.policy.effort});
+      } else if(step===3) { clearTimeout(timer); turnId=m.result?.turn?.id||turnId; step++; }
+      return;
+    }
+    if (m.method==='turn/started' && x.turn?.id) turnId=x.turn.id;
+    if (m.method==='turn/completed') return finish(x.turn?.status==='completed'?null:x.turn?.error?.message||'Codex turn '+(x.turn?.status||'failed'));
+    if (m.method==='error' && !x.willRetry) return finish(x.error?.message||'Codex reported an error.');
+    if (m.method==='serverRequest/resolved') return ask(x.requestId,null);
+    notify(m.method,x);
+  };
+  // Steer: Codex app-server turn/steer adds input to the running turn without interrupting it.
+  onLine.steer=(text,imgs=[])=>new Promise(res=>{
+    if(closed||!threadId||!turnId)return res(false);
+    const id=++steerId; steers.set(id,res); setTimeout(()=>{ if(steers.delete(id)) res(false); },10000);
+    request(id,'turn/steer',{threadId,expectedTurnId:turnId,input:[{type:'text',text},...imgs.map(url=>({type:'image',url}))]});
+  });
+  return onLine;
+}
+
+export function codexTool(item) {
+  const {type}=item;
+  switch(type) {
+    case 'commandExecution': return {kind:'shell',text:'$ '+(item.command||'Command')};
+    case 'fileChange': {
+      const changes=item.changes||[];
+      const text=changes.map(c=>(c.kind?.type||'edit')+' '+path.basename(c.path||'')).join(', ');
+      return {kind:'edit',text:text||'Edit files',files:changes.map(c=>c.path).filter(Boolean)};
+    }
+    case 'webSearch': return {kind:'WebSearch',text:'WebSearch  '+(item.query||item.action?.url||'Web')};
+    case 'mcpToolCall': case 'dynamicToolCall': return {kind:'tool',text:[item.server||item.namespace,item.tool].filter(Boolean).join(' / ')||'Tool'};
+    case 'imageView':return {kind:'Read',text:'View  '+item.path};
+    case 'imageGeneration':return {kind:'image',text:'Create image'+(item.savedPath?'  '+item.savedPath:'')};
+    case 'collabAgentToolCall':return /spawn/i.test(item.tool||'')?{kind:'agent',sub:true,text:'Agent  '+String(item.prompt||item.tool).slice(0,300),result:Array.isArray(item.agentsStates)?'':String(item.result||item.output||'')}:{kind:'agent',text:'Agent  '+item.tool};
+    default:return null;
+  }
+}

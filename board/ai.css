@@ -1,0 +1,18 @@
+/* Colour and working signal per AI (ai.js): a 3x3 grid that each AI lights in its own order. */
+.aiBadge{display:inline-grid;place-items:center;flex:none;color:rgb(var(--ai))}
+.aiBadge svg{width:16px;height:16px;display:block;overflow:visible}
+.aiThink{display:inline-flex;align-items:center;gap:9px;color:rgb(var(--ai));font:600 13px var(--sans);vertical-align:middle}
+.aiVerb{color:var(--cx-dim,#a3a5af);font-weight:500}
+.aiGrid{display:grid;grid-template-columns:repeat(3,4px);gap:2px;flex:none}
+.aiGrid i{width:4px;height:4px;background:currentColor;opacity:.16;animation:aiCell 1.2s infinite;animation-delay:calc(var(--n)*.12s)}
+.aiGrid i.off{animation:none}
+@keyframes aiCell{0%,16%{opacity:1;animation-timing-function:steps(4)}50%,100%{opacity:.16}}
+.aiThink .aiVerb{color:transparent;background:linear-gradient(90deg,var(--cx-dim,#a3a5af) 40%,var(--fg,#f1f1f3) 50%,var(--cx-dim,#a3a5af) 60%) 100% 0/250% 100%;background-clip:text;-webkit-background-clip:text;animation:aiShine 2.2s steps(30) infinite}
+@keyframes aiShine{to{background-position:0 0}}
+html:is(.still,.paused) .aiThink *{animation:none!important}
+html:is(.still,.paused) .aiGrid i{opacity:.7}
+html:is(.still,.paused) .aiVerb{color:var(--cx-dim,#a3a5af)}
+@media(prefers-reduced-motion:reduce){.aiThink *{animation:none!important}.aiGrid i{opacity:.7}.aiThink .aiVerb{color:var(--cx-dim,#a3a5af)}}
+/* Names take the AI's colour */
+.cxMsg[data-ai] .cxWho{color:rgb(var(--ai))}
+.tvMsg[data-ai]{--who:var(--ai)}
