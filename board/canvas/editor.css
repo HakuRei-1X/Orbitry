@@ -14,13 +14,13 @@
 #codeCanvas :is(header,footer) :is(button,select),#codeCanvas output{font-family:system-ui}
 #codeCanvas header{border-bottom:1px solid var(--line)}
 #codeCanvas footer{border-top:1px solid var(--line)}
-.canvasOpen #app :is(#localFeed,#agentsArea,#tabPage){margin-right:var(--canvasWidth,50vw);min-width:0}
-.canvasOpen #app #localFeed.withActivity{grid-template-columns:minmax(0,1fr)}
-.canvasOpen #app :is(#localActivity,#logDock){display:none!important}
-.canvasOpen #app #agentsArea.grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.canvasOpen #app :is(#tabPage){margin-right:var(--canvasWidth,50vw);min-width:0}
+
+.canvasOpen #app :is(#logDock){display:none!important}
+
 @media(max-width:1450px){
 .canvasOpen #app{grid-template-columns:0 minmax(0,1fr)!important;column-gap:0}
-.canvasOpen #app :is(#rail,#localRail){display:none!important}}
+}
 @media(max-width:920px){#codeCanvas:not([hidden]){width:calc(100vw - 20px)}}
 
 .paneGrip{position:fixed;z-index:905;width:10px;cursor:col-resize;touch-action:none;outline:0;user-select:none}
@@ -34,7 +34,7 @@ html.dragPane iframe{pointer-events:none}
 #codeCanvas:not([hidden]){border-color:#41434a;isolation:isolate;overscroll-behavior:contain}
 #codeCanvas header{background:#191a1e}
 @media(min-width:921px){
-.canvasOpen #app :is(#localFeed,#agentsArea,#tabPage){margin-right:calc(var(--canvasWidth,50vw) + 5px)}
+.canvasOpen #app :is(#tabPage){margin-right:calc(var(--canvasWidth,50vw) + 5px)}
 .paneGrip[aria-label="Resize Canvas"]:not(:hover,:focus-visible,.dragging):after{content:"";display:block;background:#858891;width:3px;height:44px;border-radius:3px;position:absolute;top:calc(50% - 22px);left:2px}
 }
 

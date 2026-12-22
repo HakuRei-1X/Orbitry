@@ -45,8 +45,6 @@
 .askCard .askOther{grid-column:1/-1;width:100%;min-height:36px}
 .askCard .askWho{max-width:48%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .askCard .askOpt:focus-visible,.askCard .askOther:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:-2px}
-.inLocal:not(.atHome) #askStack{display:contents!important}
-.inLocal #askStack .askCard:not([data-agent="local"]){display:none!important}
+
 #askStack [hidden]{display:none!important}
 
-.inTab #askStack .askCard[data-agent="local"]{display:none!important}

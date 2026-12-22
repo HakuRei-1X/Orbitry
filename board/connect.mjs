@@ -1,5 +1,6 @@
-// Cloud AIs connected with the user's own API key. Keys are encrypted with Windows DPAPI (only this Windows account can
-// read them), kept in board/connections.json, sent only to the provider's fixed address below, and never to the page.
+// Cloud AIs connected with the user's own API key, plus custom OpenAI-compatible endpoints at any address the user types.
+// Keys are encrypted with Windows DPAPI (only this Windows account can read them), kept in board/connections.json, sent
+// only to the provider's address (fixed below, or the custom endpoint's own), and never to the page.
 import fs from 'node:fs';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
@@ -19,12 +20,21 @@ export const PROVIDERS=[
   {id:'openrouter',name:'OpenRouter',maker:'Llama, Gemma and hundreds more with one key',base:'https://openrouter.ai/api/v1',keys:'https://openrouter.ai/settings/keys',list:'/models/user'}
 ];
 const NOT_CHAT=/embed|rerank|tts|whisper|speech|audio|transcri|image|imagen|veo|video|moderation|ocr|realtime|native-audio|-live\b|\baqa\b/i;
-const find=id=>PROVIDERS.find(p=>p.id===id);
-const base=(p,region)=>p.base||(p.regions.find(r=>r[0]===region)||p.regions[0])[2];
+const LEVELS=['none','minimal','low','medium','high','xhigh','max'],MAX_CTX=10000000;
+// What a server says about one model. Servers name the context size differently; thinking levels are rarer.
+function describe(m){
+  const ctx=[m.loaded_context_length,m.context_length,m.max_model_len,m.meta?.n_ctx,m.max_context_length].map(Number).find(n=>Number.isInteger(n)&&n>=512&&n<=MAX_CTX)||0;
+  const said=m.reasoning?.supported_efforts,efforts=Array.isArray(said)?LEVELS.filter(x=>said.includes(x)):[];
+  return {ctx,efforts,effort:efforts.includes(m.reasoning?.default_effort)?m.reasoning.default_effort:''};
+}
+const isCustom=id=>/^custom\d+$/.test(String(id||''));
+const base=(p,region)=>p.custom?p.base:(p.base||(p.regions.find(r=>r[0]===region)||p.regions[0])[2]);
 
 export function createConnect(file,dpapi){
   let saved={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')saved=v}catch{}
   const cache=new Map();
+  // Fixed providers, plus the custom OpenAI-compatible endpoints the user added (stored under custom<N>).
+  const find=id=>PROVIDERS.find(p=>p.id===id)||(isCustom(id)&&saved[id]?.custom?{id,name:saved[id].name||'Custom endpoint',base:saved[id].base,custom:true}:null);
   const write=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(saved,null,1));fs.renameSync(file+'.tmp',file)};
   function keyOf(id){
     const enc=saved[id]?.enc;if(!enc)return '';
@@ -43,7 +53,7 @@ export function createConnect(file,dpapi){
     if(r.status>=500)return p.name+' has a problem right now ('+r.status+'). Try again later.';
     return p.name+' refused the request ('+r.status+').'+(said?' '+safe(said,key):'');
   }
-  const call=(p,region,key,path,opt={})=>fetch(base(p,region)+path,{redirect:'error',...opt,headers:{authorization:'Bearer '+key,...(opt.body?{'content-type':'application/json'}:{})}});
+  const call=(p,region,key,path,opt={})=>fetch(base(p,region)+path,{redirect:'error',...opt,headers:{...(key?{authorization:'Bearer '+key}:{}),...(opt.body?{'content-type':'application/json'}:{})}});
   const offline=(p,e)=>e.name==='TimeoutError'?p.name+' did not answer in time.':'Could not reach '+p.name+'. Check your internet connection.';
 
   // Checks the key and returns the chat models it can use.
@@ -56,28 +66,82 @@ export function createConnect(file,dpapi){
         await r.body?.cancel();return {models:p.fixed};
       }
       r=await call(p,region,key,p.list||'/models',{signal:AbortSignal.timeout(20000)});
-      if(!r.ok)return {error:await problem(p,r,key,true)};
+      if(!r.ok)return {error:await problem(p,r,key,true),code:r.status};
       const d=await r.json(),rows=Array.isArray(d?.data)?d.data:Array.isArray(d)?d:[];
       const list=rows.filter(m=>typeof m?.id==='string'&&m.id.length<=200).map((m,i)=>({id:m.id.replace(/^models\//,''),at:+m.created||0,i})).filter(m=>!NOT_CHAT.test(m.id))
         .sort((a,b)=>b.at-a.at||(p.id==='gemini'?b.i-a.i:a.i-b.i)).map(m=>m.id);
       const ids=[...new Set(list)].slice(0,500);
-      return ids.length?{models:ids}:{error:p.name+' accepted the key but listed no chat models for it.'};
+      const info={};
+      for(const m of p.custom?[]:rows){const id=String(m?.id||'').replace(/^models\//,''),x=describe(m||{});if(x.ctx&&ids.includes(id))info[id]={ctx:x.ctx}}
+      if(p.custom){
+        for(const m of rows)if(ids.includes(m?.id))info[m.id]=describe(m);
+        // llama.cpp reports the context it really runs with on /props, next to /v1. It describes the one loaded model.
+        if(ids.length===1&&info[ids[0]]&&!info[ids[0]].ctx)try{
+          const q=await fetch(p.base.replace(/\/v1$/,'')+'/props',{redirect:'error',headers:key?{authorization:'Bearer '+key}:{},signal:AbortSignal.timeout(4000)});
+          if(q.ok)info[ids[0]].ctx=describe({context_length:(await q.json())?.default_generation_settings?.n_ctx}).ctx;
+        }catch{}
+      }
+      return ids.length?{models:ids,info}:{error:p.name+' accepted the key but listed no chat models for it.',noList:true};
     }catch(e){return {error:e instanceof SyntaxError?p.name+' sent an unexpected reply.':offline(p,e)}}
   }
-  const view=()=>PROVIDERS.map(p=>({id:p.id,name:p.name,maker:p.maker,keys:p.keys,regions:p.regions?.map(r=>r.slice(0,2)),connected:!!saved[p.id],region:saved[p.id]?.region||'',models:saved[p.id]?.models||[]}));
+  const view=()=>[...PROVIDERS.map(p=>({id:p.id,name:p.name,maker:p.maker,keys:p.keys,regions:p.regions?.map(r=>r.slice(0,2)),connected:!!saved[p.id],region:saved[p.id]?.region||'',models:saved[p.id]?.models||[],info:saved[p.id]?.info||{}})),
+    ...Object.keys(saved).filter(isCustom).sort((a,b)=>+a.slice(6)-+b.slice(6)).map(id=>({id,name:saved[id].name||'Custom endpoint',maker:saved[id].base,custom:true,connected:true,hasKey:!!saved[id].enc,models:saved[id].models||[],info:saved[id].info||{},set:saved[id].set||{}}))];
 
   async function manage(b){
     if(b.action==='list')return {providers:view()};
+    // A custom OpenAI-compatible endpoint: any http(s) address, key optional. The address is tested by listing models;
+    // when the server lists none, a model name typed here is used instead. Handled before the fixed-provider lookup,
+    // because a new endpoint has no id yet.
+    if(b.action==='saveCustom'){
+      const id=isCustom(b.id||'')?b.id:'';
+      const existing=id&&saved[id]?.custom?saved[id]:null;
+      if(id&&!existing)return {error:'Unknown endpoint.'};
+      const name=existing?.name||String(b.name||'').trim().slice(0,60)||'Custom endpoint';
+      let addr=existing?.base||'';
+      if(!existing){
+        try{const u=new URL(String(b.base||'').trim());if(u.protocol!=='http:'&&u.protocol!=='https:')throw Error();addr=u.href.replace(/\/+$/,'')}
+        catch{return {error:'Enter the full http(s) address of the server, like http://localhost:1234/v1'}}
+        if(addr.length>300)return {error:'That address is too long.'};
+      }
+      const typed=typeof b.key==='string'?b.key.trim():'';
+      if(typed.length>500||/[^\x21-\x7e]/.test(typed))return {error:'That does not look like an API key.'};
+      const key=typed||(existing?.enc?keyOf(id):'');
+      const got=await models({id,name,base:addr,custom:true},'',key);
+      const manual=String(b.model||'').trim();
+      if(manual.length>200||/[\x00-\x1f\x7f]/.test(manual))return {error:'That model name does not look right.'};
+      const unlisted=got.noList||[404,405].includes(got.code); // The server answered; it just cannot list models.
+      const had=existing?.models||[];
+      const list=got.models?.length?got.models:unlisted&&(manual||had.length)?[...new Set([...had,...(manual?[manual]:[])])].slice(0,500):null;
+      if(!list)return {error:got.error||'The server listed no chat models. Type a model name, or check the address.'};
+      let enc=existing?.enc||'';
+      if(typed){enc=dpapi('protect',typed);if(!enc)return {error:'Windows could not encrypt the key, so it was not saved.'}}
+      let nid=id;
+      if(!nid){nid='custom1';while(saved[nid])nid='custom'+(+nid.slice(6)+1)}
+      const set=Object.fromEntries(Object.entries(existing?.set||{}).filter(([m])=>list.includes(m)));
+      saved[nid]={enc,name,base:addr,models:list,custom:true,info:got.info||existing?.info||{},set};
+      if(typed)cache.set(nid,{enc,key:typed});
+      write();
+      return {ok:true,id:nid,providers:view()};
+    }
     const p=find(b.id);if(!p)return {error:'Unknown provider.'};
+    // Context size and thinking for one model of a custom endpoint. 0 and '' mean automatic.
+    if(b.action==='tune'){
+      const s=saved[p.id];if(!p.custom||!s.models?.includes(b.model))return {error:'Unknown model.'};
+      const ctx=Number(b.ctx)||0,effort=String(b.effort||'');
+      if(ctx&&(!Number.isInteger(ctx)||ctx<2048||ctx>(s.info?.[b.model]?.ctx||MAX_CTX)))return {error:'Choose a context size this model supports.'};
+      if(effort&&!LEVELS.includes(effort))return {error:'Unknown thinking level.'};
+      s.set={...s.set,[b.model]:{ctx,effort}};write();return {ok:true,providers:view()};
+    }
     if(b.action==='remove'){delete saved[p.id];cache.delete(p.id);write();return {ok:true,providers:view()}}
     if(b.action==='save'){
+      if(p.custom)return {error:'Unknown provider.'};
       const typed=typeof b.key==='string'?b.key.trim():'',key=typed||keyOf(p.id);
       if(!key)return {error:'Paste your '+p.name+' key first.'};
       if(key.length>500||/[^\x21-\x7e]/.test(key))return {error:'That does not look like an API key.'};
       const region=p.regions?(p.regions.find(r=>r[0]===b.region)||p.regions[0])[0]:'';
       const got=await models(p,region,key);if(got.error)return got;
       const enc=typed?dpapi('protect',key):saved[p.id].enc;if(!enc)return {error:'Windows could not encrypt the key, so it was not saved.'};
-      saved[p.id]={enc,region,models:got.models};if(typed)cache.set(p.id,{enc,key});write();
+      saved[p.id]={enc,region,models:got.models,info:got.info||{}};if(typed)cache.set(p.id,{enc,key});write();
       return {ok:true,providers:view()};
     }
     return {error:'Unknown action.'};
@@ -99,13 +163,14 @@ export function createConnect(file,dpapi){
   async function chat(b,res,json,nameHint=''){
     const p=find(b.id);if(!p||!saved[p.id])return json({error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'},409);
     if(typeof b.model!=='string'||!b.model||b.model.length>200)return json({error:'Choose a model.'},400);
-    if(!Array.isArray(b.messages)||!b.messages.length||b.messages.length>20||b.messages.some(m=>!['user','assistant'].includes(m?.role)||typeof m.content!=='string')||JSON.stringify(b.messages).length>200000)return json({error:'Shorten the message or start a new chat.'},400);
-    const key=keyOf(p.id);if(!key)return json({error:'Windows could not read the saved '+p.name+' key. Add it again in Connect an AI.'},409);
+    if(!Array.isArray(b.messages)||!b.messages.length||b.messages.length>(p.custom?1000:20)||b.messages.some(m=>!['user','assistant'].includes(m?.role)||typeof m.content!=='string')||JSON.stringify(b.messages).length>(p.custom?12000000:200000))return json({error:'Shorten the message or start a new chat.'},400);
+    const key=keyOf(p.id);if(!key&&!p.custom)return json({error:'Windows could not read the saved '+p.name+' key. Add it again in Connect an AI.'},409);
+    const effort=p.custom&&saved[p.id].set?.[b.model]?.effort;
     const stop=new AbortController();res.once('close',()=>stop.abort());
     const messages=[{role:'system',content:nameHint+'You are '+b.model+' by way of '+p.name+', in Tandem. '+ABOUT+' Text only: you cannot open files, run commands or see the screen, so do not claim to.'},...b.messages.map(({role,content})=>({role,content}))];
     try{
       const r=await call(p,saved[p.id].region,key,p.responses?'/responses':'/chat/completions',{method:'POST',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(600000)]),
-        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages})});
+        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages,...(effort?{reasoning_effort:effort}:{})})});
       if(!r.ok)return json({error:await problem(p,r,key)},502);
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
       await pipeline(p.responses?Readable.from(fromResponses(r.body)):Readable.fromWeb(r.body),res);
@@ -114,5 +179,23 @@ export function createConnect(file,dpapi){
       if(!res.destroyed)res.destroy();
     }
   }
-  return {manage,chat};
+  // How much a model can read at once, when its service says so. Keys saved by an older Tandem are asked once.
+  const asked=new Set();
+  async function limits(id,model){
+    const p=find(id),s=saved[p?.id];if(!p||!s)return {error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'};
+    if(!s.info&&!asked.has(id)){asked.add(id);const got=await models(p,s.region,keyOf(id));if(got.info){s.info=got.info;write()}}
+    return {ctx:s.set?.[model]?.ctx||s.info?.[model]?.ctx||0,responses:!!p.responses};
+  }
+  // One request for a model that works with tools. The key is added here and never leaves this file.
+  async function forward(id,model,route,body,signal){
+    const p=find(id);if(!p||!saved[p.id])return {error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'};
+    if(route!==(p.responses?'/responses':'/chat/completions'))return {error:p.name+' cannot be used this way.'};
+    const key=keyOf(p.id);if(!key&&!p.custom)return {error:'Windows could not read the saved '+p.name+' key. Add it again in Connect an AI.'};
+    const effort=p.custom&&saved[p.id].set?.[model]?.effort;
+    try{
+      const r=await call(p,saved[p.id].region,key,route,{method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(900000)]),body:JSON.stringify({...body,model,...(p.responses?{store:false}:{}),...(effort?{reasoning_effort:effort}:{})})});
+      return r.ok?{response:r}:{error:await problem(p,r,key)};
+    }catch(e){return {error:offline(p,e)}}
+  }
+  return {manage,chat,limits,forward};
 }

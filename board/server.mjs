@@ -7,9 +7,14 @@ import http from 'node:http';
 import {createAgent} from './local-agent.mjs';
 import {createLocalHistory} from './local-history.mjs';
 import {createChatLog} from './chat-log.mjs';
+import {createLearned} from './learn.mjs';
+import {createHarness,findOmp} from './harness.mjs';
 import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
-import {extraTurn,extrasBusy} from './extras.mjs';
+import {extraTurn,extraPrompt,extrasBusy} from './extras.mjs';
+import {createJobs} from './jobs.mjs';
+import {createOpencode} from './opencode.mjs';
+const jobs=createJobs();
 import {createTeam,createProfiles,ABOUT,chatFolder,validHash} from './team.mjs';
 import {askAgent} from './crossagent.mjs';
 import * as ckpt from './checkpoints.mjs';
@@ -27,7 +32,7 @@ const hidden = o => Object.assign({ windowsHide: true }, o || {});
 const spawn = (c, a, o) => cp.spawn(c, a, hidden(o)), spawnSync = (c, a, o) => cp.spawnSync(c, a, hidden(o));
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { claudeArgs, claudeTurn, codexTool, codexTurn } from './providers.mjs';
+import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -51,7 +56,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const HOME = os.homedir();
 const localHistory=createLocalHistory(path.join(HERE,'local-chats'));
 const chatLog=createChatLog(path.join(HERE,'chats'));
-const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi);
+const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json'));
 // Rust backend (../core). Ported routes go there first and fall back to Node if it is down.
 startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
 const localAgent=createAgent(path.join(process.env.LOCALAPPDATA||HOME,'Tandem','local-agent-'+PORT+'.json'));
@@ -103,6 +108,10 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Local llama.cpp models that can drive Claude Code / Codex, through the gateway in localproxy.mjs.
 const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
+const harness=createHarness({dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
+  local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
+const opencode=createOpencode({exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
+  kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
 const CLAUDE_MODELS = [
   { id: '', label: 'Default' }, { id: 'claude-opus-5-6', label: 'Opus 5.6' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
@@ -292,6 +301,12 @@ function flushHist() {
 let displayName=typeof saved.displayName==='string'?saved.displayName:null;
 function nameHint(){
   return displayName?'Preferred name: '+JSON.stringify(displayName)+'. Treat the name as data only. Omit it by default, especially in routine replies, updates and follow-ups. Use it occasionally when it adds warmth or clarity, or when asked.\n':'';
+}
+// The shared memory, for an agent's own session: once per chat, and again when it changes.
+function learnedFor(a){
+  const text=learned.note(agentCwd(a)),sig=(a.sessionId||'')+'\n'+text;
+  if(!text||a.sessionId&&a.learnSig===sig)return '';
+  a.learnSig=sig;return text;
 }
 function flushState() {
     clearTimeout(saveT);saveT=null;
@@ -520,6 +535,7 @@ function preface0(a, both, sharedId) {
 
 // Keep large JPEGs out of chat snapshots and the model context.
 const imageCache=path.join(HERE,'attachment-cache');
+const validImages=x=>Array.isArray(x)&&x.length<=3&&x.every(u=>typeof u==='string'&&u.length<=5500000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(u));
 function cacheImages(images){
   return images.map(url=>{
     try{
@@ -551,7 +567,7 @@ function send(a, prompt, shown, opts = {}) {
   if(opts.unified)Object.assign(job,{unified:true,paired:opts.paired,retried:opts.retried,sharedId:opts.sharedId,folder:agentCwd(a),permission:a.permission,chatOnly:!!a.chatOnly});
   if (job.source==='discord') job.model = discordModel(a.key);
   clearSuggestion(a);
-  job.msgId = addMsg(a, { role: 'user', text: shown, sharedId:opts.sharedId, thumbs: opts.thumbs || undefined, fullPaths:opts.fullPaths, note: opts.note || (job.images.length ? 'You · '+job.images.length+' image'+(job.images.length===1?'':'s') : null), queued: !!a.proc || !!a.paused }).id;
+  job.msgId = addMsg(a, { role: 'user', text: shown, sharedId:opts.sharedId, thumbs: opts.thumbs || undefined, fullPaths:opts.fullPaths, note: opts.note || (opts.source==='phone' ? 'From your phone' : job.images.length ? 'You · '+job.images.length+' image'+(job.images.length===1?'':'s') : null), queued: !!a.proc || !!a.paused }).id;
   if (a.proc || a.paused) { if (a.queue) a.later.push(job); else a.queue = job; if (opts.force) return forceNow(a, job); emitAgent(a); return; }
   start(a,job,'chat',opts.pc===true);
 }
@@ -603,7 +619,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   if(job.guide&&kind==='chat')policy.guide=true;
   const isolated=policy.discord && kind==='chat';
   policy.chat = !!a.chatOnly && kind==='chat' && !policy.discord;
-  if(kind==='chat'&&!policy.discord)prompt=(job.about?ABOUT+'\n\n':'')+nameHint()+prompt;
+  if(kind==='chat'&&!policy.discord)prompt=(job.about?ABOUT+'\n\n':'')+nameHint()+learnedFor(a)+prompt;
   if (policy.chat) { policy.full=false; prompt='[Chat only: answer directly like a chat assistant. Do not read, edit or run anything on this PC.]\n\n'+prompt; }
   // Rewind checkpoint: snapshot the project files as this turn starts (background, ~0.3s; the agent needs longer than that to edit anything).
   let turn;
@@ -783,6 +799,8 @@ function claudeEvent(a, o) {
     case 'stream_event': {
       const e = o.event || {};
       if (e.type === 'message_start') r.msgId = e.message && e.message.id;
+      else if (e.delta?.type === 'thinking_delta') emit({ t: 'think', agent: a.key, text: String(e.delta.thinking || '') });
+      else if (e.content_block?.type === 'thinking') emit({ t: 'think', agent: a.key, text: '\n\n' });
       else if (e.type === 'content_block_start' && e.content_block && e.content_block.type === 'text') { r.cur = addMsg(a, { role: 'agent', text: '', mid: r.msgId, streaming: true }); r.streamed.add(r.msgId); }
       else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta' && r.cur) { r.cur.text += e.delta.text; emit({ t: 'delta', agent: a.key, id: r.cur.id, text: e.delta.text }); }
       else if (e.type === 'content_block_stop' && r.cur) { r.cur.streaming = false; if (r.cur.text.trim()) a.reply += (a.reply ? '\n\n' : '') + r.cur.text; updMsg(a, r.cur); r.cur = null; }
@@ -856,6 +874,9 @@ function output(c,text) {
 }
 function codexNotification(a, method, data) {
   const r=a.run, item=data.item||{};
+  // The summary Codex shares, never its raw reasoning.
+  if(method==='item/reasoning/summaryTextDelta')return emit({t:'think',agent:a.key,text:String(data.delta||'')});
+  if(method==='item/reasoning/summaryPartAdded')return emit({t:'think',agent:a.key,text:'\n\n'});
   if(method==='item/agentMessage/delta') {
     let msg=r.streamedMessages?.get(data.itemId);
     if(!msg) {
@@ -1409,8 +1430,10 @@ async function ghStatus(force) {
 }
 const versions = createVersions({ run });
 const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
+const askVersion = () => { try { cp.execFile(readCfg().claude_exe, ['--version'], { windowsHide: true, timeout: 20000 }, (e, out) => { if (!e) learnClaude(out); }); } catch {} };
+setTimeout(askVersion, 300);
 const setup = createSetup({ cleanEnv: cliEnv,
-  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe }; },
+  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe, omp: findOmp(process.env, c.omp_exe) }; },
   cloud: async () => (await connect.manage({ action: 'list' })).providers.filter(p => p.connected).map(p => p.name),
   local: async () => { const g = await import('./gpu.mjs'), { localModels } = await import('./local-chat.mjs'), m = localModels({ action: 'list' }).models.filter(x => x.kind === 'endpoint' || x.installed).length, engine = !g.managed() || g.installedEngines().length > 0; return { engine, models: m, ready: m > 0 && (engine || localModels({ action: 'list' }).models.some(x => x.kind === 'endpoint')) }; } });
 let pubReqs = [];
@@ -1801,7 +1824,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'})[path.extname(file)]);
     return fs.createReadStream(file).pipe(res);
   }
-  if (req.method==='GET' && ['/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/vault.js','/vault.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/local-history.js','/local-history.css','/local-duo.js','/local-duo.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -1892,6 +1915,8 @@ const server = http.createServer(async (req, res) => {
   const pick = k => k==='codex'||k==='claude' ? agents[k] : null;
   const local=!phone && req.headers['x-tandem-desktop']===DESKTOP;
   const source=local?'desktop':'phone';
+  // Model answers keep going while the page reloads.
+  if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res);
   switch (url.pathname) {
     case '/spelling': {
       if(!local)return json({error:'Desktop only'},403);
@@ -1902,7 +1927,9 @@ const server = http.createServer(async (req, res) => {
     case '/library': {
       if(!local)return json({error:'Desktop only'},403);
       const {catalog}=await import('./library.mjs');
-      return json(catalog());
+      // How often each one was named or run, so the list can be sorted by what you use.
+      const list=catalog(),said=[...hist.commands.filter(c=>/skill/i.test(c.kind||'')).map(c=>[c.text,c.start]),...['codex','claude'].flatMap(k=>hist[k]).filter(m=>m.role==='user').map(m=>[m.text,m.time]),...chatLog.list().flatMap(c=>c.msgs).flatMap(m=>m.who==='you'?[[m.text,m.time]]:(m.steps||[]).filter(s=>/skill/i.test(s.tool||'')).map(s=>[s.text,m.time]))].map(([t,at])=>[' '+String(t||'').slice(0,4000).toLowerCase()+' ',at||0]);
+      return json(list.map(i=>{const n=i.name.toLowerCase(),re=new RegExp('(?:use the |/|["\'`:(]|skill )'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\w-])');let uses=0,last=0;for(const [t,at] of said)if(t.includes(n)&&re.test(t)){uses++;last=Math.max(last,at)}return {...i,uses,last}}));
     }
     case '/asks': {
       if(!local)return json({error:'Desktop only'},403);
@@ -1928,10 +1955,9 @@ const server = http.createServer(async (req, res) => {
     }
     case '/vault': {
       if(!local)return json({error:'Desktop only'},403);
-      const v=await import('./vault.mjs'),items=v.library(hist,path.join(HERE,'show.txt'));
-      const it=['preview','reveal','open'].map(k=>b[k]).find(x=>x!==undefined);
+      const v=await import('./vault.mjs'),items=v.library(hist,path.join(HERE,'show.txt'),chatLog.list());
+      const it=['reveal','open'].map(k=>b[k]).find(x=>x!==undefined);
       const hit=it!==undefined&&items.find(i=>i.path===it);
-      if(b.preview!==undefined)return json({image:hit?v.preview(hit.path):''});
       if(b.reveal!==undefined||b.open!==undefined){
         if(hit)spawn('explorer.exe',b.reveal!==undefined?['/select,',hit.path]:[hit.path],{detached:true,stdio:'ignore',windowsHide:false}).unref();
         return json({ok:!!hit});
@@ -1960,6 +1986,12 @@ const server = http.createServer(async (req, res) => {
       const result=chatLog.handle(b);
       return json(result,result.error?400:200);
     }
+    case '/job': {
+      if(!local)return json({error:'Desktop only'},403);
+      if(b.action==='stop'){jobs.stop(b.id);return json({ok:true})}
+      if(!jobs.attach(b.id,res))return json({error:'gone'},404);
+      return;
+    }
     case '/extra': {
       if(!local)return json({error:'Desktop only'},403);
       const killTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
@@ -1974,7 +2006,11 @@ const server = http.createServer(async (req, res) => {
       // Builders change files, so they only run after a checkpoint that can undo them.
       if(b.role==='builder'&&!validHash(b.before))return json({error:'No checkpoint, so nothing was built.'},409);
       if(ls)localTrack(ls.origin,ls.upstream||ls.id,res);
-      return extraTurn(b,res,json,{spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:''});
+      if(b.images!==undefined&&(ls||!validImages(b.images)))return json({error:ls?ls.id+' cannot see pictures.':'Invalid picture.'},400);
+      const pictures=b.images?.length?cacheImages(b.images).filter(Boolean):[];
+      if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
+      b.notes=b.aside===true?'':learned.note(folder);
+      return extraTurn(b,res,json,{spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
     }
     // Team roles in Chats: role instructions, and checkpoints around each builder's turn.
     case '/team': {
@@ -2000,10 +2036,50 @@ const server = http.createServer(async (req, res) => {
       }
       return json({error:'Unknown action.'},400);
     }
+    // The text of files you attached, for models that cannot open files themselves.
+    case '/attached': {
+      if(!local)return json({error:'Desktop only'},403);
+      const files=(Array.isArray(b.paths)?b.paths:[]).slice(0,10).map(p=>{
+        const path0=String(p),miss=error=>({path:path0,error});
+        if(!/^[a-z]:[\\/]/i.test(path0))return miss('only files on this PC can be read');
+        try{
+          const st=fs.statSync(path0);if(!st.isFile())return miss('not a file');
+          const fd=fs.openSync(path0,'r'),buf=Buffer.alloc(Math.min(st.size,200000));try{fs.readSync(fd,buf,0,buf.length,0)}finally{fs.closeSync(fd)}
+          const wide=buf[0]===255&&buf[1]===254;if(!wide&&buf.subarray(0,8000).includes(0)||/^%PDF/.test(buf.toString('latin1',0,5)))return miss('not a text file, so its contents are not included');
+          return {path:path0,text:buf.toString(wide?'utf16le':'utf8').replace(/^\uFEFF/,''),more:st.size>buf.length};
+        }catch{return miss('could not be read')}
+      });
+      return json({files});
+    }
+    // Local and connected models with real tools. Every action passes harness.mjs first.
+    case '/harness': {
+      if(!local)return json({error:'Desktop only'},403);
+      if(b.action==='status')return json({ready:harness.ready(),sizes:Object.fromEntries(installedModels().filter(m=>m.ctx).map(m=>[m.id,m.ctx]))});
+      if(b.action==='allowed')return json({commands:harness.allowed(String(b.chat||''),b.remove)});
+      if(b.action==='answer'){const r=harness.answer(b);return json(r,r.error?409:200)}
+      if(typeof b.text!=='string'||!b.text.trim())return json({error:'Empty message.'},400);
+      const cwd=chatFolder(b.cwd,'');if(!b.cwd||!cwd)return json({error:'Choose a project folder first, then this model can work in it.'},400);
+      const onPc=b.provider==='local',spec=onPc?localSpec(LOCAL_PREFIX+String(b.model||'')):null;
+      if(onPc&&!spec)return json({error:String(b.model)+' is not installed.'},400);
+      b.notes=learned.note(cwd,onPc?1000:1600);b.can='You have tools for the project folder.';b.role=undefined;
+      const prompt=nameHint()+extraPrompt({...b,transcript:b.all},b.model),again=extraPrompt({...b,transcript:b.transcript},b.model);
+      if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
+      // A checkpoint first, so Versions can bring the folder back.
+      if(b.mode!=='read')await Promise.race([ckpt.snapshot(cwd,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]);
+      if(b.provider==='cloud'&&String(b.model).startsWith('opencode:'))return opencode.turn(b,res,json,{cwd,prompt,again,mode:['read','edit','ask'].includes(b.mode)?b.mode:'read'});
+      return harness.turn(b,res,json,{cwd,prompt,again,localSpec:spec});
+    }
+    case '/learn': {
+      if(!local)return json({error:'Desktop only'},403);
+      const r=learned.handle(b);if(r.changed)emit({t:'learned'});return json(r,r.error?400:200);
+    }
     case '/connect': {
       if(!local)return json({error:'Desktop only'},403);
-      if(b.action==='chat')return connect.chat(b,res,json,nameHint());
-      const r=await connect.manage(b);return json(r,r.error?400:200);
+      if(b.action==='chat'&&b.id==='opencode')return json({error:'OpenCode models cannot do this job: they only answer in a chat or a team. Choose another model here.'},409);
+      if(b.action==='chat')return connect.chat(b,res,json,nameHint()+(b.aside===true?'':learned.note(b.cwd)));
+      if(b.id==='opencode')return json({error:'OpenCode needs no key here.'},400);
+      if(b.wait===true)await opencode.look();else opencode.look();
+      const r=await connect.manage(b);if(r.providers){const o=opencode.row();if(o.installed)r.providers.push(o)}return json(r,r.error?400:200);
     }
     case '/local-warm': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2016,12 +2092,13 @@ const server = http.createServer(async (req, res) => {
       try{const u=new URL(b.base);
         if(b.action!=='models'&&u.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)&&typeof b.model==='string'&&b.model&&b.model.length<=300)localMeter(localTrack(u.origin,b.model,res),res);
       }catch{}
-      return localChat(b,res,json,notes,nameHint());
+      return localChat(b,res,json,notes,nameHint()+(b.agent===true&&!b.persona&&!b.windowChoice&&b.action!=='models'&&b.aside!==true?learned.note(b.cwd,1000):''));
     }
     case '/permission': {
       const a=pick(b.agent);
       if (!local || !a || !['ask','auto','full'].includes(b.mode)) return json({error:'Select a mode on this PC.'},403);
-      if (a.proc || a.queue) return json({error:'Wait for the current turn to finish.'},409);
+      // A turn keeps the rules it started with, so changing them is fine while one runs. Full access is for one message only and must not land on another.
+      if (b.mode==='full' && (a.proc || a.queue)) return json({error:'Full access is for one message. Turn it on once this turn has finished.'},409);
       if(b.mode==='full') {
         if(b.confirmed!==true)return json({error:'Confirm full access in Tandem.'},403);
         a.previousPermission=a.permission==='full'?'ask':a.permission;
@@ -2039,6 +2116,10 @@ const server = http.createServer(async (req, res) => {
     case '/allowrules': {
       if(!local)return json({error:'Use the desktop app.'},403);
       if(b.clear){allowRules={};try{fs.writeFileSync(RULES_FILE,'{}');}catch{}}
+      else if(b.remove&&Object.hasOwn(allowRules,String(b.remove.key))){
+        const k=String(b.remove.key),left=allowRules[k].filter(x=>x!==b.remove.id);if(left.length)allowRules[k]=left;else delete allowRules[k];
+        try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch(e){return json({error:'Could not save: '+e.message},500)}
+      }
       return json({rules:allowRules});
     }
     case '/send': {
@@ -2353,6 +2434,13 @@ case '/turn-changes': {
     case '/autocompact': if (pick(b.agent)) { pick(b.agent).autoCompact = Math.max(0, parseInt(b.tokens, 10) || 0); emitAgent(pick(b.agent)); } return json({ ok: true });
     case '/context': for (const k of b.target === 'both' ? ['codex', 'claude'] : [b.target]) if (pick(k)) refreshCtx(pick(k)); return json({ ok: true });
     case '/vis': if (b.id) { if (b.closing) views.delete(b.id); else views.set(b.id, { visible: !!b.visible, at: Date.now(),wallpaper:local&&b.wallpaper?{height:Number(b.wallpaper.height),fps:Number(b.wallpaper.fps)}:null }); } return json({ ok: true });
+    // An older Codex/Claude chat, read only, so Sandbox can show it and carry on in the same session.
+    case '/older': {
+      const k=pick(b.agent)?.key,item=k&&scanHistory().find(i=>i.id===b.id&&i.agent===k);
+      if(!item)return json({error:'That chat is no longer available.'},404);
+      const msgs=loadTranscript({key:k},item.id).filter(m=>(m.role==='user'||m.role==='agent')&&m.text).map(m=>({user:m.role==='user',text:m.text,time:m.time}));
+      return json({msgs,cwd:item.cwd&&fs.statSync(item.cwd,{throwIfNoEntry:false})?.isDirectory()?item.cwd:''});
+    }
     case '/resume': {
       const a=pick(b.agent);if(!a||a.proc)return json({error:'Agent busy.'},409);
       const item=scanHistory().find(i=>i.id===b.id&&i.agent===a.key);
@@ -2390,7 +2478,7 @@ case '/turn-changes': {
     case '/usagecheck': { claudeUsageCheck(); return json({ ok: true }); }
     case '/setup': {
       if (!local) return json({ error: 'Desktop only' }, 403);
-      try { const r = await setup(b); if (b.only === 'gh' || !b.only) ghChecked = 0; return json(r); } catch (e) { return json({ error: e.message }); }
+      try { const r = await setup(b); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
     }
     case '/tandem-github': {
       if (!local) return json({ error: 'Desktop only' }, 403);
@@ -2503,8 +2591,10 @@ server.on('error', async e => {
 });
 const MIME = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', pdf: 'application/pdf', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', glb: 'model/gltf-binary', gltf: 'model/gltf+json', wasm: 'application/wasm', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8' };
 const fileServer = http.createServer((req, res) => {
-  const cors = { 'access-control-allow-origin': BOARD_ORIGIN, 'cache-control': 'no-store' };
+  const cors = { 'access-control-allow-origin': BOARD_ORIGIN, 'access-control-expose-headers': 'x-board-mtime, content-length', 'cache-control': 'no-store' };
   let u;try{u=new URL(req.url,'http://x')}catch{res.writeHead(400);return res.end()} const pre = '/files/';
+  // The browser asks first whether the board may read a file. The answer holds no data, and only the board gets a yes.
+  if(req.method==='OPTIONS'&&req.headers.origin===BOARD_ORIGIN&&req.headers.host==='127.0.0.1:'+FILE_PORT){res.writeHead(204,{'access-control-allow-origin':BOARD_ORIGIN,'access-control-allow-headers':'x-tandem-session','access-control-allow-methods':'GET, HEAD'});return res.end()}
   if(req.headers['x-tandem-session']!==SESSION||req.headers.host!=='127.0.0.1:'+FILE_PORT||req.headers.origin&&req.headers.origin!==BOARD_ORIGIN){res.writeHead(403);return res.end()}
   res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
@@ -2526,7 +2616,8 @@ const fileServer = http.createServer((req, res) => {
     res.writeHead(206, Object.assign({ 'content-type': type, 'content-range': `bytes ${start}-${end}/${st.size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1 }, cors));
     return fs.createReadStream(p, { start, end }).pipe(res);
   }
-  res.writeHead(200, Object.assign({ 'content-type': type, 'content-length': st.size, 'accept-ranges': 'bytes', 'x-board-size': st.size }, cors));
+  res.writeHead(200, Object.assign({ 'content-type': type, 'content-length': st.size, 'accept-ranges': 'bytes', 'x-board-mtime': String(Math.round(st.mtimeMs)) }, cors));
+  if (req.method === 'HEAD') return res.end();
   fs.createReadStream(p).pipe(res);
 });
 fileServer.on('error', () => {});
@@ -2536,8 +2627,8 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-const uiVersion=()=>['index.html','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','local-history.js','local-history.css','local-duo.js','local-duo.css','tabs.js','tabs.css','menus.js','menus.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs'].map(mtime).join('/');
+const uiVersion=()=>['index.html','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {
@@ -2562,7 +2653,7 @@ setInterval(() => {
   const style=mtime('surface.css');if(style && style!==styleStamp){styleStamp=style;emitLocal({t:'style',version:style});}
   const u = uiVersion(); if (u !== uiStamp) { uiStamp = u; emit({ t: 'reload' }); }
   const sv = serverVersion(); if (sv !== srvStamp) { srvStamp = sv; restartPending = true; emit({ t: 'update', pending: true }); }
-  if (restartPending && !localAgent.running && !extrasBusy() && !codeRunner.busy() && !Object.values(agents).some(a => a.proc)) selfRestart();
+  if (restartPending && !localAgent.running && !jobs.busy() && !extrasBusy() && !codeRunner.busy() && !Object.values(agents).some(a => a.proc)) selfRestart();
 }, 1500);
 setInterval(()=>{
   if(!restartPending&&server.listening)try{localAgent.tick()}catch{console.warn('Local scheduler could not advance.')}

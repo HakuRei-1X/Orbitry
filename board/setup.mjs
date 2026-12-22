@@ -1,7 +1,7 @@
 // First-run setup: finds Codex, Claude Code, Git and the GitHub CLI, and opens their own installer or sign-in in a visible window.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {execFile,spawn} from 'node:child_process';
 const isFile=f=>{try{return fs.lstatSync(f).isFile()||fs.lstatSync(f).isSymbolicLink()}catch{return false}};
-const PACKAGE={codex:'@openai',claude:'@anthropic-ai'};
+const PACKAGE={codex:'@openai',claude:'@anthropic-ai',opencode:'opencode-ai'};
 // npm puts a .cmd on PATH, which cannot be started directly. The real program sits inside the package.
 function insidePackage(dir,file,depth=8){
   let list=[];try{list=fs.readdirSync(dir,{withFileTypes:true})}catch{return ''}
@@ -34,6 +34,7 @@ async function freshPath(exec,env){
 const INSTALL={
   codex:{line:'irm https://chatgpt.com/codex/install.ps1 | iex',title:'Install Codex'},
   claude:{line:'irm https://claude.ai/install.ps1 | iex',title:'Install Claude Code'},
+  omp:{line:'irm https://omp.sh/install.ps1 | iex',title:'Install omp'},
   git:{line:'winget install --id Git.Git -e --source winget',title:'Install Git',winget:true,page:'https://git-scm.com/downloads/win'},
   gh:{line:'winget install --id GitHub.cli -e --source winget',title:'Install GitHub CLI',winget:true,page:'https://cli.github.com'},
 };
@@ -53,6 +54,7 @@ export function createSetup({tools,cloud,local,env=process.env,cleanEnv=x=>x,exe
   const checks={
     async codex(){const exe=tools().codex,[v,r]=await Promise.all([version(exe),exec(exe,['login','status'])]);if(!v.ok)return {installed:false};const t=r.out+r.err;return {installed:true,version:v.version,signedIn:/not logged in/i.test(t)?false:r.code===0?true:null}},
     async claude(){const exe=tools().claude,[v,r]=await Promise.all([version(exe),exec(exe,['auth','status'])]);if(!v.ok)return {installed:false};let j=null;try{j=JSON.parse(r.out)}catch{}return {installed:true,version:v.version,signedIn:typeof j?.loggedIn==='boolean'?j.loggedIn:null}},
+    async omp(){const exe=tools().omp;if(!exe)return {installed:false};const v=await version(exe);return {installed:v.ok,version:v.version}},
     async git(){const v=await version(findTool('git',env));return {installed:v.ok,version:v.version}},
     async gh(){const exe=findTool('gh',env),[v,r]=await Promise.all([version(exe),exec(exe,['api','user','--jq','.login'])]);if(!v.ok)return {installed:false};return {installed:true,version:v.version,signedIn:r.code===0?true:/gh auth login|HTTP 401/i.test(r.err)||r.code===4?false:null,login:r.code===0?r.out.trim():''}},
     async local(){return local()},

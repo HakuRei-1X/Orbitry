@@ -3,17 +3,19 @@ select{appearance:none;-webkit-appearance:none;padding-right:26px!important;curs
   background-repeat:no-repeat!important;background-position:right 9px center!important}
 select.pickOpen{border-color:rgba(var(--acc),.65)!important}
 .pickMenu{position:fixed;z-index:2147483000;display:flex;flex-direction:column;gap:1px;box-sizing:border-box;max-width:min(460px,92vw);overflow:auto;overscroll-behavior:contain;padding:5px;color:#d4d5dc;
-  background:#1b1c22f7;border:1px solid #ffffff1c;border-radius:var(--r,4px);box-shadow:0 14px 40px #000a;backdrop-filter:blur(14px);
+  background:#1b1c21;border:1px solid #ffffff1c;border-radius:2px;box-shadow:0 14px 40px #000a;backdrop-filter:blur(14px);
   animation:pickIn .09s linear;scrollbar-width:thin}
 .pickMenu[popover]{inset:auto;margin:0;width:max-content;height:auto}
 @keyframes pickIn{from{opacity:0}}
-.pickMenu .pickLabel{flex:none;padding:6px 10px 5px;font:600 11px var(--sans,system-ui);color:#aaaab4;text-transform:uppercase;letter-spacing:.04em}
-.pickMenu button{all:unset;box-sizing:border-box;display:block;flex:none;padding:7px 10px;border-radius:var(--r,4px);font:13px var(--sans,system-ui);color:#d4d5dc;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.pickMenu .pickLabel{flex:none;padding:6px 10px 5px;font:600 12px var(--sans,system-ui);color:#a9abb5}
+.pickMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;flex:none;min-height:31px;padding:6px 10px;border-radius:2px;font:13px var(--sans,system-ui);color:#e2e3e9;cursor:pointer}
+.pickMenu button[hidden]{display:none}.pickMenu button>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.pickMenu small{color:#9698a3;font-size:12px;font-variant-numeric:tabular-nums}
+.pickArt{display:grid;place-items:center;width:16px;height:16px;flex:none;color:#b9bbc5;font-style:normal}.pickArt svg{width:15px;height:15px}
+.pickMenu .pickFind{position:sticky;top:0;z-index:1;flex:none;height:31px;box-sizing:border-box;margin-bottom:4px;padding:0 10px;border:1px solid #ffffff20;border-radius:2px;outline:0;background:#101114;color:#f4f4f7;font:13px var(--sans)}.pickMenu .pickFind:focus{border-color:rgba(var(--acc),.7)}
 .pickMenu button:hover,.pickMenu button:focus{background:#ffffff12;color:#fff}
 .pickMenu button[aria-selected=true]{color:rgb(var(--acc,120,160,255));background:rgba(var(--acc,120,160,255),.14)}
 .pickMenu button:disabled{opacity:.4;cursor:default}
-.pickMenu.pmenu button[aria-selected=true]::after{content:'✓';float:right;padding-left:18px}
+.pickMenu button[aria-selected=true]::after{content:'';flex:none;width:4px;height:8px;margin:-2px 4px 0 6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
 #localChat .pickMenu button{background:transparent;text-align:left;border-color:transparent}
 #localChat .pickMenu button[aria-selected=true]{background:rgba(var(--acc),.17)}
 .pickMenu button:focus-visible,.pickMenu button.spellActive{outline:1px solid currentColor;outline-offset:-2px}

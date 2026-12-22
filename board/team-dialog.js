@@ -1,112 +1,108 @@
-// Team setup for Chats: who plans, who builds, who checks. Any model that can use files can take any role.
-// window.teamDialog({choices,team,folder}) resolves to {planner,builders,auditor,fixes,approve} or null when cancelled.
+// The setup part of the Work tab: a tree of who does what, in the order it happens. (It replaced the Team pop-up, hence the file name.)
+// window.teamTree.paint(b,t,ctx,parts): b keeps the nodes between paints, ctx.edit (tabs.js) changes the chat,
+// parts are the live cards from team-view.js: {cards:Map(member or step -> cards), kan, sum}. Returns the nodes in order.
 (()=>{
-  const MAX_BUILDERS=4,MAX_TEXT=6000;
-  const ROLES=[
-    {id:'planner',name:'Orchestrator',does:'Plans the work and guides the workers. Does not edit files.'},
-    {id:'builder',name:'Workers',does:'Write the code. Tasks with separate files run at the same time.'},
-    {id:'auditor',name:'Auditor',does:'Checks the result and sends back fixes. Does not edit files.'}
-  ];
-  const dlg=document.createElement('dialog');dlg.id='teamDlg';dlg.setAttribute('aria-labelledby','teamTitle');
-  dlg.innerHTML='<form method="dialog"><h2 id="teamTitle">Team</h2><p class="tdLead">Choose a profile or model for each role.</p><div class="tdFolder"><span>Project folder</span><code></code></div>'+
-    '<div class="tdChain">'+ROLES.map(r=>`<section data-role="${r.id}"><div class="tdNode" aria-hidden="true"></div><div class="tdBody"><h3>${r.name}</h3><p>${r.does}</p><div class="tdSlots"></div>`+
-      (r.id==='builder'?'<button type="button" class="tdAdd">+ Add worker</button><p class="tdNote" hidden>No local agents found. Turn on Tandem\'s engine in Local models to use them as workers.</p>':'')+
-      `<details><summary>Instructions<i hidden>edited</i></summary><textarea maxlength="${MAX_TEXT}" rows="6" spellcheck="true" writingsuggestions="false" data-gramm="false" aria-label="${r.name} instructions" disabled placeholder="Loading…"></textarea><div class="tdText"><small>Used in every chat with a team.</small><button type="button" class="tdReset" disabled>Reset</button></div></details></div></section>`).join('')+'</div>'+
-    '<div class="tdOpts"><label>Fix rounds<select class="tdFixes" aria-label="Fix rounds">'+[0,1,2,3,4,5].map(n=>`<option value="${n}">${n}</option>`).join('')+'</select></label>'+
-    '<label class="tdCheck"><input type="checkbox" class="tdApprove">Show me the plan before building</label></div>'+
-    '<p class="tdErr" role="alert" hidden></p><footer><button type="button" class="tdCancel">Cancel</button><button type="submit" class="primary">Use this team</button></footer></form>';
-  document.body.append(dlg);
-  const sec=r=>$(`section[data-role=${r}]`,dlg),slots=r=>$('.tdSlots',sec(r)),err=$('.tdErr',dlg),add=$('.tdAdd',dlg),go=$('footer .primary',dlg);
-  const fail=text=>{err.textContent=text||'';err.hidden=!text};
-  let list=[],loaded={},done=null,opening=0;
-
-  function select(value,label){
-    const el=document.createElement('select');el.setAttribute('aria-label',label);let group,last=null;
-    for(const c of list){
-      if(c.group!==last){group=document.createElement('optgroup');group.label=last=c.group;el.append(group)}
-      // The themed picker lists options without their group headings, so each one names its group.
-      const o=new Option(c.label+' · '+c.group,c.id);o.title=c.hint||c.group;group.append(o);
-    }
-    el.value=value;if(el.selectedIndex<0)el.selectedIndex=0;
-    return el;
+  const WHEN=[['plan','Before the plan'],['build','Before the work'],['audit','After the work'],['end','At the end']];
+  const CORE={planner:['Orchestrator','Plans the work and guides the workers. Does not edit files.'],builder:['Workers','Do the tasks. Tasks with separate files run at the same time.'],auditor:['Auditor','Checks the result and sends back fixes. Does not edit files.']};
+  const X='<svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',DOWN='<svg class="tnChev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+  const btn=(cls,text,fn,tip)=>{const b=el('button',cls,text);b.type='button';b.onclick=()=>fn(b);if(tip){b.title=tip;b.setAttribute('aria-label',tip)}return b};
+  const pickBox=(value,list,fn,label)=>{const s=el('select','pick');s.dataset.plain='1';s.setAttribute('aria-label',label);for(const [v,l] of list)s.append(new Option(l,v));s.value=value;s.onchange=()=>fn(s.value);return s};
+  const row=(...k)=>{const r=el('div','tnRow');r.append(...k.filter(Boolean));return r};
+  const check=(on,text,fn)=>{const l=el('label','tnCheck'),i=el('input');i.type='checkbox';i.checked=on;i.onchange=()=>fn(i.checked);l.append(i,text);return l};
+  const name=(value,fallback,fn,lock)=>{const i=el('input','tnName');i.value=value||fallback;i.maxLength=40;i.spellcheck=false;i.autocomplete='off';i.disabled=lock;i.title='Click to rename';i.setAttribute('aria-label','Name of '+(value||fallback));
+    i.onkeydown=e=>{if(e.key==='Enter')i.blur()};i.onchange=()=>{const v=i.value.trim();fn(v===fallback?'':v)};return i};
+  let texts=null,asking=false;
+  function area(value,holder,fn,label){const a=el('textarea');a.rows=5;a.maxLength=6000;a.spellcheck=true;a.setAttribute('writingsuggestions','false');a.dataset.gramm='false';a.value=value;a.placeholder=holder;a.setAttribute('aria-label',label);a.onchange=()=>fn(a.value.trim());return a}
+  function fold(n,key,title,make){
+    const d=el('details'),s=el('summary','',title);d.append(s);d.open=!!n.open?.[key];const fill=()=>{if(d.open&&d.children.length<2)d.append(make())};
+    d.ontoggle=()=>{(n.open||={})[key]=d.open;fill()};fill();return d;
   }
-  function slot(role,value){
-    const row=document.createElement('div');row.className='tdSlot';row.append(select(value,ROLES.find(r=>r.id===role).name));
-    if(role==='builder'){
-      const x=document.createElement('button');x.type='button';x.className='tdX';x.innerHTML='<svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';x.title='Remove this worker';x.setAttribute('aria-label','Remove this worker');
-      x.onclick=()=>{row.remove();count();add.focus()};row.append(x);
-    }
-    slots(role).append(row);
+  function node(b,key){
+    const all=b.tree||=new Map();let n=all.get(key);
+    if(!n){n=el('section','tnNode');n.dataset.node=key;n.set=el('div','tnSet');n.kids=el('div','tnKids');n.append(el('i','tnDot'),n.set,n.kids);all.set(key,n)}
+    return n;
   }
-  function count(){
-    const rows=$$('.tdSlot',slots('builder'));
-    for(const r of rows)$('.tdX',r).hidden=rows.length<2;
-    add.hidden=rows.length>=MAX_BUILDERS;
+  // Rebuilds a node's settings when something changed, but never while you type in it or are in the middle of a click.
+  let down=false,later=null;
+  addEventListener('pointerdown',()=>{down=true},true);for(const k of ['pointerup','pointercancel'])addEventListener(k,()=>{down=false;if(later)setTimeout(()=>{const f=later;later=null;f?.()})},true);
+  function settle(n,sig,fill){
+    sig=JSON.stringify(sig);if(n.sig===sig)return;if(down&&n.set.firstChild){later=n.again;return}const f=document.activeElement;if(n.set.contains(f)&&f.matches('input:not([type=checkbox]),textarea,select')&&f.type!=='button'&&!n.done){n.late=true;f.addEventListener('blur',()=>setTimeout(()=>{n.sig='';n.again?.()}),{once:true});return}
+    n.sig=sig;n.set.replaceChildren(...fill().filter(Boolean));if(typeof Picks!=='undefined')Picks.sync(n.set);
   }
-  add.onclick=()=>{
-    const used=new Set($$('select',slots('builder')).map(s=>s.value));
-    const next=list.find(c=>c.group==='Local agents'&&!used.has(c.id))||list.find(c=>!used.has(c.id))||list[0];
-    slot('builder',next.id);count();$('.tdSlot:last-child select',slots('builder')).focus();
-  };
-
-  function showText(role,x){
-    const s=sec(role),ta=$('textarea',s);loaded[role]=x.text;ta.value=x.text;ta.disabled=false;ta.placeholder='';
-    $('summary i',s).hidden=!x.custom;$('.tdReset',s).disabled=!x.custom;
+  const kids=(n,list)=>{list=list.filter(Boolean);for(const c of [...n.kids.children])if(!list.includes(c))c.remove();list.forEach((c,i)=>{if(n.kids.children[i]!==c)n.kids.insertBefore(c,n.kids.children[i]||null)})};
+  function who(E,m,lock,pick,drop){
+    const w=el('span','tnWho'),p=btn('tnPick','',pick,'Choose who does this');p.disabled=lock;p.innerHTML=(m?E.badge(m):'')+'<span></span>'+DOWN;p.querySelector('span').textContent=m?.label||'Choose a model';w.append(p);
+    if(m)w.insertAdjacentHTML('beforeend',E.ring(m));
+    if(drop){const x=btn('tnX','',drop,'Remove '+(m?.label||'this one'));x.innerHTML=X;x.disabled=lock;w.append(x)}
+    return w;
   }
-  async function call(body){
-    const r=await post('/team',body),d=await r.json().catch(()=>({}));
-    if(!r.ok||!d.roles)throw Error(d.error||'Tandem did not answer.');
-    return d.roles;
+  function instructions(n,E,k,label,lock){
+    return fold(n,'text','Instructions',()=>{
+      const box=el('div','tnText');if(!texts){box.append(el('small','','Loading…'));if(!asking){asking=true;E.texts().then(r=>{texts=r}).catch(()=>{}).finally(()=>{asking=false;n.sig='';n.again()})}return box}
+      const x=texts[k]||{text:''},a=area(x.text,'',async v=>{try{texts=await E.saveText(k,v);toast('Saved.')}catch(e){toast('Could not save: '+e.message)}n.sig='';n.again()},label+' instructions');a.disabled=lock;
+      const r=btn('tnSmall','Reset',async()=>{texts=await E.saveText(k,'').catch(()=>texts);n.sig='';n.again()});r.disabled=lock||!x.custom;
+      box.append(a,row(el('small','','Used in every chat with a team.'),r));return box;
+    });
   }
-  async function load(turn){
-    loaded={};
-    for(const r of ROLES){const s=sec(r.id),ta=$('textarea',s);ta.value='';ta.disabled=true;ta.placeholder='Loading…';$('.tdReset',s).disabled=true;$('summary i',s).hidden=true;$('details',s).open=false}
-    try{const roles=await call({action:'roles'});if(turn===opening)for(const r of ROLES)showText(r.id,roles[r.id])}
-    catch(e){if(turn!==opening)return;for(const r of ROLES)$('textarea',sec(r.id)).placeholder='Could not load these instructions.';fail('Could not load the role instructions: '+e.message+' You can still choose the team.')}
+  function tasks(n,E,t,crew,lock,busy){
+    const list=t.team.tasks||[],box=el('div','tnTasks');
+    if(list.length)box.append(el('small','tnLead','Your tasks. Each goes to the model you choose.'));
+    list.forEach((x,i)=>{
+      const one=el('div','tnTask'),a=el('input');a.value=x.title;a.maxLength=600;a.placeholder='What should be done?';a.disabled=lock;a.setAttribute('aria-label','Task '+(i+1));a.onchange=()=>E.task(i,{title:a.value.trim()});
+      const s=pickBox(crew.some(m=>m.id===x.who)?x.who:'',[['','Any worker'],...crew.map(m=>[m.id,m.label])],v=>E.task(i,{who:v}),'Who does task '+(i+1));s.disabled=lock;
+      const f=el('input');f.value=(x.files||[]).join(', ');f.maxLength=600;f.placeholder='Files, so tasks can run at the same time (optional)';f.disabled=lock;f.setAttribute('aria-label','Files of task '+(i+1));f.onchange=()=>E.task(i,{files:f.value.split(',').map(v=>v.trim()).filter(Boolean).slice(0,20)});
+      const d=btn('tnX','',()=>E.task(i,null),'Remove task '+(i+1));d.innerHTML=X;d.disabled=lock;one.append(a,d,s,f);box.append(one);
+    });
+    const add=btn('tnAdd','+ Add a task',()=>{E.task(list.length,{title:'',who:'',files:[]});setTimeout(()=>[...n.querySelectorAll('.tnTask>input:first-child')].at(-1)?.focus())},'Write a task yourself and choose who does it');add.disabled=lock||list.length>=8;
+    const go=btn('tnGo','Run these tasks',()=>E.runTasks());go.disabled=busy;
+    box.append(row(add,list.length?go:null));return box;
   }
-  for(const r of ROLES)$('.tdReset',sec(r.id)).onclick=async e=>{
-    const b=e.currentTarget,turn=opening;b.disabled=true;fail('');
-    try{const roles=await call({action:'save',role:r.id,text:''});if(turn===opening)showText(r.id,roles[r.id])}
-    catch(x){if(turn===opening){b.disabled=false;fail('Could not reset the instructions: '+x.message)}}
-  };
-
-  function finish(value){const f=done;done=null;opening++;if(dlg.open)dlg.close();f?.(value)}
-  $('.tdCancel',dlg).onclick=()=>finish(null);
-  dlg.addEventListener('close',()=>finish(null));
-  $('form',dlg).onsubmit=async e=>{
-    e.preventDefault();if(go.disabled)return;
-    const pick=s=>list.find(c=>c.id===s.value),seen=new Set();
-    const result={planner:pick($('select',slots('planner'))),auditor:pick($('select',slots('auditor'))),
-      builders:$$('select',slots('builder')).map(pick).filter(c=>c&&!seen.has(c.id)&&seen.add(c.id)),
-      fixes:+$('.tdFixes',dlg).value,approve:$('.tdApprove',dlg).checked};
-    if(!result.planner||!result.auditor||!result.builders.length)return fail('Choose a model for every role.');
-    const turn=opening;go.disabled=true;fail('');
-    try{
-      for(const r of ROLES){
-        const ta=$('textarea',sec(r.id));if(ta.disabled||ta.value.trim()===loaded[r.id].trim())continue;
-        const roles=await call({action:'save',role:r.id,text:ta.value});if(turn!==opening)return;
-        showText(r.id,roles[r.id]);
-      }
-      finish(result);
-    }catch(x){if(turn===opening)fail('Could not save the instructions: '+x.message+' Your choices are still here.')}
-    finally{go.disabled=false}
-  };
-
-  window.teamDialog=({choices=[],team=null,folder=''}={})=>{
-    if(!choices.length){toast('No models that can use files are available.');return Promise.resolve(null)}
-    if(done)finish(null);
-    list=choices;fail('');go.disabled=false;
-    const has=id=>list.some(c=>c.id===id),lead=(list.find(c=>c.group==='Agents')||list[0]).id;
-    const local=list.find(c=>c.group==='Local agents'),maker=(local||list.find(c=>c.id!==lead)||list[0]).id;
-    const builders=(team?.builders||[]).filter(has).slice(0,MAX_BUILDERS);
-    for(const r of ROLES)slots(r.id).replaceChildren();
-    slot('planner',has(team?.planner)?team.planner:lead);
-    for(const id of builders.length?builders:[maker])slot('builder',id);
-    slot('auditor',has(team?.auditor)?team.auditor:lead);
-    count();$('.tdNote',dlg).hidden=!!local;
-    $('.tdFixes',dlg).value=String(Math.min(5,Math.max(0,Number(team?.fixes??2)||0)));
-    $('.tdApprove',dlg).checked=team?.approve!==false;
-    const code=$('.tdFolder code',dlg);code.textContent=folder||'Not chosen yet';code.title=folder;
-    return new Promise(res=>{done=res;load(++opening);dlg.showModal();$('select',dlg).focus()});
-  };
+  function paint(b,t,ctx,parts){
+    const E=ctx.edit,busy=!!ctx.busy,lock=false,team=t.mode==='team'&&t.team,list=t.type==='group'?t.members:[t.member],by=id=>list.find(m=>m.id===id),out=[],names=team?.names||{},P=m=>m&&[m.id,m.label,E.ring(m)];
+    const again=()=>E.paint(),use=(key,sig,fill,cards=[])=>{const n=node(b,key);n.again=again;n.classList.toggle('live',cards.some(c=>c?.dataset.s==='now'));n.classList.toggle('ok',cards.some(c=>c?.dataset.s==='ok')&&cards.every(c=>!c||!['now','failed'].includes(c.dataset.s)));n.classList.toggle('bad',cards.some(c=>c?.dataset.s==='failed'));settle(n,[busy,...sig],()=>fill(n));kids(n,cards);out.push(n);return n};
+    use('how',[t.mode,list.length,E.folder],()=>{
+      const seg=el('div','tnSeg');seg.setAttribute('role','group');seg.setAttribute('aria-label','How they work');
+      for(const [k,l,tip] of [['together',list.length>1?'Together':'Chat','Everyone answers at once'],...(list.length>1?[['turns','In turn','Each sees the last reply']]:[]),['team','Team','One plans, others build, one checks']]){const x=btn('',l,()=>E.mode(k),tip);x.disabled=lock;x.setAttribute('aria-pressed',String(t.mode===k));seg.append(x)}
+      const f=btn('tnFolder',E.folder||'Choose a folder',()=>E.pickFolder(),'Project folder');f.disabled=lock;
+      return [row(el('b','','How they work'),seg),row(el('small','','Project folder'),f)];
+    });
+    const step=s=>use('s:'+s.id,[s,P(by(s.who))],n=>{
+      const at=pickBox(s.when,WHEN,v=>E.step(s.id,{when:v}),'When '+s.name+' works');at.disabled=lock;
+      const x=btn('tnX','',()=>E.step(s.id,null),'Remove '+s.name);x.innerHTML=X;x.disabled=lock;const files=check(!!s.edit,'May change files',v=>E.step(s.id,{edit:v}));files.firstChild.disabled=lock;
+      return [row(name(s.name,'Helper',v=>E.step(s.id,{name:v||'Helper'}),lock),x),row(who(E,by(s.who),lock,a=>E.pick(a,[s.who],c=>E.step(s.id,{who:c.id},c))),at),
+        fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box})];
+    },parts.cards.get('s:'+s.id)||[]);
+    const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
+    if(team){
+      const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts],n=>{
+        const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
+        return [row(name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock)];
+      },parts.cards.get(k)||[])};
+      steps('plan');
+      if(!no.planner)core('planner',()=>{const c=check(team.approve!==false,'Show me the plan before building',v=>E.team(o=>{o.approve=v}));c.firstChild.disabled=lock;return c});
+      steps('build');
+      const crew=team.builders.map(by);
+      use('builder',[names.builder,crew.map(P),team.tasks,!!texts],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
+        ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
+        crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders.push(c.id)},c)));a.disabled=lock;return a})(),
+        tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock)],[parts.kan,...(parts.cards.get('builder')||[])]);
+      steps('audit');
+      if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??2),[0,1,2,3,4,5].map(i=>[String(i),String(i)]),v=>E.team(o=>{o.fixes=+v}),'Fix rounds');s.disabled=lock;return row(el('small','','Fix rounds'),s)});
+      steps('end');
+      use('add',[no.planner,no.auditor,(team.steps||[]).length],()=>{const a=btn('tnAdd','+ Add a role',a=>E.addRole(a));a.disabled=lock;return [a]}).classList.add('tnPlus');
+    }else use('models',[list.length],()=>{const a=btn('tnAdd','+ Add a model',a=>E.addModel(a));a.disabled=lock;return [row(el('b','',list.length>1?'Models':'Model'),a)]},parts.cards.get('models')||[]);
+    if(list.length>1&&!team)use('talk',[!!t.talk,t.rounds],()=>{
+      const c=check(!!t.talk,'After every message',v=>E.talk({talk:v})),r=pickBox(String(t.rounds||2),[1,2,3,4,5].map(i=>[String(i),i===1?'1 round':i+' rounds']),v=>E.talk({rounds:+v}),'Rounds'),g=btn('tnSmall','Talk now',()=>E.talkNow());g.disabled=busy;
+      return [el('b','','Let them talk'),el('p','','They keep replying to each other without you.'),row(c,r,g)];
+    });
+    if(list.length>1||parts.sum)use('sum',[E.sum,E.ring(E.sum.by)],n=>{
+      const s=E.sum,c=check(s.on,'On',v=>E.setSum({on:v}));c.classList.add('tnSwitch');
+      return [row(name(s.name,'Summary',v=>E.setSum({name:v})),c),el('p','','When everyone has answered, this model sums it up.'),row(who(E,s.by,false,a=>E.pickSum(a))),
+        fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text,'',v=>E.setSum({text:v}),'Summary instructions'),r=btn('tnSmall','Reset',()=>E.setSum({text:''}));r.disabled=!s.custom;box.append(a,row(el('small','','Used in every chat.'),r));return box})];
+    },[parts.sum]);
+    for(const k of b.tree.keys())if(!out.some(n=>n.dataset.node===k))b.tree.delete(k);
+    return out;
+  }
+  window.teamTree={paint};
 })();

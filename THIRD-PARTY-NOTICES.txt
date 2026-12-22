@@ -1314,3 +1314,6 @@ MIT License
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+
+DeepSeek icon: shape from Simple Icons (https://simpleicons.org), CC0 1.0. The DeepSeek name and logo belong to
+DeepSeek and are used only to show which model is answering.

@@ -2,6 +2,7 @@
 // Only draws; tabs.js runs the team and owns the data.
 (()=>{
   const one=s=>String(s??'').replace(/\s+/g,' ').trim();
+  const wrong=m=>m.error&&window.tandemGuide?.plain(m)||m.error;
   const cap=(s,n)=>{s=one(s);return s.length>n?s.slice(0,n-1).trimEnd()+'…':s};
 
   // ---------- reading model replies ----------
@@ -61,14 +62,16 @@
   const norm=f=>f.toLowerCase().replace(/\\/g,'/').replace(/^\.\//,'').replace(/\/+$/,'');
   const clash=(a,b)=>!a.files.length||!b.files.length||a.files.some(x=>b.files.some(y=>{x=norm(x);y=norm(y);return x===y||x.startsWith(y+'/')||y.startsWith(x+'/')}));
   // crew: workers; one full agent takes one task at a time, chat models take several.
-  function wave(tasks,open,crew,turn=0,max=4){
-    const pick=[],used=new Set();
+  // task.give: the member the user chose. held: stopped tasks waiting for the user; what depends on them waits too.
+  function wave(tasks,open,crew,turn=0,max=4,held=[]){
+    const pick=[],used=new Set(),left=[...open,...held];
     for(const i of open){
       if(pick.length>=max)break;
-      const x=tasks[i],before=open.filter(j=>j<i);
-      if((x.after||[]).some(n=>n-1<i&&open.includes(n-1))||before.some(j=>clash(tasks[j],x)))continue;
-      let who=null;for(let k=0;k<crew.length&&!who;k++){const c=crew[(turn+pick.length+k)%crew.length];if(c.kind!=='agent'||!used.has(c.id))who=c}
-      if(!who)break;used.add(who.id);pick.push({i,who});
+      const x=tasks[i],before=left.filter(j=>j<i);
+      if((x.after||[]).some(n=>n-1<i&&left.includes(n-1))||before.some(j=>clash(tasks[j],x)))continue;
+      if(x.give&&x.give.kind==='agent'&&used.has(x.give.id))continue;
+      let who=x.give||null;for(let k=0;k<crew.length&&!who;k++){const c=crew[(turn+pick.length+k)%crew.length];if(c.kind!=='agent'||!used.has(c.id))who=c}
+      if(!who)continue;used.add(who.id);pick.push({i,who});
     }
     return pick;
   }
@@ -121,6 +124,7 @@
   // ---------- Plan > Build > Audit > Done ----------
   const STAGES=[['plan','Plan'],['build','Build'],['audit','Audit'],['done','Done']];
   function states(p,tasks){
+    if(p.stage==='build'&&p.hold)return ['ok','wait','todo','todo'];
     const s={plan:['now','todo','todo','todo'],wait:['wait','todo','todo','todo'],build:['ok','now','todo','todo'],audit:['ok','ok','now','todo'],done:['ok','ok','ok','ok']}[p.stage];
     if(s)return s;
     const at=!tasks.length?0:tasks.some(t=>t.state!=='ok')?1:2,end=p.stage==='failed'?'bad':'off';
@@ -138,9 +142,11 @@
       const round=make('span','tvRound');track.append(round);el.replaceChildren(track,chips);el._pipe={nodes,links,round,chips};
     }
     const ui=el._pipe,tasks=Array.isArray(p.tasks)?p.tasks:[],s=states(p,tasks),ok=tasks.filter(x=>x.state==='ok').length;
+    const skip=[p.skip?.plan,false,p.skip?.audit,false];ui.links.forEach((l,i)=>{l.hidden=i===0?!!skip[0]:i===2?!!skip[2]:false});
     ui.nodes.forEach((n,i)=>{
+      n.hidden=!!skip[i];
       flag(n,'s',s[i]);
-      const label=i===0&&s[0]==='wait'?'Waiting for your OK':i===1&&tasks.length?'Build '+ok+'/'+tasks.length:s[i]==='bad'?STAGES[i][1]+' failed':s[i]==='off'?'Stopped':STAGES[i][1];
+      const label=i===0&&s[0]==='wait'?'Waiting for your OK':i===1&&s[1]==='wait'?'Waiting for you':i===1&&tasks.length?'Build '+ok+'/'+tasks.length:s[i]==='bad'?STAGES[i][1]+' failed':s[i]==='off'?'Stopped':STAGES[i][1];
       put($('.tvName',n),label);
       if(s[i]==='now'||s[i]==='wait')n.setAttribute('aria-current','step');else n.removeAttribute('aria-current');
     });
@@ -151,7 +157,7 @@
       let c=ui.chips.children[i];
       if(!c){c=make('li','tvChip');c.innerHTML='<i class="tvMark"></i><span></span><small></small>';ui.chips.append(c)}
       flag(c,'s',x.state||'todo');put($('span',c),one(x.title));put($('small',c),x.who||'');
-      const tip=one(x.title)+(x.who?' · '+x.who:'')+' · '+({now:'working',ok:'done',failed:'failed'}[x.state]||'waiting');if(c.title!==tip)c.title=tip;
+      const tip=one(x.title)+(x.who?' · '+x.who:'')+' · '+({now:'working',ok:'done',failed:'failed',held:'stopped, waiting for you',skip:'left out'}[x.state]||'waiting');if(c.title!==tip)c.title=tip;
     });
     while(ui.chips.children.length>tasks.length)ui.chips.lastChild.remove();
   }
@@ -182,6 +188,15 @@
     $('.tvDot',r).innerHTML=ICON[kind(s)[0]];return r;
   }
   const sum=(list,k)=>list.reduce((n,f)=>n+(+f[k]||0),0);
+  // Rows far from view are dropped and built again later, so what was opened is remembered by message.
+  const opened=new Set(),remember=(key,on)=>on?opened.add(key):opened.delete(key);
+  // Replaces only what differs, from the first changed block on: a long streaming reply keeps the part already written.
+  function patch(el,html){
+    const t=document.createElement('template');t.innerHTML=html;const want=[...t.content.childNodes];
+    let i=0;while(i<want.length&&el.childNodes[i]?.isEqualNode(want[i]))i++;
+    while(el.childNodes.length>i)el.lastChild.remove();
+    el.append(...want.slice(i));
+  }
   function work(el,m){
     const steps=(Array.isArray(m.steps)?m.steps:[]).filter(Boolean),files=m.streaming||!Array.isArray(m.files)?[]:m.files;
     el.hidden=!steps.length&&!files.length;
@@ -191,8 +206,8 @@
       const more=make('button','tvMore');more.type='button';
       const list=make('ol','tvSteps'),box=make('div','tvFiles');
       box.innerHTML='<div class="tvFilesHead"><b></b><span class="tvDelta"></span><span class="sp"></span><span class="tvUndone">Undone</span><button type="button" data-act="diff">View changes</button><button type="button" data-act="undo">Undo</button></div><ul></ul>';
-      const w=el._work={id:m.id,open:false,rows:new Map(),more,list,box};
-      more.onclick=e=>{e.stopPropagation();w.open=!w.open;work(el,w.m)};
+      const w=el._work={id:m.id,open:opened.has('work|'+m.id),rows:new Map(),more,list,box};
+      more.onclick=e=>{e.stopPropagation();w.open=!w.open;remember('work|'+w.id,w.open);work(el,w.m)};
       el.replaceChildren(more,list,box);
     }
     const w=el._work;w.m=m;
@@ -223,6 +238,7 @@
   // ---------- the right panel as a group chat ----------
   const me=()=>window.meName?.()||'You';
   const ROLE={planner:'Orchestrator',builder:'Worker',auditor:'Auditor'};
+  const roleOf=(t,m)=>m.step?.name||ROLE[m.role]&&(t.team?.names?.[m.role]||ROLE[m.role])||'';
   const people=t=>t.type==='group'?t.members||[]:[t.member].filter(Boolean);
   function headOf(from,to,time,ico){
     const h=make('header','tvHead');h.innerHTML='<span class="tvIco"></span><b class="tvFrom"></b><span class="tvArrow" aria-label="to">→</span><span class="tvTo"></span><span class="tvRole" hidden></span><span class="tvVerdict" hidden></span><time></time>';
@@ -238,7 +254,7 @@
     body.classList.toggle('tvClamp',long&&!open);btn.hidden=!long;put(btn,open?'Show less':'Show more');btn.setAttribute('aria-expanded',String(open));
   }
   function moreBtn(row,key,repaint){
-    const b=make('button','tvMore');b.type='button';b.hidden=true;b.onclick=()=>{row[key+'Open']=!row[key+'Open'];repaint()};row['_'+key]=b;return b;
+    const b=make('button','tvMore');b.type='button';b.hidden=true;b.onclick=()=>{row[key+'Open']=!row[key+'Open'];remember(key+'|'+row._m.id,row[key+'Open']);repaint()};row['_'+key]=b;return b;
   }
   const isLong=s=>s.length>620||s.split('\n').length>12;
   function dockRow(){
@@ -262,18 +278,18 @@
     const names=new Map(people(t).map(x=>[x.id,x.label])),planner=t.mode==='team'&&names.get(t.team?.planner);
     const to=note?'':mine?((m.to||[]).map(id=>names.get(id)).filter(Boolean).join(', ')||planner||(t.type==='group'?'Everyone':names.values().next().value||'')):m.dir||(t.type==='group'?'Everyone':'You');
     const last=m.streaming&&Array.isArray(m.steps)?m.steps.at(-1):null,files=!m.streaming&&Array.isArray(m.files)?m.files:[];
-    const sig=[me(),m.streaming,m.text,m.error,m.note,m.time,m.label,m.role,m.undone,to,last&&last.id+last.ok+last.text,m.steps?.length,files.length,m.task?.title,m.task?.details].join('\u0001');
+    const sig=[me(),m.streaming,m.text,wrong(m),m.note,m.time,m.label,m.role,m.undone,to,last&&last.id+last.ok+last.text,m.steps?.length,files.length,m.task?.title,m.task?.details].join('\u0001');
     if(!force&&r._sig===sig)return;r._sig=sig;
     r.className='tvMsg'+(mine?' you':note?' note':'')+(m.streaming?' live':'');flag(r,'provider',mine||note?'':m.provider);{const a=mine||note?null:window.tandemAI?.of(m);if(a){r.dataset.ai=a.id;r.style.setProperty('--ai',a.rgb)}else delete r.dataset.ai}
     paintTask(r,m);
     const h=r.querySelector(':scope>header');paintHead(h,mine?me():m.label||'Team',to==='You'?me():to,m.time,mine||note?'':r._badge(m));
-    const role=$('.tvRole',h);role.hidden=!ROLE[m.role];put(role,ROLE[m.role]||'');
+    const role=$('.tvRole',h),said=roleOf(t,m);role.hidden=!said;put(role,said);
     const v=m.role==='auditor'?verdict(m.text):'',vb=$('.tvVerdict',h);vb.hidden=!v;flag(vb,'v',v);put(vb,v==='pass'?'✓ Passed':v==='fix'?'Needs fixes':'');
     const say=$('.tvBubble',r),body=$('.md',say),text=String(m.text||'');
-    when(body,[text,m.error,!!m.streaming].join('\u0001'),()=>{
-      if(text)body.innerHTML=mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming));
+    when(body,[text,wrong(m),!!m.streaming].join('\u0001'),()=>{
+      if(text)patch(body,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming)));
       else body.replaceChildren();
-      if(m.error)body.append(make('p','tvErr',m.error));
+      if(m.error)body.append(make('p','tvErr',wrong(m)));
     });
     body.hidden=!text&&!m.error;
     const live=$('.tvLive',say);live.hidden=!m.streaming;
@@ -286,8 +302,8 @@
     if(!el._dock||el._dock.id!==t.id)el._dock={id:t.id,rows:new Map()};
     el.classList.add('tvDock');
     const rows=el._dock.rows,want=[],keep=new Set();
-    for(const m of t.msgs||[]){
-      let r=rows.get(m.id);if(!r){r=dockRow();rows.set(m.id,r)}
+    for(const m of ctx.msgs||t.msgs||[]){
+      let r=rows.get(m.id);if(!r){r=dockRow();for(const k of ['text','task'])r[k+'Open']=opened.has(k+'|'+m.id);rows.set(m.id,r)}
       r._m=m;r._t=t;r._badge=x=>ctx.badge?ctx.badge(x):'';
       paintRow(r);keep.add(m.id);want.push(r);
     }
@@ -298,26 +314,110 @@
   // ---------- the Work tab: every model in the chat as a card, with what it is doing right now ----------
   const mins=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
   function workCard(){
-    const c=make('section','tvCard');c.innerHTML='<header><span class="tvIco"></span><b></b><span class="tvRole" hidden></span><span class="sp"></span><time></time></header><div class="tvNow"><i class="tvMark"></i><span></span></div><div class="tvTask" hidden></div><div class="tvSay" hidden></div><div class="cxWork"></div>';
-    $('.cxWork',c).addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a)c._act?.(a,c._m)});return c;
+    const c=make('section','tvCard');c.innerHTML='<header><span class="tvIco"></span><b></b><span class="tvTools"></span><span class="tvRole" hidden></span><span class="sp"></span><time></time></header><div class="tvNow"><i class="tvMark"></i><span></span></div><div class="tvTask" hidden></div><div class="tvSay" hidden></div><div class="cxWork"></div>';
+    $('.cxWork',c).addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a)c._act?.(a,c._m)});$('.tvTools',c).onclick=e=>{if(e.target.closest('.cxNick'))c._nick?.()};return c;
+  }
+  // ---------- the task board: Waiting > Building > Checking > Done ----------
+  const COLS=[['todo','Waiting'],['now','Building'],['check','Checking'],['done','Done']];
+  const column=(x,p)=>x.state==='now'?'now':x.state==='ok'?p.stage==='done'?'done':'check':x.state==='fix'||x.state==='skip'?'done':'todo';
+  // Why a task is not running yet, in the reader's words.
+  function why(x,p,tasks,i){
+    if(p.stage==='wait')return 'Waiting for your OK on the plan';
+    if(['stopped','failed'].includes(p.stage))return 'Not started';
+    const open=j=>['todo','now','held'].includes(tasks[j]?.state),need=(x.after||[]).filter(n=>n-1<i&&open(n-1));
+    if(need.length)return 'Starts after '+one(tasks[need[0]-1].title);
+    const j=tasks.findIndex((y,k)=>k<i&&open(k)&&clash({files:y.files||[]},{files:x.files||[]}));
+    if(j>=0)return (x.files||[]).length&&(tasks[j].files||[]).length?'Shares files with '+one(tasks[j].title):'Starts after '+one(tasks[j].title);
+    return 'Waiting for a free worker';
+  }
+  function jobCard(ctx){
+    const c=make('section','tvCard tvJob');
+    c.innerHTML='<header><button type="button" class="tvOpen" aria-expanded="false"><b></b></button><span class="tvRole" hidden></span><time></time></header><div class="tvWho"><span class="tvIco"></span><span></span></div><div class="tvNow"><i class="tvMark"></i><span></span></div><div class="tvSay" hidden></div><p class="tvAbout" hidden></p><div class="cxWork" hidden></div><div class="tvActs"><span class="tvDelta"></span><span class="sp"></span></div>';
+    const acts=$('.tvActs',c);c._btn={};
+    for(const [k,l] of [['diff','Changes'],['retry','Try again'],['give','Give to…'],['skip','Leave out'],['stop','Stop']]){const b=make('button','',l);b.type='button';b.dataset.act=k;c._btn[k]=b;acts.append(b)}
+    c.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)return c._act?.(b.dataset.act,c._m,c._i,b);if(e.target.closest('.tvOpen')){c._open=!c._open;c._paint()}});
+    return c;
+  }
+  function paintJob(c,x,i,t,ctx,past){
+    const p=t.pipe,tasks=p.tasks,m=(t.msgs||[]).findLast(m=>m.role==='builder'&&!m.step&&m.time>=(p.at||0)&&m.task?.n===x.n&&(m.task.round||0)===(x.round||0));
+    const col=past?'done':column(x,p),live=col==='now'&&!!m?.streaming,steps=m?.steps||[],last=steps.at(-1),running=!!ctx.busy&&!past;
+    c._m=m;c._i=i;c._act=ctx.act;c._paint=()=>paintJob(c,x,i,t,ctx,past);
+    flag(c,'s',live?'now':x.state==='held'||x.state==='failed'?'failed':col==='done'&&x.state!=='skip'?'ok':'todo');flag(c,'col',col);
+    put($('.tvOpen b',c),one(x.title));$('.tvOpen',c).setAttribute('aria-expanded',String(!!c._open));$('.tvOpen',c).title=c._open?'Show less':'Show the details';
+    const tag=$('.tvRole',c);tag.hidden=!x.round;put(tag,x.round?'Fix '+x.round:'');
+    const who=m&&!(x.state==='todo'&&x.by)?m:x.by?{...people(t).find(y=>y.id===x.by),who:x.by}:null,a=who&&window.tandemAI?.of(who);
+    if(a){c.dataset.ai=a.id;c.style.setProperty('--ai',a.rgb)}else{delete c.dataset.ai;c.style.removeProperty('--ai')}
+    const ico=who?ctx.badge?.(who)||'':'',w=$('.tvWho',c);w.hidden=!who;when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});put(w.lastChild,who?.label||x.who||'');
+    put($('time',c),live?mins(Date.now()-m.time):m&&x.state!=='todo'?m.stats||'':'');
+    const checker=people(t).find(y=>y.id===t.team?.auditor)?.label||'The auditor';
+    put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?'Writing the report':window.tandemAI?.verb(m)||'Thinking')
+      :x.state==='now'?'Starting':x.state==='held'?'Stopped. What should happen to it?':x.state==='failed'?cap(m&&wrong(m)||'Failed',140):x.state==='skip'?'Left out':x.state==='fix'?p.stage==='done'?'Passed after fixes':'Checked. '+checker+' asked for fixes'
+      :col==='done'?p.skip?.audit?'Done':'Passed the check':col==='check'?p.stage==='audit'?checker+' is checking it':['stopped','failed'].includes(p.stage)?'Built, not passed':p.skip?.audit?'Built':'Built. Waiting for the check':why(x,p,tasks,i));
+    flag($('.tvNow',c),'s',live||x.state==='now'||col==='check'&&p.stage==='audit'?'now':x.state==='failed'||x.state==='held'?'failed':col==='done'&&x.state!=='skip'?'ok':'todo');
+    const say=$('.tvSay',c),text=live&&!(last&&last.ok===undefined)?one(String(m.text||'').slice(-200)):'';say.hidden=!text||!!c._open;put(say,text);
+    const about=$('.tvAbout',c);about.hidden=!c._open;put(about,String(x.details||m?.task?.details||'').trim()+((x.files||[]).length?'\n'+x.files.join('\n'):''));
+    const wk=$('.cxWork',c);if(m&&c._open)work(wk,m);else wk.hidden=true;
+    const files=!live&&Array.isArray(m?.files)?m.files:[],d=$('.tvActs .tvDelta',c);delta(d,sum(files,'add'),sum(files,'del'));
+    const early=running&&x.state==='todo'&&['wait','build'].includes(p.stage),held=running&&x.state==='held',on=running&&live&&p.stage==='build',B=c._btn;
+    B.diff.hidden=!files.length||!!c._open;put(B.diff,files.length===1?'1 file':files.length+' files');B.diff.title='View changes';B.retry.hidden=!held;B.give.hidden=!(early||held||on)||!ctx.others?.(m&&!early?m.who:x.by).length;B.skip.hidden=!(early||held);B.stop.hidden=!on;
+    for(const k of ['give','skip','stop','retry','diff'])B[k].setAttribute('aria-label',B[k].textContent.replace('…',' another AI')+': '+one(x.title));
+    $('.tvActs',c).hidden=Object.values(B).every(b=>b.hidden);
+    return col;
+  }
+  function kanban(b,t,ctx){
+    if(!b.kan){
+      b.kan=make('div','tvKan');b.cols=new Map();b.jobs=new Map();
+      for(const [k,l] of COLS){const s=make('section','tvCol');s.dataset.col=k;s.innerHTML='<h3><span></span><small></small></h3><div class="tvList"></div>';put($('span',s),l);b.kan.append(s);b.cols.set(k,s)}
+    }
+    const p=t.pipe,rows=[...(p.past||[]).map((x,i)=>({x,i,past:true})),...p.tasks.map((x,i)=>({x,i,past:false}))],lists=new Map(COLS.map(([k])=>[k,[]])),keep=new Set();
+    for(const {x,i,past} of rows){
+      const key=(p.at||0)+':'+(x.round||0)+':'+x.n;keep.add(key);let c=b.jobs.get(key);if(!c){c=jobCard(ctx);b.jobs.set(key,c)}
+      lists.get(paintJob(c,x,i,t,ctx,past)).push(c);
+    }
+    for(const k of b.jobs.keys())if(!keep.has(k))b.jobs.delete(k);
+    for(const [k,s] of b.cols){const l=lists.get(k);put($('small',s),String(l.length));flag(s,'n',l.length?'some':'none');arrange($('.tvList',s),l)}
+    return b.kan;
+  }
+  // The summary of the last round grows out of the cards above it: one twig per model, then what they said together.
+  function sumCard(b,m,t,ctx){
+    let c=b.sum;if(!c){
+      c=b.sum=make('section','tvSumCard');c.innerHTML='<div class="tvTwigs"></div><div class="tvSumBox"><header><button type="button" class="tvOpen"><span class="tvIco"></span><b></b><small></small></button><span class="sp"></span><time></time></header><div class="tvNow" data-s="now"><i class="tvMark"></i><span></span></div><div class="md tvText"></div></div>';
+      $('.tvOpen',c).onclick=()=>{const k='sum|'+c._m.id;remember(k,!opened.has(k));sumCard(b,c._m,c._t,c._ctx)};
+      $('.tvTwigs',c).onclick=e=>{const x=e.target.closest('[data-msg]');if(x)c._ctx.show?.(x.dataset.msg)};
+    }
+    c._m=m;c._t=t;c._ctx=ctx;const shut=opened.has('sum|'+m.id),a=window.tandemAI?.of(m);if(a)c.style.setProperty('--ai',a.rgb);
+    const ico=ctx.badge?.(m)||'';when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});{const l=String(m.label||''),k=l.lastIndexOf(' · ');put($('.tvOpen b',c),k<0?'Summary':l.slice(0,k));put($('small',c),'by '+l.slice(k<0?0:k+3))}put($('time',c),hhmm(m.time));
+    $('.tvOpen',c).setAttribute('aria-expanded',String(!shut));$('.tvOpen',c).title=shut?'Show the summary':'Hide the summary';
+    const live=$('.tvNow',c);live.hidden=!m.streaming||!!m.text;put($('span',live),'Reading the answers…');
+    const body=$('.md',c);body.hidden=shut||!m.text;when(body,m.text+'|'+!!m.streaming,()=>patch(body,md(pretty(m.text||'',!m.streaming))));
+    const i=(t.msgs||[]).indexOf(m),from=(t.msgs||[]).slice(0,i).findLastIndex(x=>x.who==='you'),last=new Map();for(const x of (t.msgs||[]).slice(from+1,i))if(x.text&&!x.event&&x.who!=='tandem')last.set(x.who,x);
+    const tw=[...last.values()];when($('.tvTwigs',c),JSON.stringify([shut,tw.map(x=>[x.id,x.label,x.text.length])]),()=>{$('.tvTwigs',c).hidden=shut;$('.tvTwigs',c).replaceChildren(...tw.map(x=>{const r=make('button','tvTwig');r.type='button';r.dataset.msg=x.id;r.title='Go to this answer';r.innerHTML='<b></b><span></span>';put($('b',r),x.label);put($('span',r),one(x.text).replace(/[#*_`>]+/g,'').slice(0,120));const k=window.tandemAI?.of(x);if(k)r.style.setProperty('--ai',k.rgb);return r}))});
+    requestAnimationFrame(()=>{const box=$('.tvSumBox',c);if(c.isConnected)c.style.setProperty('--trunk',box.offsetTop+21+'px')});
+    return c;
   }
   function board(el,t,ctx={}){
     if(!el._board||el._board.id!==t.id){el._board={id:t.id,cards:new Map(),pipe:make('div'),list:make('div','tvCards')};el.replaceChildren(el._board.pipe,el._board.list)}
     el.classList.add('tvBoard');const b=el._board,team=t.team||{},all=t.msgs||[];
     pipe(b.pipe,t);
     const rank=m=>t.mode!=='team'?1:m.id===team.planner?0:m.id===team.auditor?2:1;
-    const list=[...people(t)].sort((x,y)=>rank(x)-rank(y)),want=[],busy=!!ctx.busy;
+    const plan=t.mode==='team'&&t.pipe?.tasks?.length&&t.pipe.tasks[0].n?t.pipe:null;el.classList.toggle('hasKan',!!plan);
+    // With a plan, the workers are on the task cards; the orchestrator and auditor keep their own.
+    const list=[...people(t)].sort((x,y)=>rank(x)-rank(y)).filter(m=>!plan||m.id===team.planner||m.id===team.auditor),want=[],busy=!!ctx.busy;
     // A worker with several tasks at once gets a card for each.
-    const jobs=list.flatMap(p=>{const mine=all.filter(m=>m.who===p.id),on=mine.filter(m=>m.streaming);return (on.length?on:[mine.at(-1)]).map((m,i)=>({p,m,key:p.id+(i?'#'+i:'')}))});
-    for(const {p,m,key} of jobs){
+    const jobs=list.flatMap(p=>{const mine=all.filter(m=>m.who===p.id&&!m.step&&!(plan&&(m.role==='builder'||m.time<(plan.at||0)))),on=mine.filter(m=>m.streaming);return (on.length?on:[mine.at(-1)]).map((m,i)=>({p,m,key:p.id+(i?'#'+i:'')}))});
+    if(t.mode==='team')for(const s of team.steps||[]){const p=people(t).find(x=>x.id===s.who),m=all.findLast(m=>m.step?.id===s.id&&m.time>=(t.pipe?.at||0));if(p&&m)jobs.push({p,m,key:'s:'+s.id,step:s})}
+    const cards=new Map(),place=(k,c)=>cards.set(k,[...(cards.get(k)||[]),c]);
+    for(const {p,m,key,step} of jobs){
       let c=b.cards.get(key);if(!c){c=workCard();b.cards.set(key,c)}want.push(c);
+      const spot=step?key:t.mode!=='team'?'models':m?.role&&m.role!=='builder'?m.role:m?.role==='builder'?'builder':p.id===team.planner?'planner':team.builders?.includes(p.id)?'builder':p.id===team.auditor?'auditor':'';if(t.mode!=='team'||m||busy)place(spot,c);
       const live=!!m?.streaming,steps=Array.isArray(m?.steps)?m.steps:[],last=steps.at(-1);
       const a=window.tandemAI?.of(m||p);if(a){c.dataset.ai=a.id;c.style.setProperty('--ai',a.rgb)}else delete c.dataset.ai;flag(c,'provider',p.provider||'');
       const ico=ctx.badge?.(m||{...p,who:p.id})||'';when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});
       put($('header b',c),p.label);
-      const r=t.mode!=='team'?'':ROLE[m?.role]||['Orchestrator','Worker','Auditor'][rank(p)],role=$('.tvRole',c);role.hidden=!r;put(role,r);
+      {const x=$('.tvTools',c),h=t.mode!=='team'&&ctx.edit?(ctx.edit.ring(p)+'<button type="button" class="cxNick" title="'+(p.job?'Role: '+esc(p.job.slice(0,200)):'Give it a nickname and a role')+'" aria-label="Name and role"'+(p.job?' data-job':'')+'><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 13l.700-3L10.500 3.200l2.300 2.300L6 12.300z"/></svg></button>'):'';when(x,h,()=>{x.innerHTML=h});c._nick=()=>ctx.edit?.nick(p.id)}
+      const names=team.names||{},r=t.mode!=='team'?'':step?step.name:roleOf(t,m||{})||[names.planner||'Orchestrator',names.builder||'Worker',names.auditor||'Auditor'][rank(p)],role=$('.tvRole',c);role.hidden=!r;put(role,r);
       const state=live?'now':!m?'todo':m.error?'failed':'ok';flag(c,'s',state);flag($('.tvNow',c),'s',state);
-      put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?'Writing the answer':window.tandemAI?.verb(m)||'Thinking'):!m?busy?'Waiting for its turn':'Ready':m.error?cap(m.error,140):steps.length?'Finished · '+steps.length+(steps.length===1?' step':' steps'):'Answered');
+      put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?'Writing the answer':window.tandemAI?.verb(m)||'Thinking'):!m?busy?'Waiting for its turn':'Ready':m.error?cap(wrong(m),140):steps.length?'Finished · '+steps.length+(steps.length===1?' step':' steps'):'Answered');
       put($('time',c),live?mins(Date.now()-m.time):m?hhmm(m.time):'');
       const task=$('.tvTask',c);task.hidden=!m?.task;if(m?.task)put(task,'Task '+(m.task.n||1)+(m.task.of?' of '+m.task.of:'')+': '+one(m.task.title));
       // The end of what it is writing, so a model without tools still shows progress.
@@ -326,7 +426,11 @@
     }
     for(const id of b.cards.keys())if(!jobs.some(j=>j.key===id))b.cards.delete(id);
     if(!want.length)want.push(b.empty||=make('p','tvEmpty','Add a model to this chat to see it work here.'));
-    arrange(b.list,want);
+    const kan=plan?kanban(b,t,ctx):null;
+    const sum=all.findLast(m=>m.event==='recap'&&(m.streaming||m.text));const last=sum&&want[0]!==b.empty?sumCard(b,sum,t,ctx):null;
+    arrange(b.list,ctx.edit&&people(t).length&&window.teamTree?window.teamTree.paint(b,t,ctx,{cards,kan,sum:last}):[...want,kan,last].filter(Boolean));
+    const wide=b.wide||=(()=>{const w=make('button','tvWide');w.type='button';w.onclick=()=>window.tandemDockFull?.();return w})();if(b.pipe.firstChild&&wide.parentNode!==b.pipe.firstChild)b.pipe.firstChild.append(wide);
+    const isFull=!!el.closest('.dockFull');put(wide,isFull?'Back to chat':'Full board');wide.setAttribute('aria-pressed',String(isFull));
   }
-  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board};
+  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board,patch};
 })();

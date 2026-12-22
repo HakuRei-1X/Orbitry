@@ -10,35 +10,50 @@ const num = v => Number.isFinite(v) ? v : undefined;
 function team(v, ids) {
   if (!v || typeof v !== 'object') return undefined;
   const ok = x => ids.has(x) ? x : '';
-  return { planner: ok(v.planner), auditor: ok(v.auditor), builders: (Array.isArray(v.builders) ? v.builders : []).filter(x => ids.has(x)).slice(0, 4), fixes: Math.min(5, Math.max(0, +v.fixes || 0)), approve: v.approve !== false };
+  return { planner: ok(v.planner), auditor: ok(v.auditor), builders: (Array.isArray(v.builders) ? v.builders : []).filter(x => ids.has(x)).slice(0, 4), fixes: Math.min(5, Math.max(0, +v.fixes || 0)), approve: v.approve !== false,
+    ...(v.no?.planner || v.no?.auditor ? { no: { ...(v.no.planner ? { planner: true } : {}), ...(v.no.auditor ? { auditor: true } : {}) } } : {}),
+    ...(v.names && typeof v.names === 'object' ? { names: Object.fromEntries(ROLES.filter(k => typeof v.names[k] === 'string' && v.names[k]).map(k => [k, v.names[k].slice(0, 40)])) } : {}),
+    ...(Array.isArray(v.steps) && v.steps.length ? { steps: v.steps.filter(s => s && /^[a-z0-9]{2,20}$/i.test(String(s.id))).slice(0, 8).map(s => ({ id: s.id, name: str(s.name, 40) || 'Helper', who: ok(s.who), when: ['plan', 'build', 'audit', 'end'].includes(s.when) ? s.when : 'audit', text: str(s.text, 6000) || '', ...(s.edit === true ? { edit: true } : {}) })) } : {}),
+    ...(Array.isArray(v.tasks) && v.tasks.length ? { tasks: v.tasks.filter(Boolean).slice(0, 8).map(x => ({ title: str(x.title, 600) || '', who: ok(x.who), files: (Array.isArray(x.files) ? x.files : []).filter(f => typeof f === 'string').slice(0, 20).map(f => f.slice(0, 400)) })) } : {}) };
 }
 function sessions(v) {
   const out = {};
-  for (const k of Object.keys(v || {}).filter(k => /^(codex|claude|p:[a-z0-9]{4,20})$/.test(k)).slice(0, 10)) if (SESSION.test(String(v?.[k] || ''))) out[k] = v[k];
+  for (const k of Object.keys(v || {}).filter(k => /^(codex|claude|p:[a-z0-9]{4,20}|agent:(codex|claude)~\d)$/.test(k)).slice(0, 10)) if (SESSION.test(String(v?.[k] || ''))) out[k] = v[k];
   return out;
 }
 const work = m => ({
-  ...(ROLES.includes(m.role) ? { role: m.role } : {}), ...(m.dir ? { dir: str(m.dir, 120) } : {}),
-  ...(m.task && typeof m.task === 'object' ? { task: { n: +m.task.n || 0, of: +m.task.of || 0, title: str(m.task.title, 200), details: str(m.task.details, 4000), from: str(m.task.from, 80) } } : {}),
+  ...(ROLES.includes(m.role) ? { role: m.role } : {}), ...(m.dir ? { dir: str(m.dir, 120) } : {}), ...(m.step?.id ? { step: { id: str(m.step.id, 20), name: str(m.step.name, 40) } } : {}),
+  ...(m.task && typeof m.task === 'object' ? { task: { n: +m.task.n || 0, of: +m.task.of || 0, title: str(m.task.title, 200), details: str(m.task.details, 4000), from: str(m.task.from, 80), round: +m.task.round || 0 } } : {}),
   ...(Array.isArray(m.steps) ? { steps: m.steps.slice(-60).filter(Boolean).map(s => ({ id: str(s.id, 80), tool: str(s.tool, 30), text: str(s.text, 160), add: num(s.add), del: num(s.del), ok: s.ok === true ? true : s.ok === false ? false : undefined })) } : {}),
   ...(Array.isArray(m.files) ? { files: m.files.slice(0, 200).filter(f => f && typeof f.path === 'string').map(f => ({ path: str(f.path, 400), add: num(f.add), del: num(f.del) })) } : {}),
   ...(HASH.test(m.before || '') ? { before: m.before } : {}), ...(HASH.test(m.after || '') ? { after: m.after } : {}), ...(m.cwd ? { cwd: str(m.cwd, 400) } : {}), ...(m.undone ? { undone: true } : {})
 });
+const THUMB = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
+// Who came and went, small previews of pictures, changed files, and where a message came from.
+const extra = m => ({
+  ...(typeof m.think === 'string' && m.think ? { think: m.think.slice(-12000), ...(+m.thinkEnd > +m.thinkMs ? { thinkMs: +m.thinkMs, thinkEnd: +m.thinkEnd } : {}) } : {}),
+  ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
+  ...(m.event === 'who' && Array.isArray(m.was) ? { was: m.was.slice(0, 8).filter(Boolean).map(x => ({ id: str(x.id, 260), label: str(x.label, 80) })) } : {}),
+  ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 3).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
+  ...(m.edits && +m.edits.files > 0 && ['codex', 'claude'].includes(m.src?.agent) ? { edits: { files: +m.edits.files, add: +m.edits.add || 0, del: +m.edits.del || 0 }, src: { agent: m.src.agent, id: +m.src.id || 0 } } : {}),
+  ...(m.from ? { from: str(m.from, 40) } : {}), ...(m.ext ? { ext: str(m.ext, 80) } : {})
+});
+const queue = v => (Array.isArray(v) ? v : []).filter(q => q && typeof q.text === 'string').slice(0, 20).map(q => ({ id: str(q.id, 40), text: str(q.text, 20000), ...(Array.isArray(q.to) ? { to: q.to.filter(x => typeof x === 'string').slice(0, 8) } : {}) }));
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : undefined;
 
 export function cleanChat(c) {
   if (!c || !ID.test(String(c.id)) || !['model', 'group'].includes(c.type)) return null;
-  const member = m => m && typeof m.id === 'string' ? { id: str(m.id, 260), kind: m.kind === 'agent' ? 'agent' : 'model', provider: str(m.provider, 20), model: str(m.model, 240), label: str(m.label, 80) } : null;
+  const member = m => m && typeof m.id === 'string' ? { id: str(m.id, 260), kind: m.kind === 'agent' ? 'agent' : 'model', provider: str(m.provider, 20), model: str(m.model, 240), label: str(m.label, 80), ...(m.base ? { base: str(m.base, 80) } : {}), ...(m.job ? { job: str(m.job, 2000) } : {}), ...(['off', 'read', 'edit', 'ask'].includes(m.tools) ? { tools: m.tools } : {}), ...(Number.isFinite(m.max) && m.max >= 0 ? { max: Math.min(2e6, Math.round(m.max)) } : {}) } : null;
   const members = (c.type === 'group' ? c.members : [c.member]).map(member).filter(Boolean).slice(0, 8);
   if (!members.length) return null;
   const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error)).slice(-MAX_MSGS).map(m => ({
     id: str(m.id, 40), time: +m.time || 0, who: str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
-    prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 40), ...work(m),
+    prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 80), ...(m.ctx?.used > 0 ? { ctx: { used: +m.ctx.used, size: +m.ctx.size || 0, ...(m.ctx.about ? { about: true } : {}) } } : {}), ...work(m), ...extra(m),
     ...(Array.isArray(m.to) ? { to: m.to.filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 200)) } : {})
   }));
   return { id: c.id, type: c.type, name: str(c.name, 60) || 'Chat', ...(c.type === 'group' ? { members } : { member: members[0] }),
-    rounds: Math.min(5, Math.max(1, +c.rounds || 2)), mode: ['turns', 'team'].includes(c.mode) ? c.mode : 'together',
-    team: team(c.team, new Set(members.map(m => m.id))), sessions: sessions(c.sessions), cwd: str(c.cwd, 400) || '', closed: c.closed === true,
+    rounds: Math.min(5, Math.max(1, +c.rounds || 2)), ...(c.talk === true ? { talk: true } : {}), mode: ['turns', 'team'].includes(c.mode) ? c.mode : 'together',
+    team: team(c.team, new Set(members.map(m => m.id))), sessions: sessions(c.sessions), work: Object.fromEntries(Object.entries(c.work && typeof c.work === 'object' ? c.work : {}).filter(([k, v]) => k.length <= 260 && /^[0-9a-f-]{20,60}$/i.test(String(v))).slice(0, 8)), ...(['off', 'read', 'edit', 'ask'].includes(c.tools) ? { tools: c.tools } : {}), cwd: str(c.cwd, 400) || '', closed: c.closed === true, ...(c.pinned === true ? { pinned: true } : {}), ...(c.queue?.length ? { queue: queue(c.queue), held: c.held === true } : {}), from: str(c.from, 220),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),
     created: +c.created || Date.now(), updated: +c.updated || Date.now(), msgs };
 }

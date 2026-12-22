@@ -144,8 +144,7 @@ panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.ctrlKey&&e.key.toL
 
 ;(()=>{
  const root=document.documentElement,by=id=>document.getElementById(id);
- const app=by('app'),agents=by('agentsArea'),local=by('localFeed'),tabs=by('tabPage');
- const inTab=()=>root.classList.contains('inTab'),chatList=()=>tabs?.querySelector(':scope>.cxSide');
+ const app=by('app'),tabs=by('tabPage'),chatList=()=>tabs.querySelector(':scope>.cxSide');
  const widths=JSON.parse(localStorage.paneWidths||'{}');
  const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
  let dragging,frame;
@@ -155,7 +154,7 @@ panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.ctrlKey&&e.key.toL
    document.body.append(el);grips.push({key,el,get,left});
    function change(dx,initial){
      const val=initial+dx*(left?1:-1);
-     widths[key]=key==='rail'?clamp(val,inTab()?180:160,inTab()?tabRoom('rail'):innerWidth*.42):key==='dock'&&inTab()?clamp(val,280,tabRoom('dock')):key==='split'?clamp(val,170,agents.clientWidth-by('logDock').offsetWidth-200):clamp(val,260,innerWidth*.75);schedule();
+     widths[key]=key==='rail'?clamp(val,180,tabRoom('rail')):key==='dock'?clamp(val,280,tabRoom('dock')):clamp(val,260,innerWidth*.75);schedule();
    }
    el.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();el.setPointerCapture(e.pointerId);dragging={x:e.clientX,w:get().offsetWidth};root.classList.add('dragPane');el.classList.add('dragging')};
    el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId)&&dragging)change(e.clientX-dragging.x,dragging.w)};
@@ -166,7 +165,6 @@ panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.ctrlKey&&e.key.toL
  // Chat page: a panel can grow until the conversation is down to 360px.
  function tabRoom(key){const other=key==='rail'?by('logDock'):chatList();return Math.max(key==='rail'?180:280,tabs.clientWidth-((other?.offsetWidth||0)+16)-360)}
  function tabColumns(canvas){
-   if(!tabs)return;
    const set=(name,value)=>{const v=value?Math.round(value)+'px':'';if(tabs.style.getPropertyValue(name)!==v)v?tabs.style.setProperty(name,v):tabs.style.removeProperty(name)};
    const w=tabs.clientWidth;if(!w)return;
    const list=widths.rail?clamp(widths.rail,180,Math.max(180,w*.4)):0;set('--side-w',list);
@@ -174,36 +172,25 @@ panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.ctrlKey&&e.key.toL
  }
  function save(){localStorage.paneWidths=JSON.stringify(widths);schedule()}
  function schedule(){if(!frame)frame=requestAnimationFrame(layout)}
- function columns(el,value){if(el.style.gridTemplateColumns!==value)el.style.gridTemplateColumns=value}
  function layout(){
    frame=0;
    const canvas=root.classList.contains('canvasOpen'),wide=by('codeCanvas').classList.contains('wide')&&canvas;
-   const rail=widths.rail&& !app.classList.contains('norail')&&(!canvas||innerWidth>1450);
-   columns(app,rail?Math.min(widths.rail,innerWidth*(canvas?.25:.4))+'px minmax(0,1fr)':'');
    tabColumns(canvas);
-   root.style.setProperty('--canvasWidth',clamp(widths.canvas||innerWidth*.5,410,innerWidth-(rail?Math.min(widths.rail,innerWidth*.25):(inTab()&&chatList()?.offsetWidth)||by('localRail').offsetWidth||by('rail').offsetWidth)-425)+'px');
-   const huge=agents.classList.contains('huge'),dock=!agents.classList.contains('noDock')&&!huge&&!canvas;
-   const split=!agents.classList.contains('unified')&&!root.classList.contains('codexOnly')&&!huge;
-   const side=widths.dock&&dock?clamp(widths.dock,260,agents.clientWidth-(split?430:360)):by('logDock').offsetWidth;
-   const first=split&&widths.split?clamp(widths.split,170,agents.clientWidth-side-220)+'px':'minmax(0,1fr)';
-   columns(agents,!huge&&!canvas&&agents.clientWidth>680&&((dock&&widths.dock)||(split&&widths.split))?first+' minmax(0,1fr)'+(dock?' '+side+'px':''):'');
-   columns(local,!canvas&&innerWidth>1100&&local.classList.contains('withActivity')&&widths.activity?'minmax(0,1fr) '+clamp(widths.activity,255,local.clientWidth-350)+'px':'');
+   root.style.setProperty('--canvasWidth',clamp(widths.canvas||innerWidth*.5,410,innerWidth-(chatList()?.offsetWidth||0)-425)+'px');
    for(const {el,get,left,key} of grips){
      const node=get(),rect=node.getBoundingClientRect();
-     el.hidden=wide||!rect.width||!rect.height||key==='canvas'&&innerWidth<=920||key==='split'&&(!split||canvas)||key==='activity'&&(node.classList.contains('fullDisplay')||innerWidth<=1100)||key==='dock'&&(inTab()?canvas||tabs.classList.contains('dockFull'):!dock);
+     el.hidden=wide||!rect.width||!rect.height||key==='canvas'&&innerWidth<=920||key==='dock'&&(canvas||tabs.classList.contains('dockFull'));
      if(el.hidden)continue;
      el.setAttribute('aria-valuenow',Math.round(rect.width));
-     Object.assign(el.style,{top:rect.top+'px',height:rect.height+'px',left:(left?rect.right:rect.left-(key==='activity'?5:10))+'px'});
+     Object.assign(el.style,{top:rect.top+'px',height:rect.height+'px',left:(left?rect.right:rect.left-10)+'px'});
    }
    if(typeof Display!=='undefined')Display.position();
  }
- grip('rail','Resize history',()=>inTab()&&chatList()||by(root.classList.contains('inLocal')?'localRail':'rail'),true);
- grip('activity','Resize Local activity',()=>by('localActivity'));
- grip('dock','Resize agent activity',()=>by('logDock'));
- grip('split','Resize split chats',()=>by('p-codex'),true);
+ grip('rail','Resize chat list',()=>chatList(),true);
+ grip('dock','Resize side panel',()=>by('logDock'));
  grip('canvas','Resize Canvas',()=>by('codeCanvas'));
  const observer=new ResizeObserver(schedule),changes=new MutationObserver(schedule);
- for(const el of [app,root,agents,local,by('localActivity'),by('rail'),by('localRail'),by('logDock'),by('codeCanvas'),by('p-codex'),tabs,chatList()].filter(Boolean)){
+ for(const el of [app,root,by('logDock'),by('codeCanvas'),tabs,chatList()].filter(Boolean)){
    observer.observe(el);changes.observe(el,{attributes:true,attributeFilter:['class','hidden']});
  }
  addEventListener('resize',schedule);schedule();

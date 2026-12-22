@@ -1,10 +1,15 @@
 import path from 'node:path';
 import { clean } from './runtime.mjs';
 
+// Claude Code shares its thinking only when asked, and versions before this one stop at an option they do not know.
+let shares='';
+export const thinkArgs=()=>shares?['--thinking-display','summarized']:[];
+export function learnClaude(version){const v=/(\d+)\.(\d+)\.(\d+)/.exec(String(version||''));shares=v&&(+v[1]-2||+v[2]-1||+v[3]-330)>=0?'yes':''}
 export function claudeArgs({policy,session,extra,kind}) {
   // The host handles questions instead of silently denying in print mode.
   const args = ['-p','--input-format','stream-json','--output-format','stream-json',
     '--verbose','--include-partial-messages','--permission-prompts','host','--permission-prompt-tool','stdio'];
+  if(!policy.local)args.push(...thinkArgs());
   if (session) args.push('--resume',session);
   if (policy.discord && kind==='chat') args.push('--no-session-persistence');
   if (policy.model) args.push('--model',policy.model);
@@ -148,7 +153,7 @@ export function codexTurn(p, options, prompt, handlers) {
         const id=m.result?.thread?.id;
         if (!id) return finish('Codex returned no thread ID.');
         threadId=id; handlers.started(id,m.result.model);
-        request(++step,'turn/start',{threadId:id,input:[{type:'text',text:prompt},...(options.images||[]).map(url=>({type:'image',url}))],effort:options.policy.effort});
+        request(++step,'turn/start',{threadId:id,input:[{type:'text',text:prompt},...(options.images||[]).map(url=>({type:'image',url}))],effort:options.policy.effort,summary:'auto'});
       } else if(step===3) { clearTimeout(timer); turnId=m.result?.turn?.id||turnId; step++; }
       return;
     }

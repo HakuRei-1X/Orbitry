@@ -5,13 +5,14 @@
     {id:'codex',name:'Codex',about:'Uses your ChatGPT account',from:'chatgpt.com',ai:1},
     {id:'local',name:'Local models',about:'Run on this PC. No account needed',ai:1},
     {id:'cloud',name:'Other AIs',about:'Gemini, Grok, DeepSeek and more, with your own API key',ai:1},
+    {id:'omp',name:'Tools for every model',about:'Local and connected models can edit files and run commands, with your OK (omp, free)',from:'omp.sh',hands:1},
     {id:'git',name:'Git',about:'Saves versions of your projects, so you can go back',from:'winget'},
     {id:'gh',name:'GitHub',about:'Puts projects online and brings in your picture',from:'winget'},
   ];
   const dlg=document.createElement('dialog');dlg.id='welcomeDlg';dlg.setAttribute('aria-labelledby','wlTitle');document.body.append(dlg);
   let state={},first=false,folder='',timer=0,busy=false,waiting='';
   const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Tandem did not answer.'}));if(d.error)throw Error(d.error);return d};
-  const ready=id=>{const s=state[id];return !!s&&!s.failed&&(id==='cloud'?s.names?.length>0:id==='local'?s.ready:s.installed&&(id==='git'||s.signedIn!==false))};
+  const ready=id=>{const s=state[id];return !!s&&!s.failed&&(id==='cloud'?s.names?.length>0:id==='local'?s.ready:s.installed&&(id==='git'||id==='omp'||s.signedIn!==false))};
   function view(r){
     const s=state[r.id];
     if(!s)return {text:'Checking…'};
@@ -30,8 +31,8 @@
       row.classList.toggle('ok',!!v.ok);row.classList.toggle('wait',!!v.wait);st.textContent=v.text;b.hidden=!v.act;b.textContent=v.act||'';b.title=v.tip||'';b.setAttribute('aria-label',(v.act||'')+' '+r.name);
     }
     const n=ROWS.filter(r=>r.ai&&ready(r.id)).length,known=ROWS.every(r=>state[r.id]);
-    $('.wlCount',dlg).textContent=!known?'':n?n+(n===1?' AI is ready':' AIs are ready'):'Connect at least one AI to chat';
-    const go=$('.wlGo',dlg);go.textContent=!first?'Done':known&&!n?'Skip for now':'Start';go.classList.toggle('primary',n>0||!first);
+    $('.wlCount',dlg).textContent=!known?'':n?n+(n===1?' AI is ready':' AIs are ready'):'You can look around first and connect an AI later';
+    const go=$('.wlGo',dlg);go.textContent=!first?'Done':known&&!n?'Skip for now':'Start';go.classList.add('primary');
     $('.wlFolder',dlg).textContent=folder||S.agents?.codex?.cwd||'Not chosen';
   }
   async function check(only){const mine=state;try{Object.assign(mine,await call({action:'status',only}))}catch(e){if(!mine[only]||mine[only].failed)mine[only]={failed:true};if(mine===state)fail(e)}if(mine===state)paint()}
@@ -83,9 +84,9 @@
   window.showWelcome=(isFirst=false)=>{
     if(dlg.open)return;first=isFirst;state={};waiting='';folder='';
     const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button></li>';
-    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Chat with your AIs one at a time, or let them work as a team.</p></header><div class="wlBody">'+
+    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Chat with your AIs one at a time, or let them work as a team. Everything here is optional.</p></header><div class="wlBody">'+
       '<label class="wlField">What should we call you?<input class="wlName" maxlength="48" placeholder="Your name" autocomplete="nickname"></label>'+
-      '<h3>Your AIs</h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>Keep your work safe <small>Optional</small></h3><ul>'+ROWS.filter(r=>!r.ai).map(row).join('')+'</ul>'+
+      '<h3>Your AIs <small>Pick any, or none</small></h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>Let them work <small>Optional</small></h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Keep your work safe <small>Optional</small></h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
       '<h3>Project folder</h3><div class="wlDir"><span class="wlText"><b class="wlFolder"></b><small>Your AIs read and change files here</small></span><button type="button">Choose</button></div><p class="wlErr" role="alert" hidden></p></div>'+
       '<footer><span class="wlCount" role="status"></span><button type="button" class="wlGo"></button></footer>';
     $('.wlName',dlg).value=preferredName;

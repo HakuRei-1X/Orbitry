@@ -38,14 +38,23 @@
     button.setAttribute('aria-expanded','true');
     menu=document.createElement('div');menu.className='pickMenu';menu.setAttribute('role','listbox');
     menu.setAttribute('aria-label',sel.getAttribute('aria-label')||heading||sel.title||'Options');
+    heading||=sel.dataset.heading||'';
+    const long=sel.options.length>12;
     if(heading){
       menu.classList.add('pmenu');
       const label=document.createElement('div');label.className='pickLabel';label.textContent=heading;menu.append(label);
     }
+    if(long){
+      const f=document.createElement('input');f.className='pickFind';f.placeholder='Search';f.spellcheck=false;f.setAttribute('aria-label','Search '+(heading||'options'));
+      f.oninput=()=>{const q=f.value.trim().toLowerCase();for(const b of menu.querySelectorAll('[role=option]'))b.hidden=!b.textContent.toLowerCase().includes(q)};
+      f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();menu.querySelector('[role=option]:not([hidden]):enabled')?.click()}};
+      menu.append(f);
+    }
     for(const o of sel.options){
       if(o.closest('[hidden]'))continue;
       const b=document.createElement('button');b.type='button';b.setAttribute('role','option');
-      b.textContent=heading?o.textContent.replace(/^Effort:\s*/,''):o.textContent;
+      b.innerHTML=(o.dataset.icon?'<i class="pickArt">'+o.dataset.icon+'</i>':'')+'<span></span>'+(o.dataset.hint?'<small></small>':'');
+      b.querySelector(':scope>span').textContent=o.textContent.replace(/^Effort:\s*/,'');if(o.dataset.hint)b.querySelector(':scope>small').textContent=o.dataset.hint;
       b.title=o.title||o.value||o.textContent;b.disabled=o.matches(':disabled');
       if(o.selected)b.setAttribute('aria-selected','true');
       b.onclick=e=>{
@@ -74,6 +83,7 @@
     size.observe(button);
     place(menu,button);
     highlight(menu.querySelector('[aria-selected]:enabled')||menu.querySelector('button:enabled'));
+    menu.querySelector('.pickFind')?.focus({preventScroll:true});
   }
   window.TandemPicker={toggle,close,place};
   document.addEventListener('mousedown',e=>{
@@ -88,7 +98,7 @@
         if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
         close(true);return;
       }
-      const items=[...menu.querySelectorAll('button:enabled')],i=items.indexOf(document.activeElement);
+      const items=[...menu.querySelectorAll('button:enabled:not([hidden])')],i=items.indexOf(document.activeElement);
       if(!items.length)return;
       if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Home'||e.key==='End'){
         e.preventDefault();e.stopPropagation();

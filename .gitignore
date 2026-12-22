@@ -18,5 +18,7 @@ board/activity.json
 board/devices.json
 board/discord.json
 board/connections.json
+board/learned.json
+board/harness/
 board/allow-rules.json
 board.cfg

@@ -4,12 +4,16 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 // One source, two programs: TandemSetup.exe (payload.zip embedded) installs or updates; Uninstall.exe (no payload,
 // shipped inside the app folder) is what Settings > Apps > Installed apps runs.
-// Flags: --silent (no prompts, no launch), --dir <folder> (install location), --uninstall [--delete-data], --verify (build check).
+// Flags: --silent (no prompts, no launch), --dir <folder> (install location), --uninstall [--delete-data], --verify (build check),
+// --links <folder> (tests: shortcuts go there and Installed apps is left alone).
 class Setup {
  const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Tandem";
  const string Manifest="install-files.txt";
@@ -26,22 +30,43 @@ class Setup {
  static string Arg(string[] args,string name){ int i=Array.IndexOf(args,name); return i>=0&&i+1<args.Length?args[i+1]:null; }
  static string Norm(string p){ return Path.GetFullPath(p).TrimEnd('\\')+"\\"; }
 
- // Shortcuts: create when missing; only ever replace or delete ones that point into our folder.
- static dynamic Shell(){ return Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); }
+ // Shortcuts are made through Windows itself (IShellLink), because some PCs block Windows Script Host.
+ // Create when missing; only ever replace or delete ones that point into our folder, or at a program that is gone.
+ [ComImport,Guid("00021401-0000-0000-C000-000000000046")] class LinkObject {}
+ [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("000214F9-0000-0000-C000-000000000046")] interface IShellLinkW {
+  void GetPath([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder file,int max,IntPtr data,uint flags);
+  void GetIDList(out IntPtr id); void SetIDList(IntPtr id);
+  void GetDescription([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder name,int max); void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+  void GetWorkingDirectory([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir,int max); void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+  void GetArguments([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder args,int max); void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+  void GetHotkey(out short key); void SetHotkey(short key); void GetShowCmd(out int show); void SetShowCmd(int show);
+  void GetIconLocation([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder icon,int max,out int index); void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string icon,int index);
+  void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path,uint reserved); void Resolve(IntPtr window,uint flags); void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+ }
+ static string TargetOf(string link){
+  var o=new LinkObject(); try { ((IPersistFile)o).Load(link,0); var s=new StringBuilder(1024); ((IShellLinkW)o).GetPath(s,s.Capacity,IntPtr.Zero,4); return s.ToString(); } finally { Marshal.FinalReleaseComObject(o); }
+ }
  static bool Ours(string link,string dir){
-  try { return File.Exists(link)&&Norm(Path.GetDirectoryName((string)Shell().CreateShortcut(link).TargetPath)+"\\").Equals(Norm(dir),StringComparison.OrdinalIgnoreCase); } catch { return false; }
+  try { return File.Exists(link)&&Norm(Path.GetDirectoryName(TargetOf(link))).Equals(Norm(dir),StringComparison.OrdinalIgnoreCase); } catch { return false; }
  }
+ static bool Dead(string link){ try { string t=TargetOf(link); return Path.GetFileName(t).Equals("Tandem.exe",StringComparison.OrdinalIgnoreCase)&&!File.Exists(t); } catch { return false; } }
  static void Shortcut(string dir,string folder) {
-  if(!Directory.Exists(folder)) throw new IOException("Shortcut folder unavailable: "+folder);
-  string link=Path.Combine(folder,"Tandem.lnk");
-  if(File.Exists(link)&&!Ours(link,dir)) { Record("Kept existing shortcut "+link); return; }
-  dynamic s=Shell().CreateShortcut(link);
-  s.TargetPath=Path.Combine(dir,"Tandem.exe"); s.WorkingDirectory=dir; s.IconLocation=Path.Combine(dir,"Tandem.exe")+",0"; s.Description="Tandem";
-  s.Save();
+  Directory.CreateDirectory(folder);
+  string link=Path.Combine(folder,"Tandem.lnk"),exe=Path.Combine(dir,"Tandem.exe");
+  if(File.Exists(link)&&!Ours(link,dir)&&!Dead(link)) { Record("Kept existing shortcut "+link); return; }
+  var o=new LinkObject();
+  try { var s=(IShellLinkW)o; s.SetPath(exe); s.SetWorkingDirectory(dir); s.SetIconLocation(exe,0); s.SetDescription("Tandem"); ((IPersistFile)o).Save(link,true); }
+  finally { Marshal.FinalReleaseComObject(o); }
+  if(!File.Exists(link)) throw new IOException("Windows did not keep the shortcut.");
+  Record("Shortcut "+link);
  }
- static string[] Links(){ return new[]{
-  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Tandem.lnk"),
-  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Tandem.lnk") }; }
+ static string linksIn; // Test installs put their shortcuts here instead.
+ static string Place(string name,Environment.SpecialFolder real){ return Path.Combine(linksIn==null?Environment.GetFolderPath(real):Path.Combine(linksIn,name),"Tandem.lnk"); }
+ static string StartLink(){ return Place("Start",Environment.SpecialFolder.Programs); }
+ static string DeskLink(){ return Place("Desktop",Environment.SpecialFolder.DesktopDirectory); }
+ static string[] Links(){ return new[]{ StartLink(), DeskLink() }; }
+ // One step failing must not take the others with it.
+ static bool Try(string what,Action a){ try { a(); return true; } catch(Exception ex){ Record(what+" failed: "+ex.Message); return false; } }
 
  // Tandem.exe, node.exe and tandem-core.exe from this folder, plus Tandem's own llama-server (models folder).
  static Process[] Running(string dir){
@@ -113,14 +138,12 @@ class Setup {
   }
   Record("Installed");
   string warning="";
-  try {
-   if(test) Shortcut(dir,here);
-   else { foreach(var l in Links()) Shortcut(dir,Path.GetDirectoryName(l)); Register(dir); }
-   Record("Shortcuts and Installed apps entry checked");
-  }catch(Exception ex){
-   Record("Shortcut or registration unavailable: "+ex.Message);
-   if(test) throw;
-   warning="\nShortcuts could not be created. You can open Tandem.exe from the folder above.\n";
+  if(test) Shortcut(dir,here);
+  else{
+   bool start=Try("Start menu",()=>Shortcut(dir,Path.GetDirectoryName(StartLink()))),desk=Try("Desktop shortcut",()=>Shortcut(dir,Path.GetDirectoryName(DeskLink())));
+   if(linksIn==null) Try("Installed apps",()=>Register(dir));
+   if(!start||!desk) warning="\nWindows did not allow "+(start?"the desktop shortcut":desk?"the Start menu entry":"the Start menu entry and the desktop shortcut")+". You can open Tandem.exe from the folder above.\n";
+   else warning="\nFind it in the Start menu under All apps, or on your desktop.\n";
   }
   if(test||silent) return 0;
   if(Ask("Tandem "+(update?"updated":"installed")+" successfully.\n\n"+dir+"\n"+warning+"\nOpen Tandem now?",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes) return 0;
@@ -147,7 +170,7 @@ class Setup {
   }
   Stop(Running(dir));
   foreach(var l in Links()) if(Ours(l,dir)) try { File.Delete(l); } catch {}
-  try { Registry.CurrentUser.DeleteSubKeyTree(Key,false); } catch {}
+  if(linksIn==null) try { Registry.CurrentUser.DeleteSubKeyTree(Key,false); } catch {}
   string self=Process.GetCurrentProcess().MainModule.FileName, root=Norm(dir);
   if(deleteData){
    foreach(var f in Directory.EnumerateFiles(dir,"*",SearchOption.AllDirectories).ToList())
@@ -177,7 +200,7 @@ class Setup {
 
  [STAThread] static int Main(string[] args) {
   bool test=args.Contains("--verify"), remove=args.Contains("--uninstall");
-  silent=args.Contains("--silent");
+  silent=args.Contains("--silent"); linksIn=Arg(args,"--links");
   string stage=remove?"Uninstalling":"Starting setup";
   try {
    string here=AppDomain.CurrentDomain.BaseDirectory;

@@ -3,18 +3,11 @@
   const stack=document.createElement('div');stack.id='askStack';stack.setAttribute('aria-live','polite');document.body.append(stack);
   const todoBox=document.createElement('aside');todoBox.id='todoBox';todoBox.hidden=true;document.body.append(todoBox);
   const cards=new Map(),lists={};
-  // Keep one card per visible message bar. Switching layouts preserves every draft.
-  const shared=$('.composer'),bars={codex:$('#p-codex .pcomp'),claude:$('#p-claude .pcomp')};
-  // Chats has its own message bar; its cards belong there while it is open.
-  const chatBar=()=>document.documentElement.classList.contains('inTab')?$('#tabPage .cxComposer'):null;
+  // The card on show sits above the message box.
+  const bar=$('#tabPage .cxComposer');
   function dock(){
-    const groups=new Map(),chat=chatBar();
-    for(const c of cards.values()){
-      const panel=bars[c.dataset.agent],bar=c.localInput?(c.localInput.form||c.localInput):chat?chat:!window.splitSuspended&&panel?.offsetWidth?panel:shared;
-      if(!groups.has(bar))groups.set(bar,[]);
-      groups.get(bar).push(c);
-    }
-    for(const [bar,group] of groups){
+    const group=[...cards.values()];
+    if(group.length){
       const r=bar.getBoundingClientRect();
       const [c,...rest]=group;
       for(const other of rest)other.hidden=true;
@@ -26,27 +19,13 @@
     }
   }
   const size=new ResizeObserver(dock);
-  for(const el of [shared,...Object.values(bars),$('.grid')])size.observe(el);
+  size.observe(bar);
   addEventListener('resize',dock);
   window.redockAsks=dock;
   async function answer(key,body){
     const card=cards.get(key);
     if(!card||card.inert)return;
-    if(card.localInput){
-      if(body.skip){remove(key);return}
-      const input=card.localInput;
-      if(!input.isConnected||!input.offsetWidth||!input.form)return;
-      if(card.replyRow&&!card.replyRow.isConnected){remove(key);return}
-      if(card.side&&document.querySelector('.lduoCol[data-side="'+card.side+'"] select')?.value!==card.replyRow.querySelector('b').lastChild.textContent){remove(key);return}
-      if(input.form.querySelector('.lcTray:not(:empty)')||input.value.trim()||input.disabled||input.readOnly){toast('Finish your draft first.');return}
-      input.value='My answer: '+body.answers[0];
-      input.dispatchEvent(new Event('input',{bubbles:true}));
-      const targets=$('.lduoTargets'),previous=targets?.querySelector('[aria-pressed=true]')?.dataset.t;
-      if(card.side)targets.querySelector('[data-t="'+card.side+'"]').click();
-      remove(key);input.form.requestSubmit();
-      if(card.side&&previous)targets.querySelector('[data-t="'+previous+'"]')?.click();
-      return;
-    }
+    if(card.sendReply){const f=card.sendReply;remove(key);if(!body.skip)f('My answer: '+body.answers[0]);return}
     card.inert=true;
     try{
       const reply=await post('/asks',{key,...body});
@@ -61,7 +40,7 @@
   function addAsk(v){
     if(cards.has(v.key))return;
     const c=document.createElement('section');c.className='askCard '+v.kind;c.dataset.agent=v.agent;c.dataset.key=v.key;cards.set(v.key,c);
-    c.localInput=v.input;c.side=v.side;c.replyRow=v.row;
+    c.sendReply=v.send;
     const who=`<span class="askWho">${esc(v.model||NAMES[v.agent]||v.agent)}</span>`;
     if(v.kind==='plan'){
       c.innerHTML=`<header>${who}<b>${esc(v.title)}</b><small>wants approval before changing anything</small></header>
@@ -111,50 +90,16 @@
     stack.append(c);dock();
     if(document.hidden)toast((NAMES[v.agent]||v.agent)+' is waiting for your answer.');
   }
-  window.askLocalQuestion=({text,model,input,side,row})=>{
-    if(!input||!model)return;
-    for(const [key,c] of cards)if(c.localInput===input&&c.side===side)remove(key);
+  window.askLocalQuestion=({text,model,send})=>{
+    if(!send||!model)return;
+    for(const [key,c] of cards)if(c.sendReply)remove(key);
     const match=String(text).trim().match(/^Question: *([^\r\n]{1,400})\s+(Choices|Select many): *([^\r\n]{1,600})$/i);
     if(!match)return;
     const labels=match[3].split('|').map(x=>x.trim());
     if(labels.length<2||labels.length>6||labels.some(x=>!x||x.length>100))return;
     const key='local-'+crypto.randomUUID();
-    addAsk({key,agent:'local',model,input,side,row,kind:'ask',questions:[{question:match[1],multi:/many/i.test(match[2]),options:labels.map(label=>({label}))}]});
+    addAsk({key,agent:'local',model,send,kind:'ask',questions:[{question:match[1],multi:/many/i.test(match[2]),options:labels.map(label=>({label}))}]});
   };
-  // Only process the live reply as it finishes, never an imported or restored transcript.
-  const log=$('#localFeed > .lcLog'),localInput=$('#localInput');
-  if(log&&localInput){
-    size.observe(localInput.form);
-    const clear=()=>{for(const [key,c] of cards)if(c.localInput===localInput)remove(key)};
-    $('#cm-local').addEventListener('change',clear);
-    new MutationObserver(records=>{
-      const row=log.lastElementChild;
-      if(records.some(r=>r.target===log))clear();
-      if(!row||!records.some(r=>r.target===row&&r.oldValue?.split(' ').includes('working')&&!row.classList.contains('working')))return;
-      const reply=row.querySelector('.md');
-      if(!reply||reply.querySelector('pre,code'))return;
-      const text=reply.innerText.trim().replace(/\n+/g,'\n');
-      if(/^Question:/i.test(text))window.askLocalQuestion({text,row,model:row.querySelector('b')?.lastChild?.textContent,input:localInput});
-    }).observe(log,{childList:true,subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true});
-  }
-  // A completed split/unified reply replaces its streaming row in place.
-  const duo=$('.lduoCols');
-  if(duo&&localInput){
-    new MutationObserver(records=>{
-      for(const [key,c] of cards)if(c.side&&!c.replyRow.isConnected)remove(key);
-      for(const r of records){
-        const row=r.addedNodes[0],side=row?.dataset?.side;
-        if(!side||r.removedNodes[0]?.dataset?.side!==side||!row.isConnected)continue;
-        const reply=row.querySelector('.md');
-        if(!reply||reply.querySelector('pre,code'))continue;
-        window.askLocalQuestion({text:reply.innerText,model:row.querySelector('b').lastChild.textContent,input:localInput,side,row});
-      }
-    }).observe(duo,{childList:true,subtree:true});
-    new MutationObserver(()=>{
-      const paired=$('#localFeed').classList.contains('duo');
-      for(const [k,c] of cards)if(c.localInput&&!!c.side!==paired)remove(k);
-    }).observe($('#localFeed'),{attributes:true,attributeFilter:['class']});
-  }
   function drawTodos(){
     const keys=Object.keys(lists).filter(k=>lists[k]?.length);
     todoBox.hidden=!keys.length;
@@ -175,7 +120,7 @@
     if(request!==latestLoad)return;
     if(stamp!==revision)return load();
     if(!Array.isArray(r.asks))return;
-    const live=new Set(r.asks.map(v=>v.key));for(const k of [...cards.keys()])if(!live.has(k)&&!cards.get(k).localInput)remove(k);
+    const live=new Set(r.asks.map(v=>v.key));for(const k of [...cards.keys()])if(!live.has(k)&&!cards.get(k).sendReply)remove(k);
     r.asks.forEach(addAsk);
     // A live update or chat switch can arrive while the snapshot is in flight.
     for(const agent of ['codex','claude'])if(lists[agent]===before[agent])lists[agent]=r.todos?.[agent]||[];
