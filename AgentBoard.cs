@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.0.3.0")]
+[assembly:System.Reflection.AssemblyVersion("1.0.4.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -109,7 +109,7 @@ class Host : Form {
   protected override void OnHandleCreated(EventArgs e){
     base.OnHandleCreated(e);
     try{
-      int dark=1,flat=1,none=-2,caption=0x100e0d;
+      int dark=1,flat=3,none=-2,caption=0x100e0d;
       DwmSetWindowAttribute(Handle,20,ref dark,4);
       DwmSetWindowAttribute(Handle,33,ref flat,4);
       DwmSetWindowAttribute(Handle,34,ref none,4);
@@ -192,6 +192,16 @@ class Host : Form {
       } catch (Exception ex) { Failed = true; File.WriteAllText(Path.Combine(Path.GetDirectoryName(placeFile), "webview-error.txt"), ex.ToString()); Api.Post("/open-edge"); Hide(); }
     };
   }
+  // Dragging: the page stops drawing the wallpaper and animations until the window is let go.
+  bool dragging;
+  void Moving(bool on) { try { if (wv != null && wv.CoreWebView2 != null) wv.CoreWebView2.ExecuteScriptAsync("window.__hostMoving && __hostMoving(" + (on ? "true" : "false") + ")"); } catch { } }
+  // The top bar must stay where the mouse can reach it: below the screen's top edge, above the taskbar, and partly on screen sideways.
+  void KeepReachable() {
+    if (full || WindowState != FormWindowState.Normal) return;
+    var b = Bounds; var a = Screen.FromPoint(new Point(b.X + b.Width / 2, b.Y + 20)).WorkingArea;
+    int h = Math.Min(b.Height, Math.Max(MinimumSize.Height, a.Height)), y = Math.Max(a.Top, Math.Min(b.Y, a.Bottom - 80)), x = Math.Max(a.Left - b.Width + 240, Math.Min(b.X, a.Right - 240));
+    if (x != b.X || y != b.Y || h != b.Height) Bounds = new Rectangle(x, y, b.Width, h);
+  }
   void Visible2(bool v) { try { if (wv.CoreWebView2 != null) wv.CoreWebView2.ExecuteScriptAsync("window.__hostVisible && __hostVisible(" + (v ? "true" : "false") + ","+((WindowState==FormWindowState.Normal&&!full)?"true":"false")+")"); } catch { } }
   void SavePlace() { if (WindowState == FormWindowState.Minimized || full) return; var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; try { File.WriteAllText(placeFile, r.X + "," + r.Y + "," + r.Width + "," + r.Height + (WindowState == FormWindowState.Maximized ? ",max" : "")); } catch { } }
   public void Command(string c) {
@@ -209,7 +219,7 @@ class Host : Form {
       else { full = false; Bounds = beforeFull; WindowState = stateBeforeFull; }
       Visible2(true);
     }
-    else if (c == "show") { Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
+    else if (c == "show") { Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; KeepReachable(); Activate(); }
     else if (c == "quit") { SavePlace(); Application.Exit(); }
   }
   // No title bar: the client area covers the whole window. Edges stay resizable, and Snap/maximize keep working.
@@ -228,7 +238,13 @@ class Host : Form {
       int hit = t && l ? 13 : t && r ? 14 : b && l ? 16 : b && r ? 17 : l ? 10 : r ? 11 : t ? 12 : b ? 15 : 1;
       m.Result = (IntPtr)hit; return;
     }
+    // While dragging, telling the browser about every step takes longer than the step itself, so it hears once, at the end.
+    // WINDOWPOS: two handles, x, y, width, height. A change of size (Snap, leaving maximized) always goes through.
+    if (m.Msg == 0x47 && dragging && Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size + 8) == Width && Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size + 12) == Height) { m.Result = IntPtr.Zero; return; }
     base.WndProc(ref m);
+    if (m.Msg == 0x231) { dragging = true; Moving(true); } // the user starts to move or resize
+    else if (m.Msg == 0x232) { dragging = false; UpdateBounds(); Moving(false); KeepReachable(); }
+    else if (m.Msg == 0x7E && IsHandleCreated) BeginInvoke(new Action(KeepReachable)); // a screen was added, removed or changed
   }
 }
 

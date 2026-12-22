@@ -1260,6 +1260,7 @@ const winCmd = a => HOST ? window.chrome.webview.postMessage(a) : post('/win', {
 if (HOST) document.documentElement.classList.add('hosted');
 let hostVisible = null; window.__hostVisible = (v,normal) => { hostVisible = v;
   document.documentElement.classList.toggle('resizable',!!normal); document.documentElement.classList.toggle('paused',!v||document.hidden); window.TandemSurface?.sync(); reportVis(); };
+window.__hostMoving = on => { document.documentElement.classList.toggle('moving',on); window.TandemSurface?.sync(); };
 if(HOST)for(const [i,edge] of ['w','e','n','nw','ne','s','sw','se'].entries()){
   const strip=document.createElement('div');
   strip.className='resizeEdge '+edge;strip.style.cursor=edge+'-resize';

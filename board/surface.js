@@ -3,7 +3,7 @@
   const root=document.documentElement;
   const noLayer=matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
   let idle=false;
-  const quiet=()=>root.classList.contains("atHome") || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still');
+  const quiet=()=>root.classList.contains('moving') || root.classList.contains("atHome") || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still');
   const layer=document.createElement('div'), picker=document.createElement('dialog');
   layer.id='wall';layer.setAttribute('aria-hidden','true');
   layer.innerHTML='<img alt="" hidden><video muted playsinline loop disablepictureinpicture hidden></video>';

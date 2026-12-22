@@ -101,7 +101,7 @@ html:is(.still,.paused) :is(.tvMark,.tvLink i){animation:none}
 /* Work tab */
 #pane-work{padding:0;overflow:auto;scrollbar-width:thin}
 #logDock:not(#tabPage>*) [data-tab=work]{display:none}
-.tvBoard .tvPipe{position:sticky;top:0;z-index:1;background:var(--paper,#18181b)}
+.tvBoard .tvPipe{position:sticky;top:0;z-index:3;background:var(--paper,#18181b)}
 .tvBoard .tvTrack{gap:5px}.tvBoard .tvStage{gap:6px;font-size:12px}.tvBoard .tvNode{width:26px;height:26px}.tvBoard .tvLink{min-width:8px}
 .tvBoard .tvChips{flex-direction:column}.tvBoard .tvChip{max-width:none}.tvBoard .tvChip span{flex:1}
 .tvCards{position:relative;display:grid;gap:14px;padding:14px}

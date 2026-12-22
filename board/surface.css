@@ -720,3 +720,8 @@ html.atHome body #tHome{background:var(--rail)!important}
 
 /* The selected place and the Canvas menus take the theme's colour. */
 #spaces button[aria-pressed=true]{color:rgb(var(--acc))!important;background:rgba(var(--acc),.14)!important}
+
+/* While the window is dragged nothing moves inside it. */
+html.moving *,html.moving *::before,html.moving *::after{animation-play-state:paused!important}
+/* The same gap on every side of the window. */
+html.hosted body #app{padding:0 8px 8px}

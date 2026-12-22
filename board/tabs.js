@@ -866,7 +866,7 @@
     };
     const finish=async done=>{if(await extras('end',done))stage('done')},notes=()=>said?'\n\n[From the other roles]\n'+said.slice(-8000):'';
     if(!await extras('plan'))return;
-    if(own)tasks=own.map(x=>({title:x.title.slice(0,200),details:x.title,files:x.files||[],...(x.who&&by(x.who)?{give:by(x.who)}:{})}));
+    if(own)tasks=own.map(x=>({title:x.title.slice(0,200),details:x.details||x.title,files:x.files||[],...(x.who&&by(x.who)?{give:by(x.who)}:{})}));
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
     for(;boss;){
@@ -937,8 +937,27 @@
   // Buttons on the task board. i: the task's place in the current round.
   const canBuild=m=>m.kind==='agent'||isLocalAgent(m)||!['cloud','local'].includes(m.provider)||kitFor(m); // Connected and plain local models work through the tools add-on.
   const othersFor=(t,id)=>members(t).filter(m=>canBuild(m)&&m.id!==id);
+  // After a run: what did not get done can be tried again, given to any model, or removed.
+  const undone=x=>['failed','held','todo','now'].includes(x.state);
+  function jobAfter(t,act,i,el){
+    const list=t.pipe?.tasks,x=list?.[i];if(!x||!undone(x))return;
+    const save=()=>{persist(t);if(T.active===t.id)paintPage()};
+    if(act==='drop'){list.splice(i,1);if(!list.length)t.pipe=null;return save()}
+    const run=()=>{const left=list.filter(undone),goal=t.msgs.findLast(y=>y.who==='you'&&y.text&&!y.text.startsWith('Do what is left:'))?.text||'';send(t,'Do what is left:\n'+left.map((y,n)=>(n+1)+'. '+y.title).join('\n')+(goal?'\n\nThe goal:\n'+goal.slice(0,3000):''),false,undefined,undefined,{tasks:left.map(y=>({title:y.title,details:y.details,files:y.files,who:y.by}))})};
+    if(act==='retry')return run();
+    if(act==='give')openMenu(el,{models:true,agents:true,exclude:new Set([x.by]),done:c=>{
+      if(!canBuild(c)){toast(c.label+' needs the tools add-on before it can work on files.');return window.showWelcome()}
+      if(runs.has(t.id)||!t.pipe?.tasks.includes(x))return;
+      if(!members(t).some(m=>m.id===c.id)){if(members(t).length>=MAXMEM)return toast(MAXMEM+' models at most. Remove one first.');setMembers(t,[...members(t),plain(c)])}
+      const old=x.by,b=t.team?.builders||[];for(const y of list)if(undone(y)&&(y===x||y.by===old&&y.state==='failed')){y.by=c.id;y.who=c.label}
+      // The wrong one leaves the team's workers when nothing else is waiting for it.
+      if(t.team)t.team={...t.team,builders:[...new Set([...(list.some(y=>undone(y)&&y.by===old)?b:b.filter(k=>k!==old)),c.id])]};
+      run();
+    }});
+  }
   function jobAct(t,act,m,i,el){
     if(act==='diff')return showDiff(m);if(act==='undo')return undoBuild(t,m);
+    if(!runs.has(t.id))return jobAfter(t,act,i,el);
     const r=runs.get(t.id),W=r?.work,x=W?.tasks[i],chip=t.pipe?.tasks[i];if(!x||!chip||r.stopped)return;
     const halt=()=>{const c=m&&r.by.get(m.id);if(!c||c.signal.aborted)return false;c.one=true;c.abort();return true};
     const back=()=>{W.held.delete(i);if(!W.open.includes(i))W.open=[...W.open,i].sort((a,b)=>a-b);chip.state='todo'};
@@ -1106,7 +1125,7 @@
   // Connected models and local agents work by default. A plain local chat stays quick until you turn it on.
   const oc=m=>m.provider==='cloud'&&String(m.model).startsWith('opencode:'),kitFor=m=>kit.ready||oc(m); // OpenCode brings its own tools.
   const toolMode=(t,mem)=>{if(!kitFor(mem)||!toolable(mem))return 'off';const want=mem.tools||t.tools;if(oc(mem))return want==='off'?'read':want||'edit';return isLocalAgent(mem)?(want&&want!=='off'?want:want?'read':'edit'):want||(mem.provider==='cloud'?'edit':'off')};
-  const works=(t,mem,m)=>!aside(m)&&!m.win&&!m.pics?.length&&(m.role?kitFor(mem)&&(!isLocalAgent(mem)||!!window.tandemGuide?.missing('claude')):toolMode(t,mem)!=='off');
+  const works=(t,mem,m)=>!aside(m)&&!m.win&&!m.pics?.length&&(m.role?toolable(mem)&&kitFor(mem)&&(!isLocalAgent(mem)||!!window.tandemGuide?.missing('claude')):toolMode(t,mem)!=='off');
   async function askHarness(t,mem,m,ctl){
     const mode=m.role==='builder'?'edit':m.role?'read':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);

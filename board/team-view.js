@@ -334,7 +334,7 @@
     const c=make('section','tvCard tvJob');
     c.innerHTML='<header><button type="button" class="tvOpen" aria-expanded="false"><b></b></button><span class="tvRole" hidden></span><time></time></header><div class="tvWho"><span class="tvIco"></span><span></span></div><div class="tvNow"><i class="tvMark"></i><span></span></div><div class="tvSay" hidden></div><p class="tvAbout" hidden></p><div class="cxWork" hidden></div><div class="tvActs"><span class="tvDelta"></span><span class="sp"></span></div>';
     const acts=$('.tvActs',c);c._btn={};
-    for(const [k,l] of [['diff','Changes'],['retry','Try again'],['give','Give to…'],['skip','Leave out'],['stop','Stop']]){const b=make('button','',l);b.type='button';b.dataset.act=k;c._btn[k]=b;acts.append(b)}
+    for(const [k,l] of [['diff','Changes'],['retry','Try again'],['give','Give to…'],['skip','Leave out'],['drop','Remove'],['stop','Stop']]){const b=make('button','',l);b.type='button';b.dataset.act=k;c._btn[k]=b;acts.append(b)}
     c.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)return c._act?.(b.dataset.act,c._m,c._i,b);if(e.target.closest('.tvOpen')){c._open=!c._open;c._paint()}});
     return c;
   }
@@ -358,9 +358,9 @@
     const about=$('.tvAbout',c);about.hidden=!c._open;put(about,String(x.details||m?.task?.details||'').trim()+((x.files||[]).length?'\n'+x.files.join('\n'):''));
     const wk=$('.cxWork',c);if(m&&c._open)work(wk,m);else wk.hidden=true;
     const files=!live&&Array.isArray(m?.files)?m.files:[],d=$('.tvActs .tvDelta',c);delta(d,sum(files,'add'),sum(files,'del'));
-    const early=running&&x.state==='todo'&&['wait','build'].includes(p.stage),held=running&&x.state==='held',on=running&&live&&p.stage==='build',B=c._btn;
-    B.diff.hidden=!files.length||!!c._open;put(B.diff,files.length===1?'1 file':files.length+' files');B.diff.title='View changes';B.retry.hidden=!held;B.give.hidden=!(early||held||on)||!ctx.others?.(m&&!early?m.who:x.by).length;B.skip.hidden=!(early||held);B.stop.hidden=!on;
-    for(const k of ['give','skip','stop','retry','diff'])B[k].setAttribute('aria-label',B[k].textContent.replace('…',' another AI')+': '+one(x.title));
+    const early=running&&x.state==='todo'&&['wait','build'].includes(p.stage),held=running&&x.state==='held',after=!ctx.busy&&!past&&!!ctx.act&&['failed','stopped'].includes(p.stage)&&['failed','held','todo','now'].includes(x.state),on=running&&live&&p.stage==='build',B=c._btn;
+    B.diff.hidden=!files.length||!!c._open;put(B.diff,files.length===1?'1 file':files.length+' files');B.diff.title='View changes';B.retry.hidden=!held&&!after;B.drop.hidden=!after;B.give.hidden=!after&&(!(early||held||on)||!ctx.others?.(m&&!early?m.who:x.by).length);B.skip.hidden=!(early||held);B.stop.hidden=!on;
+    for(const k of ['give','drop','skip','stop','retry','diff'])B[k].setAttribute('aria-label',B[k].textContent.replace('…',' another AI')+': '+one(x.title));
     $('.tvActs',c).hidden=Object.values(B).every(b=>b.hidden);
     return col;
   }
