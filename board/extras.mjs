@@ -57,7 +57,7 @@ export function extraPrompt(b,local=''){
   const clean=(s,n)=>typeof s==='string'?s.replace(/[\[\]\r\n]/g,' ').trim().slice(0,n):'';
   const group=clean(b.group,80),me=clean(b.name,40)||local||b.model,model=local||b.model;
   const others=(Array.isArray(b.members)?b.members:[]).map(x=>clean(x,40)).filter(x=>x&&x!==me).slice(0,12);
-  const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'
+  const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name makes that member reply automatically, so do it only when you need their answer.')
     :'[You are '+model+', chatting with the user in Tandem. Answer the latest message directly.';
   const can=b.role==='builder'?' You can read, search, edit and create files in the current project folder.'+(b.provider==='claude'?' You cannot run commands.':'')+']'
     :b.role?' You can read and search files in the current project. Do not edit anything.]':'';

@@ -5,6 +5,7 @@
 (()=>{
   const MAXCHATS=300,MAXMEM=8,CACHE_CHATS=40,CACHE_MSGS=100,root=document.documentElement,spaces=$('#spaces');
   const CONT='Continue the discussion: respond to what the others just said.';
+  const AT='Writing @Name makes that member reply automatically, so do it only when you need their answer.';
   const runs=new Map(),els=new Map(),paneEls=new Map();let seq=0;
   const uid=p=>p+Date.now().toString(36)+(seq++).toString(36);
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -128,6 +129,7 @@
     }
     if(!list.length)ml.innerHTML='<p class="cxNone">No models match.</p>';
     if(M.models){const b=document.createElement('button');b.type='button';b.className='cxOpt more cxConnect';b.textContent='Connect an AI…';b.onclick=()=>{closeMenu();window.tandemConnect.show()};ml.append(b)}
+    if(M.models){const c=document.createElement('button');c.type='button';c.className='cxOpt more cxConnect';c.textContent='Custom endpoint…';c.title='Add an OpenAI-compatible server by its address';c.onclick=()=>{closeMenu();window.tandemConnect.show('custom')};ml.append(c)}
   }
   mq.oninput=()=>M&&paintMenu();
   menu.addEventListener('keydown',e=>{
@@ -523,10 +525,32 @@
 
   // ---------- sending ----------
   function mentioned(t,text){
-    const tokens=[...text.matchAll(/(?:^|\s)@([\w.:-]+)/g)].map(m=>m[1].toLowerCase());if(!tokens.length)return null;
-    const norm=s=>s.toLowerCase().replace(/\s+/g,'');
-    const hit=members(t).filter(m=>tokens.some(k=>norm(m.label).startsWith(k)||m.model.toLowerCase()===k));
-    return hit.length?hit:null;
+    // Code is skipped, a full name wins over a shorter one, and the start of a name still works.
+    const norm=s=>s.toLowerCase().replace(/\s+/g,''),list=members(t),hit=new Set();
+    const src=text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
+    for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){
+      const rest=src.slice(x.index+x[0].length),ends=n=>rest.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(rest.slice(n.length));
+      const full=list.flatMap(m=>[m.label.toLowerCase(),norm(m.label),String(m.model||'').toLowerCase()].filter(n=>n&&ends(n)).map(n=>({m,n:n.length}))),top=Math.max(0,...full.map(f=>f.n));
+      if(top){for(const f of full)if(f.n===top)hit.add(f.m);continue}
+      const word=rest.match(/^[\w.:-]+/)[0],k=word.replace(/[.:-]+$/,'');
+      if(rest[word.length]!=='/')for(const m of list)if(norm(m.label).startsWith(k))hit.add(m);
+    }
+    return hit.size?list.filter(m=>hit.has(m)):null;
+  }
+  // A reply that @mentions another member gets an answer from them, unless they already spoke after it.
+  const MAX_AUTO=8;
+  async function answerMentions(t,r,old){
+    const seen=new Set(old);
+    for(let n=0;;){
+      const m=t.msgs.find(x=>!seen.has(x.id)&&!x.streaming);if(!m||r.stopped)return;
+      seen.add(m.id);if(m.who==='you'||m.who==='tandem'||!m.text||m.error||m.stats==='redirected')continue;
+      for(const mem of mentioned(t,m.text)||[]){
+        if(mem.id===m.who||t.msgs.some(x=>x!==m&&x.who===mem.id&&x.time>=m.end))continue;
+        if(n++>=MAX_AUTO)return toast('Stopped after '+MAX_AUTO+' automatic replies. Send a message to continue.');
+        await turn(t,mem,m.label+' mentioned you. Reply to this message:\n'+m.text.slice(0,6000),r,null,{ask:m.id});
+        if(r.stopped)return;
+      }
+    }
   }
   // targets: a pane's own composer passes its member; otherwise @mentions, else the chosen chips.
   function send(t,text,force,targets){
@@ -575,13 +599,14 @@
   // then runs `rounds` passes where every member, one after another, replies to what the others said.
   function start(t,job){
     runs.get(t.id)?.stop(true);
-    const r=newRun(t);paintSide();paintPage();
+    const r=newRun(t),old=t.msgs.map(m=>m.id);paintSide();paintPage();
     (async()=>{
       try{
         if(job.team)await teamRun(t,job.text,r);
         else if(job.text){
           if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;await turn(t,m,job.text,r)}}
           else await Promise.all(job.targets.map(m=>turn(t,m,job.text,r)));
+          if(t.type==='group'&&!r.stopped)await answerMentions(t,r,old);
         }
         for(let i=0;i<job.rounds;i++)for(const m of members(t)){if(r.stopped)return;await turn(t,m,CONT,r)}
       }catch(e){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text:'',error:e.message});if(t.pipe)t.pipe.stage='failed'}
@@ -685,9 +710,9 @@
   }
 
   // Earlier messages, without the one being answered, replies still streaming, or a repeat of its prompt.
-  function transcript(t,m){
-    const rows=t.msgs.filter(x=>x!==m&&x.text&&!x.streaming).slice(-24).map(x=>({who:x.label,text:x.text.slice(0,4000)}));
-    if(rows.at(-1)?.who==='You'&&rows.at(-1).text===m.prompt.slice(0,4000))rows.pop();
+  function transcript(t,m,count=24,each=4000){
+    const rows=t.msgs.filter(x=>x!==m&&x.text&&!x.streaming).slice(-count).map(x=>({who:x.label,text:x.text.slice(0,each)}));
+    if(rows.at(-1)?.who==='You'&&rows.at(-1).text===m.prompt.slice(0,each))rows.pop();
     return rows;
   }
   async function turn(t,mem,text,r,m,extra){
@@ -702,7 +727,7 @@
       if(!m.text)throw Error('No answer.');
       m.stats=((performance.now()-t0)/1000).toFixed(1)+'s';
     }catch(e){m.error=e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message;if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
-    finally{r.ctls.delete(ctl);r.by.delete(m.id);m.streaming=false;m.note='';persist(t);if(T.active===t.id){paintPage()}}
+    finally{r.ctls.delete(ctl);r.by.delete(m.id);m.streaming=false;m.end=Date.now();m.note='';persist(t);if(T.active===t.id){paintPage()}}
     if(ctl.steer&&!r.stopped){
       const part=m.text;if(!part&&!m.steps.length)t.msgs.splice(t.msgs.indexOf(m),1);
       return turn(t,mem,text+(part?'\n\n[You had started to answer]\n'+part.slice(-3000):'')+'\n\n[The user added this while you were working. Follow it]\n'+ctl.steer,r,null,extra);
@@ -722,13 +747,17 @@
   async function askLocal(t,mem,m,ctl){
     const cloud=mem.provider==='cloud',duo=window.localMain?.duo;if(!cloud&&!duo)throw Error('Local is unavailable.');
     const cfg=cloud?null:duo.config(mem.model);let messages;
+    // A custom endpoint has its own context size. Keep a quarter (up to 8K) for the answer and count about 3 characters a token.
+    const ctx=cloud?window.tandemConnect.context(mem.model):0,room=ctx?Math.max(1500,Math.floor((ctx-Math.min(ctx/4,8192)-500)*3)-m.prompt.length):0;
     if(t.type==='group'){
-      const context=transcript(t,m).map(r=>r.who+': '+r.text).join('\n\n').slice(-12000);
-      messages=[{role:'user',content:'[You are '+mem.label+' in the group chat "'+t.name+'" with the user and '+t.members.filter(x=>x!==mem).map(x=>x.label).join(', ')+'. Speak only as yourself. Be brief.]\n\n'+(context?'[Chat so far]\n'+context+'\n[End]\n\n':'')+'[Your turn]\n'+persona(mem,m.prompt)}];
+      const context=(ctx?transcript(t,m,2000,room):transcript(t,m)).map(r=>r.who+': '+r.text).join('\n\n').slice(-(room||12000));
+      messages=[{role:'user',content:'[You are '+mem.label+' in the group chat "'+t.name+'" with the user and '+t.members.filter(x=>x!==mem).map(x=>x.label).join(', ')+'. Speak only as yourself. Be brief. '+AT+']\n\n'+(context?'[Chat so far]\n'+context+'\n[End]\n\n':'')+'[Your turn]\n'+persona(mem,m.prompt)}];
     }else{
       messages=[];
       for(const x of t.msgs.filter(x=>x!==m&&x.text&&!x.streaming)){const role=x.who==='you'?'user':'assistant';if(messages.at(-1)?.role===role)messages.at(-1).content+='\n\n'+x.text;else messages.push({role,content:x.text})}
-      messages=messages.slice(-19);while(messages.length&&messages[0].role!=='user')messages.shift();
+      if(ctx){let left=room+m.prompt.length,i=messages.length;while(i>0&&messages.length-i<999&&(left-=messages[i-1].content.length)>=0)i--;messages=messages.slice(Math.min(i,messages.length-1))}
+      else messages=messages.slice(-19);
+      while(messages.length&&messages[0].role!=='user')messages.shift();
       if(messages.length)messages[0].content=persona(mem,messages[0].content);
     }
     const at=mem.model.indexOf(':'),res=cloud?await post('/connect',{action:'chat',id:mem.model.slice(0,at),model:mem.model.slice(at+1),messages},{signal:ctl.signal})
@@ -772,9 +801,10 @@
     if(ctl.signal.aborted)throw aborted();
     m.note='';const old=a().sessionId,key=sid(mem),kept=await bind(t,k,ctl,key);
     const prior=t.msgs.filter(x=>x!==m&&x.text&&!x.streaming),last=kept?prior.map(x=>x.who).lastIndexOf(mem.id):-1;
-    const fresh=prior.slice(last+1).map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n').slice(-60000);
+    // The message that asked can sit above this member's last reply when both answered at once.
+    const fresh=prior.filter((x,i)=>i>last||x.id===m.ask).map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n').slice(-60000);
     const text=m.role==='builder'?m.prompt:m.role?(fresh?'[Conversation so far]\n'+fresh.slice(-16000)+'\n[End]\n\n':'')+m.prompt
-      :t.type==='group'?'[Tandem group chat "'+t.name+'" with the user, '+t.members.filter(x=>x.id!==mem.id).map(x=>x.label).join(', ')+'. '+(last<0?'You are joining now. ':'')+'New messages since your last turn:]\n\n'+fresh+'\n\n[Reply to the group as '+mem.label+'. Speak only as yourself. Keep it brief unless the user asked for work.]'
+      :t.type==='group'?'[Tandem group chat "'+t.name+'" with the user, '+t.members.filter(x=>x.id!==mem.id).map(x=>x.label).join(', ')+'. '+(last<0?'You are joining now. ':'')+'New messages since your last turn:]\n\n'+fresh+'\n\n[Reply to the group as '+mem.label+'. Speak only as yourself. Keep it brief unless the user asked for work. '+AT+']'
       :!kept&&prior.length>1?'[Conversation so far]\n'+fresh+'\n[End. Answer the latest message.]':m.prompt;
     const since=Date.now();
     const d=await(await post('/send',{text:persona(mem,text),about:!kept||undefined,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
@@ -904,16 +934,47 @@
     // The agent's context belongs to the chat it last worked in, so other chats do not show it.
     const ctx=$('.cxUseCtx',c),mine=a.sessionId&&Object.values(cur()?.sessions||{}).includes(a.sessionId);ctx.hidden=!mine;if(mine){same(ctx,$('.ctxchip',p).innerHTML);ctx.title=$('.ctxchip',p).title}
   }
+  // The same bar for a custom endpoint: model, thinking and context, with no limits to show.
+  const isEndpoint=m=>m.provider==='cloud'&&/^custom\d+:/.test(m.model);
+  function endCard(mem){
+    const c=document.createElement('section');c.className='cxUse endpoint';c.k='end|'+mem.id+'|'+mem.model;c.full=true;c.mem=mem;c.setAttribute('aria-label',mem.label+' settings');
+    c.innerHTML='<div class="cxUseTop"><b class="cxUseName">'+badge(mem)+'<span></span></b><span class="cxUseState" role="status"></span><span class="sp"></span>'+
+      '<select class="pick model" title="Model" aria-label="Model"></select><select class="pick effort" title="Thinking effort" aria-label="Thinking effort"></select><select class="pick context" title="Context: how much of the chat is sent" aria-label="Context size"></select>'+
+      '<button type="button" class="cxUseCtx"></button></div>';
+    $('.cxUseName',c).lastElementChild.textContent=mem.label;
+    const eff=$('.effort',c),ctx=$('.context',c);
+    eff.onchange=ctx.onchange=()=>window.tandemConnect.tune(mem.model,+ctx.value,eff.value);
+    $('.model',c).onchange=e=>{const t=cur(),x=window.tandemConnect.models.find(x=>x.model===e.target.value);c.sig='';if(t&&x)swapMember(t,mem.id,x);paintUses()};
+    $('.cxUseCtx',c).onclick=()=>window.tandemConnect.show(mem.model.split(':')[0]);
+    uses.add(c);return c;
+  }
+  function paintEnd(c){
+    const t=cur(),mem=c.mem,e=window.tandemConnect.endpoint(mem.model);c.hidden=!t||!e;if(c.hidden)return;
+    const st=$('.cxUseState',c),say=t.msgs.some(m=>m.who===mem.id&&m.streaming)?'Answering…':'Idle';if(st.textContent!==say)st.textContent=say;
+    const inUse=members(t).filter(m=>m.id!==mem.id).map(m=>m.model),sel=$('.model',c),sig=JSON.stringify([e,inUse]);
+    // Rebuilt only when something changed, so an open menu stays open.
+    if(c.sig!==sig){c.sig=sig;const pre=e.id+':',own=e.models.includes(e.model)?e.models:[e.model,...e.models];
+      sel.replaceChildren(...own.filter(m=>!inUse.includes(pre+m)).map(m=>new Option(m.split('/').pop(),pre+m)));sel.value=mem.model;
+      window.tandemConnect.options($('.context',c),$('.effort',c),e.info,e.set,true)}
+    sel.disabled=runs.has(t.id)||!!P.get(mem.id);
+    const max=window.tandemConnect.context(mem.model),used=Math.round(t.msgs.reduce((n,m)=>n+(m.streaming?0:(m.text||'').length),0)/3),pct=Math.min(100,Math.ceil(100*used/max)),b=$('.cxUseCtx',c);
+    if(b.pct!==pct){b.pct=pct;b.innerHTML=ringSvg(pct,pct>=80?'#ff7d6e':null)+'<span>'+pct+'%</span>'}
+    b.title='This chat is about '+used.toLocaleString()+' tokens; '+max.toLocaleString()+' are allowed. The oldest messages are left out when it is full. Click for endpoint settings.';b.setAttribute('aria-label',b.title);
+    Picks.sync(c);
+  }
   function paintUses(){
     const bar=$('.cxUseBar',page);if(!bar.firstChild)for(const k of ['codex','claude'])bar.append(useCard(k,true));
-    for(const c of uses){if(!c.isConnected){uses.delete(c);continue}c.hidden=c.k==='claude'&&claudeOff();paintUse(c)}
+    const ends=cur()?members(cur()).filter(isEndpoint):[],keyOf=m=>'end|'+m.id+'|'+m.model;
+    for(const c of [...bar.children])if(c.mem&&!ends.some(m=>keyOf(m)===c.k))c.remove();
+    for(const m of ends)if(![...bar.children].some(c=>c.k===keyOf(m)))bar.append(endCard(m));
+    for(const c of uses){if(!c.isConnected){uses.delete(c);continue}if(c.mem){paintEnd(c);continue}c.hidden=c.k==='claude'&&claudeOff();paintUse(c)}
   }
   function paintPane(t,mem){
     const p=paneFor(t,mem),pick=$('.cxPanePick',p);
     p.dataset.provider=mem.provider;
     // Limits are per account, so a chat-only model shows them too; the controls belong to the full agent.
-    const k=mem.provider==='claude'||mem.provider==='codex'?mem.provider:'',full=mem.kind==='agent',had=$('.cxUse',p);
-    if(had&&(had.k!==k||had.full!==full))had.remove();if(k&&!$('.cxUse',p))$('header',p).after(useCard(k,full));
+    const end=isEndpoint(mem),k=end?'end|'+mem.id+'|'+mem.model:mem.provider==='claude'||mem.provider==='codex'?mem.provider:'',full=end||mem.kind==='agent',had=$('.cxUse',p);
+    if(had&&(had.k!==k||had.full!==full))had.remove();if(k&&!$('.cxUse',p))$('header',p).after(end?endCard(mem):useCard(k,full));
     const label=mem.label+'\u0001'+mem.id;
     if(pick.dataset.label!==label){pick.dataset.label=label;pick.innerHTML=badge(mem)+'<span></span>'+chev;$('span',pick).textContent=mem.label;$('small',p).textContent=kindName(mem);$('textarea',p).placeholder='Message '+mem.label+' only'}
     $('.cxPaneX',p).hidden=t.type!=='group';
@@ -996,7 +1057,7 @@
   // Load everything saved on this PC (older browser-only chats are uploaded once).
   // The board's token arrives with the first snapshot; asking earlier is refused and used to switch saving off for good.
   const ready=async()=>{while(!TOKEN)await sleep(60)};
-  window.tandemConnect.onchange=()=>{P.refresh();if(M)paintMenu();paintSide()};
+  window.tandemConnect.onchange=()=>{P.refresh();if(M)paintMenu();paintSide();if(showing())paintPage()};
   ready().then(()=>{P.load();window.tandemConnect.load()});
   ready().then(()=>post('/chat-log',{action:'list'})).then(r=>r.ok?r.json():null).then(d=>{
     if(!d?.chats){serverOk=false;if(first&&!showing()&&!left)enter();return}

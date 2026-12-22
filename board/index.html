@@ -976,7 +976,7 @@ const Picks = (() => {
   function ensure(sel) {
     if (sel._pk && sel._pk.isConnected) return sel._pk;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pk'; b.title = sel.title;
-    sel.after(b); sel._pk = b; b.onclick = e => { e.stopPropagation(); window.TandemPicker.toggle(sel,b,isEff(sel)?'Thinking effort':sel.id==='acsel'?'Auto-compact at':'Model'); }; return b;
+    sel.after(b); sel._pk = b; b.onclick = e => { e.stopPropagation(); window.TandemPicker.toggle(sel,b,isEff(sel)?'Thinking effort':sel.classList.contains('context')?'Context size':sel.id==='acsel'?'Auto-compact at':'Model'); }; return b;
   }
   function sync(root) { $$('select.pick', root || document).forEach(sel => { const b = ensure(sel); b.disabled = sel.disabled; const html = (isEff(sel) ? GAUGE : CHIP) + '<span>' + esc(text(sel.options[sel.selectedIndex])) + '</span>' + CHEV; if (b.innerHTML !== html) b.innerHTML = html; }); }
   const close = () => window.TandemPicker?.close();

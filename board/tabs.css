@@ -268,6 +268,7 @@ html:not(.inTab) #tabPage{display:none}
 #tabPage.split .cxUseBar{display:none}
 .cxUse{--a-acc:#8fb8f5;--a-fg:var(--cx-text);--a-dim:var(--cx-dim);min-width:0;padding:9px 16px 10px;box-shadow:-1px 0 var(--cx-line)}
 .cxUse.claude{--a-acc:var(--coral)}
+.cxUse.endpoint .cxUseTop{margin-bottom:0;height:auto;min-height:28px;flex-wrap:wrap}.cxUse.endpoint .cxUseTop .pk{flex:none;max-width:100%}.cxUse.endpoint .cxUseName svg{color:inherit}.cxUse.endpoint .cxUseState{color:var(--cx-dim)}
 .cxUse[hidden]{display:none}
 .cxUseTop{display:flex;align-items:center;gap:6px;min-width:0;height:28px;margin-bottom:5px}
 .cxUseName{display:inline-flex;align-items:center;gap:7px;flex:none;font:650 14px var(--sans);color:var(--cx-text)}
