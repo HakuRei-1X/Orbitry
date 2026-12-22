@@ -420,7 +420,7 @@
   chatPane.innerHTML='<div class="cxDockCol"></div>';const dockCol=chatPane.firstChild;
   const position=()=>{try{Display.position()}catch{}};
   const sharedTab=()=>!!dock?.querySelector('.tab.on[data-tab=shared]');
-  function swapShared(){if(!dock)return;const on=sharedTab();chatPane.classList.toggle('on',on);if(on)$('#pane-shared')?.classList.remove('on');if(on)dockCol.parentElement.scrollTop=1e9}
+  function swapShared(){if(!dock)return;const on=sharedTab();chatPane.classList.toggle('on',on);if(on)$('#pane-shared')?.classList.remove('on');if(on){const f=dockCol.parentElement;f.win?jump(f,true):f.scrollTop=1e9}}
   function mountDock(on){
     if(!dock)return;
     const label=$('.tab[data-tab=shared]',dock);if(label)label.textContent=on?'Group chat':'Shared log';
@@ -468,8 +468,7 @@
       '<button type="button" class="cxPaneX" title="Remove this pane" aria-label="Remove pane"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header>'+
       '<div class="cxPaneFeed"><div class="cxPaneCol"></div></div>'+
       '<form class="cxPaneForm"><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea><button type="submit" class="cxSend" aria-label="Send"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>';
-    const feedEl=$('.cxPaneFeed',p),ta=$('textarea',p);p.stick=true;
-    feedEl.addEventListener('scroll',()=>{p.stick=feedEl.scrollHeight-feedEl.scrollTop-feedEl.clientHeight<60},{passive:true});
+    const feedEl=$('.cxPaneFeed',p),ta=$('textarea',p);watch(feedEl);
     ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.altKey&&!e.isComposing){e.preventDefault();p.force=e.ctrlKey;$('form',p).requestSubmit()}});
     ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,160)+'px'});
     $('form',p).onsubmit=e=>{e.preventDefault();const t=cur(),m=t&&members(t).find(x=>x.id===p.dataset.id),text=ta.value.trim();if(!m||!text)return ta.focus();
@@ -834,7 +833,7 @@
   const PRE=m=>m.role?window.teamView.pretty(m.text,!m.streaming):m.text;
   function row(t,m,view='log'){
     const key=view+'|'+m.id;let el=els.get(key);
-    if(!el){el=document.createElement('article');el.className='cxMsg';els.set(key,el)}
+    if(!el){el=document.createElement('article');el.className='cxMsg';el.key=key;els.set(key,el)}
     el.msg=m;
     if(!el.work){el.work=document.createElement('div');el.work.className='cxWork';el.work.hidden=true;
       el.work.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a==='diff')showDiff(el.msg);if(a==='undo')undoBuild(t,el.msg)})}
@@ -877,14 +876,14 @@
     if(!m.text){const think=window.tandemAI?.thinking(m);
       if(think&&!m.note&&$('.aiThink',body)){const v=$('.aiVerb',body),now=window.tandemAI.verb(m);if(v.textContent!==now)v.textContent=now;return}
       body.innerHTML=(think||'<span class="cxDots"><i></i><i></i><i></i></span>')+(m.note?'<span class="cxNote"></span>':'');if(m.note)$('.cxNote',body).textContent=m.note;return}
-    body.innerHTML=md(PRE(m));
+    window.teamView.patch(body,md(PRE(m)));
   }
   const workPane=$('#pane-work');let workTick=0;
   const paintWork=t=>{if(!workPane)return;
     const live=(t?.msgs||[]).filter(m=>m.streaming).length,b=$('#workbadge');b.hidden=!live;if(b.textContent!==String(live))b.textContent=live;
     if(t&&workPane.classList.contains('on'))window.teamView.board(workPane,t,{badge,busy:runs.has(t.id),act:(a,m)=>a==='diff'?showDiff(m):undoBuild(t,m)});
     clearTimeout(workTick);if(live)workTick=setTimeout(()=>{if(showing()&&!document.hidden)paintWork(cur())},1000)};
-  const paintDock=t=>{if(dock&&t&&!page.classList.contains('logOff')){window.teamView?.dock(dockCol,t,{badge});paintWork(t)}};
+  const paintDock=t=>{if(dock&&t&&!page.classList.contains('logOff')){if(t.msgs.length)show(dockFeed,dockCol,t.msgs,msgs=>window.teamView?.dock(dockCol,t,{badge,msgs}));else{dockFeed.win=null;window.teamView?.dock(dockCol,t,{badge})}paintWork(t)}};
   const pending=new Set();let drawTimer=0;
   function draw(m){
     pending.add(m);if(drawTimer)return;
@@ -893,19 +892,58 @@
       pending.clear();paintDock(cur());scrollAll();setStatus();
     },90);
   }
-  function scrollAll(){
-    if(stick)feed.scrollTop=feed.scrollHeight;
-    const dp=dockCol.parentElement;if(chatPane.classList.contains('on')&&dp.scrollHeight-dp.scrollTop-dp.clientHeight<200)dp.scrollTop=dp.scrollHeight;
-    for(const p of paneEls.values())if(p.stick&&p.isConnected){const f=$('.cxPaneFeed',p);f.scrollTop=f.scrollHeight}
+  // Only the messages near the visible part are on the page. Scrolling adds more at that end and drops the far end.
+  const ROWS=20,STEP=10,MOST=160,NEAR=1500;
+  const selecting=f=>{const s=getSelection();return !!s&&!s.isCollapsed&&f.contains(s.anchorNode)};
+  const drawRows=(f,w)=>w.draw(w.list.slice(w.from,w.to));
+  function show(f,colEl,list,draw){
+    const n=list.length,w=f.win||={from:n,to:n,tail:true};
+    Object.assign(w,{list,draw,colEl});
+    w.to=w.tail?n:Math.min(w.to,n);w.tail=w.to===n;
+    if(w.tail&&f.stick&&w.to-w.from>ROWS*3&&!selecting(f))w.from=n-ROWS;
+    w.from=Math.max(0,Math.min(w.from,w.to-ROWS));
+    drawRows(f,w);
   }
-  let stick=true;feed.addEventListener('scroll',()=>{stick=feed.scrollHeight-feed.scrollTop-feed.clientHeight<60},{passive:true});
+  // Adds messages at an end that is almost in view, keeping what is being read where it is.
+  function grow(f){
+    const w=f.win;if(!w||!f.clientHeight)return false;
+    const up=w.from>0&&f.scrollTop<NEAR;
+    if(!up&&!(w.to<w.list.length&&f.scrollHeight-f.scrollTop-f.clientHeight<NEAR))return false;
+    if(up){w.from=Math.max(0,w.from-STEP);if(!selecting(f))w.to=Math.min(w.to,w.from+MOST)}
+    else{w.to=Math.min(w.list.length,w.to+STEP);if(!selecting(f))w.from=Math.max(w.from,w.to-MOST)}
+    w.tail=w.to===w.list.length;
+    const top=f.getBoundingClientRect().top,mark=[...w.colEl.children].find(el=>el.getBoundingClientRect().bottom>top),was=mark?.getBoundingClientRect().top;
+    drawRows(f,w);
+    const by=mark?.isConnected?mark.getBoundingClientRect().top-was:0;if(Math.abs(by)>=1)f.scrollTop+=by;
+    return true;
+  }
+  const toEnd=f=>{if(f.stick)f.scrollTop=f.scrollHeight};
+  const fill=f=>{for(let i=0;i<4&&grow(f);i++)toEnd(f)};
+  function jump(f,end){
+    const w=f.win;if(!w)return;
+    if(end){w.to=w.list.length;w.from=Math.max(0,w.to-ROWS)}else{w.from=0;w.to=Math.min(w.list.length,ROWS*2)}
+    w.tail=w.to===w.list.length;f.stick=end;drawRows(f,w);f.scrollTop=end?f.scrollHeight:0;fill(f);
+  }
+  function watch(f,near=60){
+    f.stick=true;
+    f.addEventListener('scroll',()=>{if(!f.clientHeight)return;const at=()=>{f.stick=(!f.win||f.win.tail)&&f.scrollHeight-f.scrollTop-f.clientHeight<near};at();fill(f);at()},{passive:true});
+    f.addEventListener('keydown',e=>{
+      if((e.key!=='Home'&&e.key!=='End')||e.altKey||e.shiftKey||e.metaKey||e.target.closest('input,textarea,select,[contenteditable]'))return;
+      e.preventDefault();jump(f,e.key==='End');
+    });
+    new ResizeObserver(()=>{if(!f.clientHeight)return;toEnd(f);fill(f)}).observe(f);
+  }
+  const dockFeed=dockCol.parentElement;watch(feed);watch(dockFeed,200);
+  function scrollAll(){
+    for(const f of [feed,dockFeed,...[...paneEls.values()].map(p=>$('.cxPaneFeed',p))])if(f.clientHeight){toEnd(f);fill(f)}
+  }
   function setStatus(){
     const t=cur();if(!t)return status.textContent='';
     const r=runs.get(t.id),live=[...t.msgs.filter(m=>m.streaming).reduce((n,m)=>n.set(m.label,(n.get(m.label)||0)+1),new Map())].map(([l,n])=>l+(n>1?' ×'+n:''));
     status.textContent=r?.gate?'Waiting for your OK on the plan':r?(live.length?live.join(', ')+(live.length>1?' are':' is')+' answering…':'Working…')+(r.queue.length?' · '+r.queue.length+' queued':'')+' · Esc to stop':'';
   }
   function syncKids(parent,want){
-    for(const el of [...parent.children])if(!want.includes(el))el.remove();
+    for(const el of [...parent.children])if(!want.includes(el)){el.remove();if(els.get(el.key)===el)els.delete(el.key)}
     want.forEach((el,i)=>{if(parent.children[i]!==el)parent.insertBefore(el,parent.children[i]||null)});
   }
   const chev='<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
@@ -980,8 +1018,8 @@
     $('.cxPaneX',p).hidden=t.type!=='group';
     $('.cxBusy',p).hidden=!t.msgs.some(m=>m.who===mem.id&&m.streaming);
     const list=t.msgs.filter(m=>m.who===mem.id||(m.who==='you'&&(!m.to||m.to.includes(mem.id)))),colEl=$('.cxPaneCol',p);
-    if(!list.length)colEl.innerHTML='<p class="cxPaneEmpty"></p>',$('.cxPaneEmpty',colEl).textContent=mem.label+'\'s replies appear here.';
-    else{if(colEl.firstElementChild?.classList.contains('cxPaneEmpty'))colEl.replaceChildren();syncKids(colEl,list.map(m=>row(t,m,'p:'+mem.id)))}
+    const feedEl=colEl.parentElement;if(!list.length)feedEl.win=null,colEl.innerHTML='<p class="cxPaneEmpty"></p>',$('.cxPaneEmpty',colEl).textContent=mem.label+'\'s replies appear here.';
+    else{if(colEl.firstElementChild?.classList.contains('cxPaneEmpty'))colEl.replaceChildren();show(feedEl,colEl,list,msgs=>syncKids(colEl,msgs.map(m=>row(t,m,'p:'+mem.id))))}
     return p;
   }
   const ROLE=(t,id)=>t.mode==='team'&&t.team?[t.team.planner===id&&'Orchestrator',t.team.builders.includes(id)&&'Worker',t.team.auditor===id&&'Auditor'].filter(Boolean).join(' + '):'';
@@ -1009,9 +1047,8 @@
       car?.sync();
     }else{
       panes.replaceChildren();
-      const want=t.msgs.map(m=>row(t,m));
-      if(!want.length)col.innerHTML='<div class="cxEmpty"><h2>'+(team?'What should the team build?':'What are we working on?')+'</h2><p>'+(team?esc(list.find(m=>m.id===t.team.planner)?.label||'The planner')+' plans it, '+esc(t.team.builders.map(id=>list.find(m=>m.id===id)?.label).join(', '))+' builds it, and '+esc(list.find(m=>m.id===t.team.auditor)?.label||'the auditor')+' checks it.':'Pick models in the message box. Add more to compare answers, or choose <b>Team</b> to have some plan and others build.')+'</p></div>';
-      else{if(col.firstElementChild?.classList.contains('cxEmpty'))col.replaceChildren();syncKids(col,want)}
+      if(!t.msgs.length)feed.win=null,col.innerHTML='<div class="cxEmpty"><h2>'+(team?'What should the team build?':'What are we working on?')+'</h2><p>'+(team?esc(list.find(m=>m.id===t.team.planner)?.label||'The planner')+' plans it, '+esc(t.team.builders.map(id=>list.find(m=>m.id===id)?.label).join(', '))+' builds it, and '+esc(list.find(m=>m.id===t.team.auditor)?.label||'the auditor')+' checks it.':'Pick models in the message box. Add more to compare answers, or choose <b>Team</b> to have some plan and others build.')+'</p></div>';
+      else{if(col.firstElementChild?.classList.contains('cxEmpty'))col.replaceChildren();show(feed,col,t.msgs,msgs=>syncKids(col,msgs.map(m=>row(t,m))))}
     }
     paintUses();paintDock(t);scrollAll();setStatus();
   }
@@ -1021,7 +1058,7 @@
     const t=id?tab(id):null;if(id&&!t)return;
     if(t?.closed){t.closed=false;persist(t)}
     if(window.localMain?.active)window.localMain.leave();
-    if(T.active!==(id||'')){els.clear();paneEls.clear();col.replaceChildren();dockCol.replaceChildren();$('.cxPanes',page).replaceChildren();stick=true}
+    if(T.active!==(id||'')){els.clear();paneEls.clear();col.replaceChildren();dockCol.replaceChildren();$('.cxPanes',page).replaceChildren();for(const f of [feed,dockFeed]){f.win=null;f.stick=true}}
     T.active=id||'';root.classList.add('inTab');sessionStorage.cxSeen='1';closeMenu();syncTop();mountDock(true);setTimeout(()=>window.redockAsks?.());
     for(const b of $$('button',spaces))b.setAttribute('aria-pressed',String(b===chatsBtn));
     persist();paintSide();paintPage();

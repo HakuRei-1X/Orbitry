@@ -182,6 +182,15 @@
     $('.tvDot',r).innerHTML=ICON[kind(s)[0]];return r;
   }
   const sum=(list,k)=>list.reduce((n,f)=>n+(+f[k]||0),0);
+  // Rows far from view are dropped and built again later, so what was opened is remembered by message.
+  const opened=new Set(),remember=(key,on)=>on?opened.add(key):opened.delete(key);
+  // Replaces only what differs, from the first changed block on: a long streaming reply keeps the part already written.
+  function patch(el,html){
+    const t=document.createElement('template');t.innerHTML=html;const want=[...t.content.childNodes];
+    let i=0;while(i<want.length&&el.childNodes[i]?.isEqualNode(want[i]))i++;
+    while(el.childNodes.length>i)el.lastChild.remove();
+    el.append(...want.slice(i));
+  }
   function work(el,m){
     const steps=(Array.isArray(m.steps)?m.steps:[]).filter(Boolean),files=m.streaming||!Array.isArray(m.files)?[]:m.files;
     el.hidden=!steps.length&&!files.length;
@@ -191,8 +200,8 @@
       const more=make('button','tvMore');more.type='button';
       const list=make('ol','tvSteps'),box=make('div','tvFiles');
       box.innerHTML='<div class="tvFilesHead"><b></b><span class="tvDelta"></span><span class="sp"></span><span class="tvUndone">Undone</span><button type="button" data-act="diff">View changes</button><button type="button" data-act="undo">Undo</button></div><ul></ul>';
-      const w=el._work={id:m.id,open:false,rows:new Map(),more,list,box};
-      more.onclick=e=>{e.stopPropagation();w.open=!w.open;work(el,w.m)};
+      const w=el._work={id:m.id,open:opened.has('work|'+m.id),rows:new Map(),more,list,box};
+      more.onclick=e=>{e.stopPropagation();w.open=!w.open;remember('work|'+w.id,w.open);work(el,w.m)};
       el.replaceChildren(more,list,box);
     }
     const w=el._work;w.m=m;
@@ -238,7 +247,7 @@
     body.classList.toggle('tvClamp',long&&!open);btn.hidden=!long;put(btn,open?'Show less':'Show more');btn.setAttribute('aria-expanded',String(open));
   }
   function moreBtn(row,key,repaint){
-    const b=make('button','tvMore');b.type='button';b.hidden=true;b.onclick=()=>{row[key+'Open']=!row[key+'Open'];repaint()};row['_'+key]=b;return b;
+    const b=make('button','tvMore');b.type='button';b.hidden=true;b.onclick=()=>{row[key+'Open']=!row[key+'Open'];remember(key+'|'+row._m.id,row[key+'Open']);repaint()};row['_'+key]=b;return b;
   }
   const isLong=s=>s.length>620||s.split('\n').length>12;
   function dockRow(){
@@ -271,7 +280,7 @@
     const v=m.role==='auditor'?verdict(m.text):'',vb=$('.tvVerdict',h);vb.hidden=!v;flag(vb,'v',v);put(vb,v==='pass'?'✓ Passed':v==='fix'?'Needs fixes':'');
     const say=$('.tvBubble',r),body=$('.md',say),text=String(m.text||'');
     when(body,[text,m.error,!!m.streaming].join('\u0001'),()=>{
-      if(text)body.innerHTML=mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming));
+      if(text)patch(body,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming)));
       else body.replaceChildren();
       if(m.error)body.append(make('p','tvErr',m.error));
     });
@@ -286,8 +295,8 @@
     if(!el._dock||el._dock.id!==t.id)el._dock={id:t.id,rows:new Map()};
     el.classList.add('tvDock');
     const rows=el._dock.rows,want=[],keep=new Set();
-    for(const m of t.msgs||[]){
-      let r=rows.get(m.id);if(!r){r=dockRow();rows.set(m.id,r)}
+    for(const m of ctx.msgs||t.msgs||[]){
+      let r=rows.get(m.id);if(!r){r=dockRow();for(const k of ['text','task'])r[k+'Open']=opened.has(k+'|'+m.id);rows.set(m.id,r)}
       r._m=m;r._t=t;r._badge=x=>ctx.badge?ctx.badge(x):'';
       paintRow(r);keep.add(m.id);want.push(r);
     }
@@ -328,5 +337,5 @@
     if(!want.length)want.push(b.empty||=make('p','tvEmpty','Add a model to this chat to see it work here.'));
     arrange(b.list,want);
   }
-  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board};
+  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board,patch};
 })();

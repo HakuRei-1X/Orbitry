@@ -102,7 +102,8 @@ button { -webkit-tap-highlight-color: transparent; }
 #shotTools span { margin-right:auto }
 #shotTools button { white-space:nowrap; border:1px solid var(--line2); padding-block:4px }
 #shotTools .whole { background:var(--accent); color:var(--page) }
-.dactions:has(#shotTools:not([hidden])) > :not(#shotTools) { display:none }
+/* Not :has(): that rule made the browser restyle the whole page on every change to it. */
+#shotTools:not([hidden]) ~ * { display:none }
 #shotStatus { font-size:11px; color:var(--accent); white-space:nowrap; order:-1 }
 #shotStatus:empty { display:none }
 .dactions:has(#shotStatus:not(:empty)) .brave { display:none }
@@ -676,13 +677,13 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
           <input writingsuggestions="false" data-gramm="false" type="file" id="dpick" hidden>
         </div>
         <div class="dactions">
+          <div id="shotTools" hidden><span>Drag to crop</span><button class="whole" title="Attach the visible page (Enter)">Full view</button><button class="cancel" title="Cancel capture (Esc)">Cancel</button></div>
           <button class="brave" id="braveSearch" title="Brave Search"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 5 5"/></svg>Brave</button>
           <span class="sp"></span>
           <label title="Capture three stills about a third of a second apart"><input type="checkbox" id="motionCapture">Motion</label>
           <button data-shot="codex" title="Capture the visible page for Codex" disabled>Codex</button>
           <button data-shot="claude" title="Capture the visible page for Claude" disabled>Claude</button>
           <span id="shotStatus" role="status"></span>
-          <div id="shotTools" hidden><span>Drag to crop</span><button class="whole" title="Attach the visible page (Enter)">Full view</button><button class="cancel" title="Cancel capture (Esc)">Cancel</button></div>
         </div>
         <div class="dview" id="dview"></div>
       </div>

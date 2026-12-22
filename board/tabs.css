@@ -132,7 +132,7 @@ html:not(.inTab) #tabPage{display:none}
 #app #tabPage.panel.sideOff:is(.logOff,.noChat){grid-template-columns:minmax(0,1fr)}
 #tabPage.sideOff .cxSide,#tabPage:is(.logOff,.noChat) #logDock{display:none!important}
 #tabPage #logDock{grid-column:auto;grid-row:auto;min-height:0;min-width:0}
-#pane-chatlog{overflow:auto;min-height:0;scrollbar-width:thin}
+#pane-chatlog{overflow:auto;min-height:0;scrollbar-width:thin;contain:strict}
 #pane-chatlog:not(.on){display:none}
 .cxDockCol{display:flex;flex-direction:column;gap:14px;padding:12px 14px}
 .cxDockCol .cxMsg{font-size:13.5px;line-height:1.55}

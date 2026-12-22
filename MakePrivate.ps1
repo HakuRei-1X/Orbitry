@@ -42,7 +42,15 @@ if($LASTEXITCODE){throw "Desktop compile failed"}
 Copy-Item Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.WinForms.dll,WebView2Loader.dll $d
 $node=(Get-Command node.exe).Source
 Copy-Item $node $d
-Copy-Item (Join-Path (Split-Path $node) LICENSE) "$d\Node-LICENSE.txt"
+# Node's LICENSE is version-independent MIT boilerplate; some node installs ship without it, so fall back to any other node.exe on PATH.
+$nodeCandidates=@((Get-Command node.exe).Source)
+$w=where.exe node 2>$null; if($w){$nodeCandidates+=$w}
+$nodeLic=$null
+foreach($n in ($nodeCandidates|Sort-Object -Unique)){
+  $c=Join-Path (Split-Path $n) 'LICENSE'
+  if((Test-Path $c) -and -not (Get-Item $c).PSIsContainer){$nodeLic=$c;break}
+}
+if($nodeLic){Copy-Item $nodeLic "$d\Node-LICENSE.txt"}else{Write-Warning 'No Node LICENSE found next to any node.exe; Node-LICENSE.txt skipped'}
 Copy-Item LICENSE,NOTICE,THIRD-PARTY-NOTICES.txt $d
 $runtime = 'setup.mjs welcome.js welcome.css run.mjs versions.mjs versions.js versions.css github.mjs version.json connect.js connect.mjs ai.css ai.js archive.js asks.css asks.js carousel.js chat-log.mjs checkpoints.mjs core.mjs crossagent.mjs extras.mjs fun.css fun.js fun.mjs gpu.mjs helpers.css helpers.js index.html library.css library.js menus.css menus.js profiles.js library.mjs local-agent.mjs local-duo.css local-duo.js local-chat.mjs local-history.css local-history.js local-history.mjs localproxy.mjs mobile.html model-tools.mjs parallel.mjs pc-glow.ps1 pc-helper.ps1 pc-mcp.mjs picker.css picker.js providers.mjs runtime.mjs server.mjs spelling.js spelling.mjs surface.css surface.js tabs.css tabs.js tandem-tools.mjs team-dialog.css team-dialog.js team-view.css team-view.js team.mjs tool-loop.mjs vault.css vault.js vault.mjs' -split ' '
 New-Item -ItemType Directory -Force -Path "$d\board\skills" | Out-Null
