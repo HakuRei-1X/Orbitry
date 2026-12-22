@@ -15,14 +15,14 @@
     e.stopPropagation();if(popFor==='me')return closeCtx();
     closeCtx();popFor='me';const pop=$('#pop');anchorPop(btn);
     pop.innerHTML='<div class="meMenu" role="menu"><header><span class="meFace" aria-hidden="true"></span><span><strong></strong><small></small></span></header>'+
-      [['stats','Activity and usage'],['name','Your name'],['photo','Picture and banner'],['projects','Projects'],['fonts','Fonts and spacing'],['style','Wallpaper and cursor'],['colors','Colors'],['browser','Browser'],['github','GitHub picture'],['update','Check for updates']]
+      [['setup','Set up Tandem'],['stats','Activity and usage'],['name','Your name'],['photo','Picture and banner'],['projects','Projects'],['fonts','Fonts and spacing'],['style','Wallpaper and cursor'],['colors','Colors'],['browser','Browser'],['github','GitHub picture'],['update','Check for updates']]
         .map(([k,l])=>'<button type="button" role="menuitem" data-me="'+k+'">'+l+(k==='name'?'<small></small>':'')+'</button>').join('')+'</div>';
     $('.meFace',pop).textContent=initials();$('strong',pop).textContent=preferredName||'Add your name';
     const h=handle();$('header small',pop).textContent=h?'@'+h:'Saved on this PC';$('[data-me=name] small',pop).textContent=preferredName||'Not set';
     const note=(k,v)=>{const s=document.createElement('small');s.textContent=v;$('[data-me='+k+']',pop).append(s)};
     note('github',window.photoFrom?.()?'In use':GH.login?'@'+GH.login:'Connect');note('update',window.tandemVersion?'v'+window.tandemVersion:'');
     $('.meMenu',pop).onclick=ev=>{const k=ev.target.closest('[data-me]')?.dataset.me;if(!k)return;closeCtx();
-      if(k==='github')return GH.login?window.githubPhoto(false):$('#ghBtn').click();if(k==='update')return window.tandemUpdate(true);
+      if(k==='github')return GH.login?window.githubPhoto(false):$('#ghBtn').click();if(k==='update')return window.tandemUpdate(true);if(k==='setup')return window.showWelcome();
       k==='name'?editProfile():window.showProfile(k)};
     $('.meMenu',pop).onkeydown=ev=>{
       if(ev.key!=='ArrowDown'&&ev.key!=='ArrowUp')return;ev.preventDefault();

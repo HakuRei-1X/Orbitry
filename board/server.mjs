@@ -2,6 +2,7 @@
 // Start: node board/server.mjs [--x N --y N --w N --h N] [--no-window]
 import {createConnect} from './connect.mjs';
 import { makeGitHub } from './github.mjs';
+import { createSetup, findTool } from './setup.mjs';
 import http from 'node:http';
 import {createAgent} from './local-agent.mjs';
 import {createLocalHistory} from './local-history.mjs';
@@ -58,8 +59,8 @@ const localAgent=createAgent(path.join(process.env.LOCALAPPDATA||HOME,'Tandem','
 // ---------- config ----------
 function readCfg() {
   const cfg = {
-    claude_exe: fs.existsSync(path.join(HOME, '.local/bin/claude.exe')) ? path.join(HOME, '.local/bin/claude.exe') : 'claude',
-    codex_exe: fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Programs/OpenAI/Codex/bin/codex.exe')) ? path.join(process.env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin/codex.exe') : 'codex',
+    claude_exe: findTool('claude'),
+    codex_exe: findTool('codex'),
     claude_args: '--permission-mode acceptEdits',
     codex_args: '-c sandbox_mode=workspace-write',
     claude_cwd: fs.existsSync(path.join(ROOT, 'claude')) ? path.join(ROOT, 'claude') : ROOT,
@@ -1408,6 +1409,10 @@ async function ghStatus(force) {
 }
 const versions = createVersions({ run });
 const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
+const setup = createSetup({ cleanEnv: cliEnv,
+  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe }; },
+  cloud: async () => (await connect.manage({ action: 'list' })).providers.filter(p => p.connected).map(p => p.name),
+  local: async () => { const g = await import('./gpu.mjs'), { localModels } = await import('./local-chat.mjs'), m = localModels({ action: 'list' }).models.filter(x => x.kind === 'endpoint' || x.installed).length, engine = !g.managed() || g.installedEngines().length > 0; return { engine, models: m, ready: m > 0 && (engine || localModels({ action: 'list' }).models.some(x => x.kind === 'endpoint')) }; } });
 let pubReqs = [];
 const PUB = path.join(HERE, 'publish.txt');
 setInterval(() => {
@@ -1796,7 +1801,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'})[path.extname(file)]);
     return fs.createReadStream(file).pipe(res);
   }
-  if (req.method==='GET' && ['/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/vault.js','/vault.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/local-history.js','/local-history.css','/local-duo.js','/local-duo.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/versions.js','/versions.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/vault.js','/vault.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/local-history.js','/local-history.css','/local-duo.js','/local-duo.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -2383,6 +2388,10 @@ case '/turn-changes': {
       return json({ok:true});
     }
     case '/usagecheck': { claudeUsageCheck(); return json({ ok: true }); }
+    case '/setup': {
+      if (!local) return json({ error: 'Desktop only' }, 403);
+      try { const r = await setup(b); if (b.only === 'gh' || !b.only) ghChecked = 0; return json(r); } catch (e) { return json({ error: e.message }); }
+    }
     case '/tandem-github': {
       if (!local) return json({ error: 'Desktop only' }, 403);
       try {
@@ -2527,7 +2536,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-const uiVersion=()=>['index.html','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','local-history.js','local-history.css','local-duo.js','local-duo.css','tabs.js','tabs.css','menus.js','menus.css','versions.js','versions.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
+const uiVersion=()=>['index.html','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','local-history.js','local-history.css','local-duo.js','local-duo.css','tabs.js','tabs.css','menus.js','menus.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
 const serverVersion=()=>['server.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }

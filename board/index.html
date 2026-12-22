@@ -2724,7 +2724,7 @@ function connect() {
     const d = JSON.parse(ev.data);
     switch (d.t) {
       case 'style': applyStyle(d.version);break;
-      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; deltaPending.clear(); TOKEN = d.token; preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)setTimeout(()=>editProfile(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); DESKTOP=d.desktop||''; approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { Rail.load(); GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, defaults: d.defaults || {} }; if (first || JSON.stringify(prev.models)!==JSON.stringify(S.models)) renderComposerModels();
+      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; deltaPending.clear(); TOKEN = d.token; preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); DESKTOP=d.desktop||''; approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { Rail.load(); GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, defaults: d.defaults || {} }; if (first || JSON.stringify(prev.models)!==JSON.stringify(S.models)) renderComposerModels();
         for (const k of ["codex","claude"]) {
           renderAgent(k);
           seedMeter(k); if(window.splitSuspended)continue; const history = state => JSON.stringify([state.hist[k],state.hist.commands.filter(c=>c.agent===k)]);
@@ -3630,6 +3630,6 @@ dialog.pfCrop{padding:22px 24px 24px;width:min(480px,94vw);max-height:94vh;box-s
 .pfCrop footer button:last-child{background:#5865f2;border-color:#6470ff}
 .pfCrop button:hover{filter:brightness(1.22)}
 #personal .pfPreview .filled{cursor:pointer}
-</style><link rel="stylesheet" href="/canvas/editor.css"><script src="/canvas/editor.js"></script><link rel="stylesheet" href="/menus.css"><script src="/menus.js"></script>
+</style><link rel="stylesheet" href="/canvas/editor.css"><script src="/canvas/editor.js"></script><link rel="stylesheet" href="/menus.css"><script src="/menus.js"></script><link rel="stylesheet" href="/welcome.css"><script src="/welcome.js"></script>
 </body>
 </html>
