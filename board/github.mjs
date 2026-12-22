@@ -22,18 +22,22 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
     if(r.status!==404){
       if(!r.ok)throw Error(r.status===403||r.status===429?'GitHub is busy. Try again later.':'GitHub answered '+r.status+'.');
       const j=await r.json(),a=(j.assets||[]).find(x=>x.name==='TandemSetup.exe');
-      info.latest=String(j.tag_name||'').replace(/^v/,'');info.newer=!!a&&newer(info.latest,version);info.notes=String(j.body||'').slice(0,4000);
+      info.latest=String(j.tag_name||'').replace(/^v/,'');// Only the owner of the repository can publish an update. A release or file from anyone else is ignored.
+      const owner=repo.split('/')[0].toLowerCase(),mine=x=>String(x?.login||'').toLowerCase()===owner;
+      info.newer=!!a&&mine(j.author)&&mine(a.uploader)&&newer(info.latest,version);info.notes=String(j.body||'').slice(0,4000);
       info.asset=a?{url:a.browser_download_url,digest:a.digest||'',size:a.size}:null;
     }
     last=info;at=Date.now();return info;
   }
   const about=i=>({version:i.version,latest:i.latest,newer:i.newer,source:i.source,notes:i.notes,repo:i.repo});
-  async function install(){
+  // Runs only when the user agrees to this exact version. Nothing calls it on a timer.
+  async function install(agreed){
     if(source)throw Error('This is the folder Tandem is built from, so it does not update itself.');
     if(busy)throw Error('The update is already downloading.');
     busy=true;let file='';
     try{
       const i=await check(true);if(!i.newer)throw Error('Tandem is up to date.');
+      if(agreed!==i.latest)throw Error('A different version is on GitHub now. Check for updates again.');
       const want=/^sha256:([\da-f]{64})$/i.exec(i.asset.digest)?.[1].toLowerCase();
       if(!want||!i.asset.url.startsWith('https://github.com/'+repo+'/releases/download/')||i.asset.size>MAX)throw Error('This release cannot be verified, so it was not installed.');
       const r=await ask(i.asset.url,15*60e3);if(!r.ok)throw Error('The download failed ('+r.status+').');

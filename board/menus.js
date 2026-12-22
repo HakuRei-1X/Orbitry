@@ -48,7 +48,7 @@
   async function offer(){
     const v=found.latest;
     if(!await askUser('Update Tandem to version '+v+'? It downloads from GitHub, then Tandem closes and setup opens. Your chats and settings are kept.'))return;
-    toast('Downloading Tandem '+v+'…');const r=await call({action:'install'});toast(r.error||'Setup is opening. Tandem will close.');
+    toast('Downloading Tandem '+v+'…');const r=await call({action:'install',version:v});toast(r.error||'Setup is opening. Tandem will close.');
   }
   function note(){const n=$('#updNote');if(!found?.newer||found.source||!n.hidden)return;n.hidden=false;n.textContent='Tandem '+found.latest+' is out · click to update';n.style.cursor='pointer';n.onclick=offer}
   window.tandemUpdate=async ask=>{

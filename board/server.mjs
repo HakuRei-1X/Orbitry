@@ -2388,7 +2388,7 @@ case '/turn-changes': {
       try {
         if (b.action === 'photo') return json(await tandemHub.photo(await ghStatus(b.force) || String(b.login || '')));
         if (b.action === 'check') return json(await tandemHub.check(!!b.force));
-        if (b.action === 'install') return json(await tandemHub.install());
+        if (b.action === 'install') return json(await tandemHub.install(b.version));
         return json({ error: 'Unknown action' }, 400);
       } catch (e) { return json({ error: e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'Could not reach GitHub.' : e.message }); }
     }

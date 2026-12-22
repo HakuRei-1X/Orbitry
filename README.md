@@ -15,7 +15,7 @@ You need Windows 10 or 11 (x64) and Microsoft Edge WebView2, which Windows 11 al
 
 ## Updates
 
-Tandem looks for new releases here and asks before installing one. It checks the download against the fingerprint GitHub publishes. Chats and settings are kept.
+Tandem looks for new releases here and shows a note when there is one. It never updates by itself: nothing downloads or installs until you click and agree. It only accepts releases published by HakuRei-1X, and checks the download against the fingerprint GitHub publishes. Chats and settings are kept.
 
 ## Build it yourself
 
