@@ -46,7 +46,7 @@ export function targets(tool,input,root){
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
 export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
-  const runs=new Map(),sessionEvery=new Map();let server=null,origin='';
+  const runs=new Map(),sessionEvery=new Set();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
     if(server)return origin;
@@ -141,7 +141,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
       if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){run.yes.add(id);return {allow:true}}
-      if(j.ask.kind==='command'&&sessionEvery.get(run.chat)&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // One-session allow-all; risky commands still ask.
+      if(j.ask.kind==='command'&&(run.every||sessionEvery.has(run.chat))&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text)}:{})}});
     }
@@ -155,7 +155,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
     const run=[...runs.values()].find(r=>r.id===b.run),g=run?.gates.get(String(b.id));
     if(!g||g.value)return {error:'This question has already ended.'};
     if(!['once','always','no','session'].includes(b.say))return {error:'Unknown answer.'};
-    if(b.say==='session')sessionEvery.set(run.chat,true);
+    if(b.say==='session'){if(g.ask.kind!=='command'||!allow.offer(run.cwd,g.ask.text))return {error:'This one always asks.'};run.every=true;if(run.chat)sessionEvery.add(run.chat)}
     g.done(b.say);run.send({asked:{id:String(b.id),say:b.say}});return {ok:true};
   }
   // ---- one turn
@@ -224,5 +224,6 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
   }
   return {turn,answer,share:{runs,allow,inside,hidden:HIDDEN,gate},allowed:(cwd,remove)=>allow.list(cwd,remove),
     // Every command that is not risky runs without a question. What is asked at this moment is answered with it.
+    session(off){if(off){sessionEvery.clear();for(const r of runs.values())r.every=false}return sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
     every(on){const now=allow.every(on);if(on===true)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
 }

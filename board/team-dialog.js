@@ -86,7 +86,7 @@
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
     if(team){
-      const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,!!skillList],n=>{
+      const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,!!skillList,team.skills?.[k]],n=>{
         const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
         return [row(name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock)];
       },parts.cards.get(k)||[])};
@@ -94,7 +94,7 @@
       if(!no.planner)core('planner',()=>{const c=check(team.approve!==false,'Show me the plan before building',v=>E.team(o=>{o.approve=v}));c.firstChild.disabled=lock;return c});
       steps('build');
       const crew=team.builders.map(by);
-      use('builder',[names.builder,crew.map(P),team.tasks,!!texts,!!skillList],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
+      use('builder',[names.builder,crew.map(P),team.tasks,!!texts,!!skillList,team.skills?.builder],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
         ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
         crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders.push(c.id)},c)));a.disabled=lock;return a})(),
         tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock),skillsFold(n,E,'builder',team.skills?.builder||[],lock)],[parts.kan,...(parts.cards.get('builder')||[])]);
