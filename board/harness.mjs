@@ -1,6 +1,9 @@
 // Real tools for local and connected models: omp (oh-my-pi, MIT) does the work, Tandem decides what it may do.
 // omp never sees a provider key: it talks to a small server here, which adds the key. The same server is asked before
 // every tool call (harness-guard.mjs), so files outside the project folder and commands never run without a yes.
+import {qwenThink} from './local-chat.mjs';
+import {editDiff,stuckWatch,STUCK} from './extras.mjs';
+import {closed,closedCommand} from './private.mjs';
 import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {pipeline} from 'node:stream/promises';
 export const MODES=['read','edit','ask']; // look only · change files, ask before commands · ask before every change
 const TOOLS={read:'read',grep:'read',glob:'read',edit:'edit',write:'edit',bash:'run'};
@@ -42,8 +45,8 @@ export function targets(tool,input,root){
   return {paths:out};
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
-export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}){
-  const runs=new Map(),allowed=new Map();let server=null,origin='';
+export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
+  const runs=new Map();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
     if(server)return origin;
@@ -62,28 +65,43 @@ export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}
     await new Promise((ok,no)=>{s.once('error',no);s.listen(0,'127.0.0.1',ok)});
     server=s;s.unref();origin='http://127.0.0.1:'+s.address().port;return origin;
   }
-  // Some services need fields back that omp does not know. Keep them per tool call and put them back.
+  // Some services need fields back that omp does not know. Keep them per tool call and per answer, and put them back.
+  const thoughts=new Map(),remember=(k,v)=>{thoughts.delete(k);thoughts.set(k,v);if(thoughts.size>2000)thoughts.delete(thoughts.keys().next().value)};
+  const wordsOf=m=>(typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x?.text||'').join(''):'').trim(),answerKey=s=>'='+createHash('sha256').update(s).digest('hex');
   function recall(run,b){
-    for(const m of Array.isArray(b.messages)?b.messages:[])if(m?.role==='assistant'&&Array.isArray(m.tool_calls)){
-      const kept=m.tool_calls.map(c=>run.kept.get(c.id)).filter(Boolean);
-      for(const c of m.tool_calls){const k=run.kept.get(c.id);if(k?.extra)c.extra_content=k.extra}
-      const thought=kept.find(k=>k.thought)?.thought;if(thought&&!m.reasoning_content)m.reasoning_content=thought;
+    for(const m of Array.isArray(b.messages)?b.messages:[])if(m?.role==='assistant'){
+      const calls=Array.isArray(m.tool_calls)?m.tool_calls:[],kept=calls.map(c=>thoughts.get(run.cloud+c.id)).filter(Boolean),words=wordsOf(m);
+      for(const c of calls){const k=thoughts.get(run.cloud+c.id);if(k?.extra)c.extra_content=k.extra}
+      if(words&&!calls.length){const k=thoughts.get(run.cloud+answerKey(words));if(k)kept.push(k)}
+      // Services name this field differently. It goes back under the name it came with.
+      const k=kept.find(k=>k.thought);if(k&&!m[k.field])m[k.field]=k.thought;
+      // DeepSeek refuses a conversation with tools when an older answer comes back without its thinking.
+      else if(run.cloud==='deepseek'&&Array.isArray(b.tools)&&!m.reasoning_content)m.reasoning_content=' ';
     }
   }
-  const listen=run=>{
-    let buf='',thought='';const ids=new Map();
+  const listen=(run,asked)=>{
+    let buf='',thought='',words='',field='reasoning_content',use=null,wrote=0;const ids=new Map();
     return new Transform({transform(c,_,next){
       buf+=c.toString('utf8');const lines=buf.split('\n');buf=lines.pop();
-      for(const l of lines){if(!l.startsWith('data:'))continue;let d;try{d=JSON.parse(l.slice(5)).choices?.[0]?.delta}catch{continue}
-        if(typeof d?.reasoning_content==='string')thought+=d.reasoning_content;
-        for(const t of d?.tool_calls||[]){if(t.id)ids.set(t.index??0,t.id);const id=ids.get(t.index??0);if(id)run.kept.set(id,{thought,extra:t.extra_content||run.kept.get(id)?.extra})}}
-      next(null,c)}});
+      for(const l of lines){if(!l.startsWith('data:'))continue;let j;try{j=JSON.parse(l.slice(5))}catch{continue}
+        const u=j.usage||j.response?.usage;if(u)use={in:u.prompt_tokens??u.input_tokens??0,out:u.completion_tokens??u.output_tokens??0};
+        if(typeof j.delta==='string')wrote+=j.delta.length;const d=j.choices?.[0]?.delta;if(!d)continue;
+        if(typeof d.reasoning_content==='string')thought+=d.reasoning_content;else if(typeof d.reasoning==='string'&&d.reasoning){thought+=d.reasoning;field='reasoning'}
+        if(typeof d.content==='string')words+=d.content;
+        for(const t of d.tool_calls||[]){wrote+=(t.function?.arguments||'').length;if(t.id)ids.set(t.index??0,t.id);const id=ids.get(t.index??0);if(id)remember(run.cloud+id,{thought,field,extra:t.extra_content||thoughts.get(run.cloud+id)?.extra})}}
+      next(null,c)},
+    flush(done){
+      if(thought&&words.trim()&&!ids.size)remember(run.cloud+answerKey(words.trim()),{thought,field});
+      // Counted by the service when it says so, else about 4 characters a token.
+      if(use?.in||use?.out){run.use.in+=use.in;run.use.out+=use.out}else{run.use.in+=Math.ceil(asked/4);run.use.out+=Math.ceil((thought.length+words.length+wrote)/4);run.use.about=true}
+      run.send({use:run.use});done();
+    }});
   };
   async function model(run,route,b,res){
     const stop=new AbortController();res.once('close',()=>stop.abort());recall(run,b);
     let r;
     if(run.local){
-      if(/^Qwen3-(4|14)B$/.test(run.local.id))b.chat_template_kwargs={enable_thinking:false};
+      qwenThink(run.local.id,run.effort,run.ctx,b);
       r=await fetch(run.local.base+'/v1'+route,{method:'POST',headers:{'content-type':'application/json','x-api-key':run.local.key},body:JSON.stringify({...b,model:run.local.id}),signal:stop.signal});
       if(!r.ok){let m='';try{m=(await r.json()).error?.message}catch{}run.problem=m||run.local.id+' could not answer.';r=null}
     }else{
@@ -93,7 +111,7 @@ export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}
     // 400 is final for omp, so a refused key or an empty account is not tried again and again.
     if(!r){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({error:{message:run.problem}}))}
     run.problem='';res.writeHead(200,{'content-type':r.headers.get('content-type')||'text/event-stream','cache-control':'no-store'});
-    try{await pipeline(Readable.fromWeb(r.body),listen(run),res)}catch{if(!res.destroyed)res.destroy()}
+    try{await pipeline(Readable.fromWeb(r.body),listen(run,JSON.stringify(b).length),res)}catch{if(!res.destroyed)res.destroy()}
   }
   // ---- may it?
   function judge(run,tool,input){
@@ -101,6 +119,8 @@ export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}
     if(need!=='read'&&run.mode==='read')return {no:'The user only lets you look at files here. Say what you would change instead.'};
     const t=targets(tool,input,run.cwd);if(t.no)return t;
     if(t.web)return {ask:{kind:'web',text:t.web}};
+    if(need==='run'){const no=closedCommand(input.command,{cwd:run.cwd});if(no)return {no}}
+    for(const p of t.paths){const no=closed(p,{cwd:run.cwd,search:['grep','glob'].includes(tool),strict:true});if(no)return {no}}
     for(const p of t.paths){
       if(!inside(run.cwd,p))return {no:'That is outside the project folder ('+run.cwd+'). Stay inside it.'};
       if(need==='edit'&&HIDDEN.test(real(p).slice(real(run.cwd).length)))return {no:'Tandem does not let models change that folder.'};
@@ -116,17 +136,18 @@ export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}
     const id=String(b.id||''),tool=String(b.tool||'');if(!id||run.over)return {allow:false,reason:'This run has ended.'};
     let g=run.gates.get(id);
     if(!g){
+      if(TOOLS[tool]==='edit'&&!run.diffs.has(id))run.diffs.set(id,editDiff(tool,b.input,run.cwd)); // Before it runs, while the old code is still there.
       const j=judge(run,tool,b.input);
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
-      if(j.ask.kind==='command'&&allowed.get(run.chat)?.has(run.cwd+'\n'+j.ask.where+'\n'+j.ask.text)){run.yes.add(id);return {allow:true}}
+      if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){run.yes.add(id);return {allow:true}}
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
-      run.send({ask:{id,...j.ask}});
+      run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text)}:{})}});
     }
     let t;const v=g.value||await Promise.race([g.said,new Promise(r=>{t=setTimeout(()=>r(null),20000)})]);clearTimeout(t);
     if(!v)return {wait:true};
     if(v==='no')return {allow:false,reason:'The user said no to this. Do not try it another way. Ask what they want instead.'};
-    if(v==='always'&&g.ask.kind==='command'){const k=allowed.get(run.chat)||new Set();k.add(run.cwd+'\n'+g.ask.where+'\n'+g.ask.text);allowed.set(run.chat,k)}
+    if(v==='always'&&g.ask.kind==='command')allow.add(run.cwd,g.ask.where,g.ask.text);
     run.yes.add(id);return {allow:true};
   }
   function answer(b){
@@ -156,8 +177,8 @@ export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}
     let p;try{p=spawn(program,['acp','--model','tandem/chat','--no-title','--offline','--no-lsp','--no-skills','--no-rules','--no-context-files','--no-extensions','-e',guard,'--tools',mode==='read'?'read,grep,glob':'read,grep,glob,edit,write,bash','--approval-mode','write','--system-prompt',path.join(home,'system.md')],{cwd,env:e,windowsHide:true})}catch{return json({error:'Could not start omp.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     let ready;const hello=new Promise(r=>ready=r);
-    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),kept:new Map(),problem:'',over:false,hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
-    runs.set(token,run);run.send({run:run.id});
+    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},effort:String(b.effort||''),ctx,problem:'',over:false,hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
+    runs.set(token,run);run.send({run:run.id,...(b.before?{before:b.before}:{})});
     let n=0,said='',lastMsg='',err='',sid='';const waits=new Map(),put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')};
     const call=(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})});
     const end=o=>{if(run.over)return;run.over=true;clearTimeout(timer);for(const g of run.gates.values())g.done('no');runs.delete(token);if(o)run.send(o);res.end();if(p.exitCode===null)kill(p)};
@@ -165,12 +186,13 @@ export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}
     res.once('close',()=>end());p.stdin.on('error',()=>{});p.on('error',()=>end({error:'Could not start omp.'}));p.stderr.on('data',d=>{err=(err+d).slice(-600)});
     p.on('close',()=>{const e=Error('omp stopped early.');for(const [,no] of waits.values())no(e);waits.clear();end({error:run.problem||e.message})});
     const one=s=>String(s??'').replace(/\s+/g,' ').slice(0,160),lines=s=>s?String(s).split('\n').length:0;
+    const stuck=stuckWatch();
     function update(u){
       if(u.sessionUpdate==='agent_message_chunk'&&typeof u.content?.text==='string'){const gap=said&&lastMsg&&u.messageId!==lastMsg?'\n\n':'';lastMsg=u.messageId||lastMsg;said+=gap+u.content.text;run.send({delta:gap+u.content.text})}
       else if(u.sessionUpdate==='agent_thought_chunk')run.send(typeof u.content?.text==='string'&&u.content.text?{think:u.content.text}:{note:'Thinking…'});
       else if(u.sessionUpdate==='tool_call'){
-        const i=u.rawInput||{},k=u.name||'';run.send({step:{id:String(u.toolCallId),tool:({bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob'})[k]||one(k).slice(0,30),text:one(k==='bash'?i.command:k==='grep'?i.pattern:i.path),...(k==='edit'?{add:lines(i.new_string),del:lines(i.old_string)}:k==='write'?{add:lines(i.content)}:{})}});
-      }else if(u.sessionUpdate==='tool_call_update'&&['completed','failed'].includes(u.status))run.send({stepDone:{id:String(u.toolCallId),ok:u.status==='completed'}});
+        const i=u.rawInput||{},k=u.name||'';if(stuck(k,i))return end({error:STUCK});run.send({step:{id:String(u.toolCallId),tool:({bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob'})[k]||one(k).slice(0,30),text:one(k==='bash'?i.command:k==='grep'?i.pattern:i.path),...(k==='edit'?{add:lines(i.new_string),del:lines(i.old_string)}:k==='write'?{add:lines(i.content)}:{})}});
+      }else if(u.sessionUpdate==='tool_call_update'&&['completed','failed'].includes(u.status)){const k=String(u.toolCallId);run.send({stepDone:{id:k,ok:u.status==='completed',...run.diffs.get(k)}});run.diffs.delete(k)}
       else if(u.sessionUpdate==='usage_update'&&u.used>0)run.send({ctx:{used:u.used,size:ctx?u.size:0}});
     }
     let quiet=true; // A resumed session may repeat its history; only what follows the new message counts.
@@ -198,7 +220,5 @@ export function createHarness({dir,guard,exe,env,connect,local,spawn,kill,about}
       end({done:true});
     }catch(e){end({error:run.problem||e.message})}
   }
-  // Commands you said yes to for the rest of a chat. `remove` takes one back.
-  function list(chat,remove){const s=allowed.get(chat);if(s&&typeof remove==='string')s.delete(remove);return [...s||[]].map(id=>{const [cwd,where,...text]=id.split('\n');return {id,cwd,where,text:text.join('\n')}})}
-  return {turn,answer,share:{runs,allowed,inside,hidden:HIDDEN},allowed:list,ready:()=>!!exe(),forget:chat=>allowed.delete(chat),stop(){for(const r of runs.values())r.over=true;server?.close()}};
+  return {turn,answer,share:{runs,allow,inside,hidden:HIDDEN,gate},allowed:(cwd,remove)=>allow.list(cwd,remove),busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
 }

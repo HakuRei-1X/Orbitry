@@ -38,11 +38,13 @@
   const size=n=>n>=1048576?+(n/1048576).toFixed(1)+'M':Math.round(n/1024)+'K';
   // Automatic uses the full size the server reports. Without a report it assumes 8K.
   const autoCtx=i=>i?.ctx||8192;
+  // Paid services charge for what they read, so Automatic stays moderate there. You can raise it.
+  const fixedCtx=i=>Math.min(i?.ctx||32768,65536);
   // Fills a context and a thinking dropdown. Short labels are for the narrow bar above a chat.
-  function options(c,t,i,s,short){
+  function options(c,t,i,s,short,auto=0){
     const steps=[4096,8192,16384,32768,65536,131072,262144,524288,1048576].filter(n=>i.ctx?n<i.ctx:n<=262144);
     if(i.ctx>=2048)steps.push(i.ctx);if(s.ctx&&!steps.includes(s.ctx))steps.push(s.ctx);
-    c.replaceChildren(new Option(short?'Auto · '+size(autoCtx(i)):'Automatic ('+size(autoCtx(i))+')','0'),...steps.sort((a,b)=>a-b).map(n=>new Option(size(n)+(n===i.ctx?' (maximum)':''),n)));c.value=String(s.ctx||0);
+    c.replaceChildren(new Option(short?'Auto · '+size(auto||autoCtx(i)):'Automatic ('+size(autoCtx(i))+')','0'),...steps.sort((a,b)=>a-b).map(n=>new Option(size(n)+(n===i.ctx?' (maximum)':''),n)));c.value=String(s.ctx||0);
     const levels=i.efforts?.length?[...i.efforts]:['none','low','medium','high'];if(s.effort&&!levels.includes(s.effort))levels.push(s.effort);
     const name=x=>short&&x==='none'?'No thinking':EFFORT[x]||x;
     t.replaceChildren(new Option(short?(i.effort?EFFORT[i.effort]+' · default':'Default thinking'):'Default'+(i.effort?' ('+EFFORT[i.effort]+')':''),''),...levels.map(x=>new Option(name(x),x)));t.value=s.effort||'';
@@ -130,18 +132,25 @@
   }
   $('.cnClose',dlg).onclick=()=>dlg.close();
   dlg.onclose=()=>{open='';box.replaceChildren();cxShow(false);cxClear()}; // Leaves no typed key behind.
+  const credits={};
   window.tandemConnect={
     // Members for the picker: provider "cloud", model "<connection>:<model id>".
     get models(){return list.filter(p=>p.connected).flatMap(p=>p.models.map(id=>({id:'cloud|'+p.id+':'+id,kind:'model',provider:'cloud',model:p.id+':'+id,label:id.split('/').pop(),hint:p.name})))},
-    // How much chat to send a custom endpoint's model, in tokens. 0 for the fixed providers.
-    context(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p?.custom?p.set?.[m]?.ctx||autoCtx(p.info?.[m]):0},
+    // How much chat to send a connected model, in tokens.
+    context(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return !p||p.own?0:p.set?.[m]?.ctx||(p.custom?autoCtx(p.info?.[m]):fixedCtx(p.info?.[m]))},
     // How much a model can read at once, as far as its service says. 0 when unknown.
     size(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p?.custom?this.context(model):p?.info?.[m]?.ctx||0},
     name:model=>list.find(p=>p.id===String(model).split(':')[0])?.name||'Cloud',
     set onchange(f){changed=f},
-    // The endpoint behind a member, for the bar above its chat. Null for the fixed providers.
-    endpoint(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p?.custom?{id:p.id,name:p.name,model:m,models:p.models,info:p.info?.[m]||{},set:p.set?.[m]||{}}:null},
+    // The connection behind a member, for the bar above its chat. Null for OpenCode, which manages its own.
+    endpoint(model){const at=String(model).indexOf(':'),p=list.find(p=>p.id===String(model).slice(0,at)),m=String(model).slice(at+1);return p&&!p.own?{id:p.id,as:p.as,custom:!!p.custom,name:p.name,model:m,auto:p.custom?0:fixedCtx(p.info?.[m]),models:p.models,info:p.info?.[m]||{},set:p.set?.[m]||{}}:null},
     options,
+    // Money left on the account behind a model: undefined when its service does not tell, null while unknown. Asks again when older than 20 seconds.
+    credit(model){
+      const e=this.endpoint(model);if(e?.id!=='deepseek')return undefined;const c=credits[e.id]||={at:0,v:null};
+      if(Date.now()-c.at>20000){c.at=Date.now();post('/connect',{action:'credit',id:e.id}).then(r=>r.json()).then(d=>{if(d.credit&&JSON.stringify(d.credit)!==JSON.stringify(c.v)){c.v=d.credit;changed()}}).catch(()=>{})}
+      return c.v;
+    },
     async tune(model,ctx,effort){const e=this.endpoint(model);try{await call({action:'tune',id:e.id,model:e.model,ctx,effort})}catch(x){toast(x.message)}changed()},
     async load(){
       try{await call({action:'list'});changed();if(list.some(p=>p.own&&p.installed&&!p.connected))await call({action:'list',wait:true})}catch{return}changed();

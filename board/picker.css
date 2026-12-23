@@ -8,10 +8,10 @@ select.pickOpen{border-color:rgba(var(--acc),.65)!important}
 .pickMenu[popover]{inset:auto;margin:0;width:max-content;height:auto}
 @keyframes pickIn{from{opacity:0}}
 .pickMenu .pickLabel{flex:none;padding:6px 10px 5px;font:600 12px var(--sans,system-ui);color:#a9abb5}
-.pickMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;flex:none;min-height:31px;padding:6px 10px;border-radius:2px;font:13px var(--sans,system-ui);color:#e2e3e9;cursor:pointer}
+.pickMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;flex:none;min-height:30px;padding:6px 10px;border-radius:var(--r,4px);font:13px var(--sans,system-ui);color:#e2e3e9;cursor:pointer}
 .pickMenu button[hidden]{display:none}.pickMenu button>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.pickMenu small{color:#9698a3;font-size:12px;font-variant-numeric:tabular-nums}
 .pickArt{display:grid;place-items:center;width:16px;height:16px;flex:none;color:#b9bbc5;font-style:normal}.pickArt svg{width:15px;height:15px}
-.pickMenu .pickFind{position:sticky;top:0;z-index:1;flex:none;height:31px;box-sizing:border-box;margin-bottom:4px;padding:0 10px;border:1px solid #ffffff20;border-radius:2px;outline:0;background:#101114;color:#f4f4f7;font:13px var(--sans)}.pickMenu .pickFind:focus{border-color:rgba(var(--acc),.7)}
+.pickMenu .pickFind{position:sticky;top:0;z-index:1;flex:none;height:30px;box-sizing:border-box;margin-bottom:4px;padding:0 10px;border:1px solid #ffffff20;border-radius:var(--r,4px);outline:0;background:#101114;color:#f4f4f7;font:13px var(--sans)}.pickMenu .pickFind:focus{border-color:rgba(var(--acc),.7)}
 .pickMenu button:hover,.pickMenu button:focus{background:#ffffff12;color:#fff}
 .pickMenu button[aria-selected=true]{color:rgb(var(--acc,120,160,255));background:rgba(var(--acc,120,160,255),.14)}
 .pickMenu button:disabled{opacity:.4;cursor:default}
@@ -21,3 +21,17 @@ select.pickOpen{border-color:rgba(var(--acc),.65)!important}
 .pickMenu button:focus-visible,.pickMenu button.spellActive{outline:1px solid currentColor;outline-offset:-2px}
 dialog .pickMenu button:hover,.pickMenu button.spellActive{background-color:#ffffff16}
 .pickMenu.spellMenu{min-width:150px!important}
+/* Folder and color windows, in the look of the menus */
+.tdPop{position:fixed;inset:auto;margin:0;z-index:2147483000;box-sizing:border-box;padding:12px;border:1px solid var(--mn-line,#ffffff1f);border-radius:2px;background:var(--mn-bg,#1b1b1f);box-shadow:var(--mn-shadow,0 16px 44px #000b);color:var(--mn-text,#e6e7ec);font:13px var(--sans,system-ui);overflow:visible}
+.tdPop button{all:unset;box-sizing:border-box;cursor:pointer;border-radius:var(--r,4px);font:600 13px var(--sans,system-ui);color:inherit}.tdPop button:focus-visible,.tdPop [tabindex]:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}.tdPop button:disabled{opacity:.4;cursor:default}.tdPop [hidden]{display:none!important}
+.tdPop svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.tdFolder{width:min(420px,calc(100vw - 16px))}.tdFolder h3{margin:0 0 10px;font:600 14px var(--sans)}
+.tdPath,.tdNew{display:flex;gap:6px}.tdPath input,.tdNew input{flex:1;min-width:0;height:32px;box-sizing:border-box;margin:0;padding:0 10px;border:1px solid #ffffff24;border-radius:var(--r,4px);background:#101114;color:#f4f4f7;font:13px var(--sans);outline:0}.tdPath input:focus,.tdNew input:focus{border-color:rgba(var(--acc),.7)}
+.tdFolder .tdUp{display:grid;place-items:center;width:32px;height:32px;border:1px solid #ffffff24}
+.tdList{height:min(250px,40vh);margin:8px -6px;padding:0 6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}.tdList h4{margin:8px 8px 3px;font:600 12px var(--sans);color:var(--mn-dim,#a3a5af)}.tdList h4:first-child{margin-top:2px}
+.tdFolder .tdRow{display:flex;align-items:center;gap:9px;width:100%;min-height:30px;padding:5px 8px;font-weight:400}.tdRow svg{color:#a9abb5}.tdRow span{flex:0 1 auto;min-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tdRow small{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--mn-dim,#a3a5af);font:12px var(--sans)}
+.tdPop button:not(:disabled,.tdUse):hover{background:var(--mn-hover,#ffffff12)}
+.tdEmpty{margin:8px;color:var(--mn-dim,#a3a5af)}.tdErr{margin:0 0 8px;color:#ffb4ab}.tdNew{margin-bottom:8px}
+.tdFolder footer{display:flex;align-items:center;gap:6px}.tdFolder footer span{flex:1}.tdFolder :is(footer,.tdNew) button{height:32px;padding:0 11px;border:1px solid #ffffff24;white-space:nowrap}.tdFolder footer .tdUse{border-color:transparent;background:rgb(var(--acc));color:#141418}
+.tdColor{width:236px}.tdSv{position:relative;height:150px;border-radius:var(--r,4px);cursor:crosshair;touch-action:none;background:linear-gradient(#0000,#000),linear-gradient(90deg,#fff,hsl(var(--h) 100% 50%))}.tdSv i{position:absolute;width:14px;height:14px;margin:-7px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0008;pointer-events:none}
+.tdPop .tdHue{appearance:none;display:block;width:100%!important;height:14px!important;margin:12px 0 0!important;padding:0;border:0;border-radius:var(--r,4px)!important;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)!important;cursor:pointer}.tdPop .tdHue::-webkit-slider-runnable-track{height:14px;background:none!important}.tdPop .tdHue::-webkit-slider-thumb{appearance:none;width:8px!important;height:20px!important;margin-top:-3px!important;border:2px solid #fff!important;border-radius:2px!important;background:#0004!important;box-shadow:0 0 0 1px #0008}.tdHue:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}

@@ -33,7 +33,7 @@
     const n=ROWS.filter(r=>r.ai&&ready(r.id)).length,known=ROWS.every(r=>state[r.id]);
     $('.wlCount',dlg).textContent=!known?'':n?n+(n===1?' AI is ready':' AIs are ready'):'You can look around first and connect an AI later';
     const go=$('.wlGo',dlg);go.textContent=!first?'Done':known&&!n?'Skip for now':'Start';go.classList.add('primary');
-    $('.wlFolder',dlg).textContent=folder||S.agents?.codex?.cwd||'Not chosen';
+    $('.wlFolder',dlg).textContent=folder||(S.agents?.codex?.cwd||'').replace(/^.*[\\/]Tandem[\\/]no-folder$/i,'')||'None';
   }
   async function check(only){const mine=state;try{Object.assign(mine,await call({action:'status',only}))}catch(e){if(!mine[only]||mine[only].failed)mine[only]={failed:true};if(mine===state)fail(e)}if(mine===state)paint()}
   const checkAll=()=>{for(const r of ROWS)check(r.id)}; // One request each, so a slow tool never holds up the others.
@@ -58,9 +58,11 @@
     watch(id);
   }
   async function choose(){
-    const r=await call({action:'folder'});if(!r.folder)return;
-    const d=await(await post('/newin',{agents:['codex','claude'],cwd:r.folder})).json();if(!d.ok)throw Error(d.error||'Could not use that folder.');
-    folder=r.folder;const t=tandemTabs.find(tandemTabs.active);
+    const known=[...new Set([S.agents?.codex?.cwd,S.agents?.claude?.cwd].filter(p=>p&&!/[\\/]no-folder$/i.test(p)))].map(p=>({path:p}));
+    const to=await window.tandemFolder.pick({anchor:$('.wlDir button',dlg),title:'Project folder',value:folder,known,none:'No folder'});if(to===null)return;
+    if(!to){folder='';const t=tandemTabs.find(tandemTabs.active);if(t&&!t.msgs.length){t.cwd='';t.sessions={};tandemTabs.persist(t);tandemTabs.paint()}return paint()}
+    const d=await(await post('/newin',{agents:['codex','claude'],cwd:to})).json();if(!d.ok)throw Error(d.error||'Could not use that folder.');
+    folder=to;const t=tandemTabs.find(tandemTabs.active);
     if(t&&!t.msgs.length){t.cwd=folder;t.sessions={};tandemTabs.persist(t);tandemTabs.paint()}
     paint();
   }
@@ -87,7 +89,7 @@
     dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Chat with your AIs one at a time, or let them work as a team. Everything here is optional.</p></header><div class="wlBody">'+
       '<label class="wlField">What should we call you?<input class="wlName" maxlength="48" placeholder="Your name" autocomplete="nickname"></label>'+
       '<h3>Your AIs <small>Pick any, or none</small></h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>Let them work <small>Optional</small></h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Keep your work safe <small>Optional</small></h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
-      '<h3>Project folder</h3><div class="wlDir"><span class="wlText"><b class="wlFolder"></b><small>Your AIs read and change files here</small></span><button type="button">Choose</button></div><p class="wlErr" role="alert" hidden></p></div>'+
+      '<h3>Project folder (optional)</h3><div class="wlDir"><span class="wlText"><b class="wlFolder"></b><small>For reading and changing files</small></span><button type="button">Choose</button></div><p class="wlErr" role="alert" hidden></p></div>'+
       '<footer><span class="wlCount" role="status"></span><button type="button" class="wlGo"></button></footer>';
     $('.wlName',dlg).value=preferredName;
     for(const r of ROWS)$('[data-row='+r.id+'] button',dlg).onclick=guard(()=>act(r.id));

@@ -4,28 +4,28 @@
 .tnNode:not(:last-child)::before{content:'';position:absolute;left:6px;top:19px;bottom:-4px;border-left:2px dashed #ffffff4d}
 .tnDot{width:14px;height:14px;margin-top:5px;box-sizing:border-box;border:2px solid #ffffffd9;border-radius:2px;background:var(--paper,#18181b);z-index:1}
 .tnNode.live>.tnDot{background:#fff}.tnNode.ok>.tnDot{border-color:#5bd18b}.tnNode.bad>.tnDot{border-color:#ff7d6e}
-.tnSet{display:grid;gap:7px;min-width:0;justify-items:start}.tnSet>*{max-width:100%}.tnSet p{margin:-4px 0 0;color:var(--dim);font-size:12.5px}
-.tnSet b{font:650 13.5px/24px var(--sans)}.tnSet small{color:var(--dim);font-size:12px}
+.tnSet{display:grid;gap:7px;min-width:0;justify-items:start}.tnSet>*{max-width:100%}.tnSet p{margin:-4px 0 0;color:var(--dim);font-size:13px}
+.tnSet b{font:650 14px/24px var(--sans)}.tnSet small{color:var(--dim);font-size:12px}
 .tnRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;width:100%;min-width:0}
 .tnKids{grid-column:2;display:grid;gap:10px;min-width:0}.tnKids:not(:empty){margin-top:10px}
-.tnName{flex:1;min-width:60px;height:24px;margin-left:-6px;padding:0 5px;box-sizing:border-box;border:1px solid transparent;border-radius:2px;background:none;color:var(--fg);font:650 13.5px var(--sans)}
+.tnName{flex:1;min-width:60px;height:24px;margin-left:-6px;padding:0 5px;box-sizing:border-box;border:1px solid transparent;border-radius:var(--r,4px);background:none;color:var(--fg);font:650 14px var(--sans)}
 .tnName:hover:not(:disabled){border-color:var(--line2)}.tnName:disabled{opacity:1}
-.tnSet button{border:1px solid var(--line2);border-radius:2px;background:none;color:inherit;font:600 12px var(--sans);padding:5px 9px;cursor:pointer}
+.tnSet button{border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:inherit;font:600 12px var(--sans);padding:5px 9px;cursor:pointer}
 .tnSet button:hover:not(:disabled){background:rgba(var(--acc),.1)}.tnSet button:disabled{opacity:.5;cursor:default}
 .tnSet .tnX{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;padding:0;border-color:transparent;color:var(--dim)}.tnX svg{width:12px;height:12px}
 .tnSet .tnAdd{border-style:dashed}.tnSet .tnGo{background:rgb(var(--acc));border-color:transparent;color:#141418}.tnSet .tnGo:hover:not(:disabled){background:rgb(var(--acc));filter:brightness(1.1)}
 .tnWho{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%}
-.tnSet .tnPick{display:inline-flex;align-items:center;gap:7px;min-width:0;height:30px;padding:0 9px;background:#0000002e;font-size:12.5px}.tnPick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tnPick svg{flex:none;width:15px;height:15px}.tnPick .tnChev{width:13px;height:13px;opacity:.7}
+.tnSet .tnPick{display:inline-flex;align-items:center;gap:7px;min-width:0;height:30px;padding:0 9px;background:#0000002e;font-size:13px}.tnPick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tnPick svg{flex:none;width:15px;height:15px}.tnPick .tnChev{width:13px;height:13px;opacity:.7}
 .tnSeg{display:inline-flex;margin-left:auto;border:1px solid var(--line2);border-radius:2px}.tnSet .tnSeg button{border:0;border-radius:0}.tnSeg button+button{border-left:1px solid var(--line2)!important}.tnSet .tnSeg [aria-pressed=true]{background:rgba(var(--acc),.18);color:rgb(var(--acc))}
 .tnSet .tnFolder{flex:0 1 auto;min-width:0;padding:3px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:transparent;font:12px var(--mono)}
-.tnCheck{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer}.tnCheck input{width:15px;height:15px;margin:0;accent-color:rgb(var(--acc))}
+.tnCheck{display:inline-flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}.tnCheck input{width:15px;height:15px;margin:0;accent-color:rgb(var(--acc))}
 .tnSet details{width:100%}.tnSet summary{width:max-content;cursor:pointer;color:var(--dim);font-size:12px}
 .tnText{display:grid;gap:7px;margin-top:6px}.tnText .tnRow>small{flex:1}
-.tnSet textarea,.tnTask input{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--line2);border-radius:2px;background:#0000002e;color:inherit;font:12.5px/1.45 var(--sans);resize:vertical}
+.tnSet textarea,.tnTask input{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--line2);border-radius:var(--r,4px);background:#0000002e;color:inherit;font:13px/1.45 var(--sans);resize:vertical}
 .tnTasks{display:grid;gap:8px;width:100%}.tnTask{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:5px;align-items:center;padding:7px;border:1px solid var(--line);border-radius:2px}.tnTask>select,.tnTask>.pk{justify-self:start;max-width:100%}.tnTask>input:last-child{grid-column:1/-1}
 .tnNode :is(button,input,textarea,summary,select):focus-visible{outline:2px solid #fff;outline-offset:1px}
 .tnKids .tvSumCard{margin:0;padding:0}.tnNode [hidden]{display:none!important}
 /* How full a model's context is: a small circle on every model. */
-.cxRing{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;padding:0!important;border:0!important;border-radius:2px;background:none;color:rgb(var(--acc));cursor:pointer}
+.cxRing{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;padding:0!important;border:0!important;border-radius:var(--r,4px);background:none;color:rgb(var(--acc));cursor:pointer}
 .cxRing svg{width:16px;height:16px}.cxRing.none circle+circle{display:none}.cxRing:hover{background:rgba(var(--acc),.14)}.cxRing.hot{color:#ff7d6e}.cxRing:focus-visible{outline:2px solid #fff;outline-offset:1px}
-.ctxOwn{display:flex;gap:6px;align-items:center;margin:0 0 10px}.ctxOwn[hidden]{display:none}.ctxOwn input{width:90px;height:28px;padding:0 8px;box-sizing:border-box;border:1px solid var(--line2);border-radius:2px;background:#0000002e;color:inherit;font:12.5px var(--sans)}
+.ctxOwn{display:flex;gap:6px;align-items:center;margin:0 0 10px}.ctxOwn[hidden]{display:none}.ctxOwn input{width:90px;height:28px;padding:0 8px;box-sizing:border-box;border:1px solid var(--line2);border-radius:var(--r,4px);background:#0000002e;color:inherit;font:13px var(--sans)}

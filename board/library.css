@@ -26,4 +26,5 @@
 
 
 
-@keyframes pairBeat{0%,55%{opacity:1;animation-timing-function:steps(3)}75%,90%{opacity:.35;animation-timing-function:steps(3)}100%{opacity:1}}
+@keyframes pairBeat{0%,50%,100%{opacity:1}80%{opacity:.35}}
+

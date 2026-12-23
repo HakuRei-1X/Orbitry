@@ -5,7 +5,7 @@
 #codeCanvas header,#codeCanvas footer{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px}
 #codeCanvas strong{margin-right:auto;padding:0 8px}
 #codeCanvas :is(header,footer) :is(button,select),.openCanvas{font:13px var(--sans);color:#e5e7ed;background:#24262c;border:1px solid #34363c;padding:6px 10px;border-radius:7px;cursor:pointer}
-#codeCanvas :is(header,footer) button:hover,#codeCanvas button[aria-pressed=true],.openCanvas:hover{background:#35443f;color:#adf4db}
+#codeCanvas :is(header,footer) button:hover,#codeCanvas button[aria-pressed=true],.openCanvas:hover{background:rgba(var(--acc),.16);color:rgb(var(--acc))}
 #codeCanvas output{padding:0 14px 12px;overflow-wrap:anywhere;color:#b5bec9;font:12px/1.5 var(--sans)}
 .canvasEditor{min-height:0;min-width:0;overflow:hidden}
 

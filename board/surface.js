@@ -3,16 +3,19 @@
   const root=document.documentElement;
   const noLayer=matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
   let idle=false;
-  const quiet=()=>root.classList.contains('moving') || root.classList.contains("atHome") || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still');
+  // native: the desktop app shows the scene underneath this page. Dragging the window costs it nothing.
+  let native=false;
+  const quiet=()=>(root.classList.contains('moving')&&!native) || root.classList.contains("atHome") || noLayer.matches || document.hidden || hostVisible===false || boardMotion.matches || root.classList.contains('still');
   const layer=document.createElement('div'), picker=document.createElement('dialog');
   layer.id='wall';layer.setAttribute('aria-hidden','true');
   layer.innerHTML='<img alt="" hidden><video muted playsinline loop disablepictureinpicture hidden></video>';
   $('#sky').after(layer);
   picker.id='wallPicker';picker.setAttribute('aria-labelledby','wallTitle');
-  picker.innerHTML=`<div class="whead"><h3 id="wallTitle">Live wallpaper</h3><span id="wallCount" role="status"></span><button class="btn" id="wallBrowse">Steam Workshop ↗</button><button class="winbtn" aria-label="Close" data-close>✕</button></div>
+  picker.innerHTML=`<div class="whead"><h3 id="wallTitle">Live wallpaper</h3><div class="seg" id="wallFrom"><button data-from="" class="on">Installed</button><button data-from="shop">Workshop</button></div><span id="wallCount" role="status"></span><button class="btn" id="wallBrowse" hidden>Steam ↗</button><button class="winbtn" aria-label="Close" data-close>✕</button></div>
     <div class="wbar"><input type="search" aria-label="Search wallpapers" placeholder="Search by name, source or Workshop ID"><div class="seg">
-    <button data-kind="" class="on">All</button><button data-kind="video">Videos</button><button data-kind="scene">Scenes</button></div><button id="wallRefresh" class="btn">Refresh</button></div>
+    <button data-kind="" class="on">All</button><button data-kind="video">Videos</button><button data-kind="scene">Scenes</button></div><div class="seg" id="wallSort" hidden><button data-sort="popular" class="on">Popular</button><button data-sort="new">New</button><button data-sort="top">Top</button></div><button id="wallRefresh" class="btn">Refresh</button></div>
     <div class="wlist" role="group" aria-label="Installed wallpapers"></div>
+    <div class="wlist wshop" role="group" aria-label="Steam Workshop" hidden></div>
     <div class="wfoot"><span role="status" id="wallStats"></span><label>Visibility<input id="wallDim" type="range" min="10" max="100" step="5"><output></output></label></div>
     <div class="wfoot"><button class="btn" id="wallReset">Remove wallpaper</button><div class="wapply"><button class="btn" id="wallCancel">Cancel</button><button class="btn primary" id="wallSet">Apply</button></div></div>`;
   document.body.append(picker);
@@ -25,7 +28,7 @@
   document.body.append(loader);let loadTimer=0;
   function loading(text){$('b',loader).textContent=text;loader.classList.add('on');clearTimeout(loadTimer);loadTimer=setTimeout(loadDone,25000);}
   function loadDone(){loader.classList.remove('on');clearTimeout(loadTimer);}
-  let stream=null,gl=null,texture=null,fallbackFrame=null,painted=0;
+  let sceneHeight=0,stream=null,gl=null,texture=null,fallbackFrame=null,painted=0;
   let sampleAt=0,sampleFrames=0,actualFps=0,raf=0;
   function displayRate(){
     if(raf)return;
@@ -43,6 +46,7 @@
   let pendingFrame=null,frameRequest=0,typedAt=-1e9,paintedAt=0;
   addEventListener('keydown',()=>typedAt=performance.now(),true);
   function dropStream(dispose=false){
+    if(dispose)setNative(false);
     if(frameRequest)cancelAnimationFrame(frameRequest);
     frameRequest=0;
     if(pendingFrame){ack(pendingFrame);pendingFrame=null;}
@@ -133,12 +137,12 @@
     const rgb=best.slice(1),lo=Math.min(...rgb),hi=Math.max(...rgb);
     return rgb.map(c=>Math.round(144+98*(c-lo)/(hi-lo))).join(',');
   }
-  function sampleWall(source,plane){
+  function sampleWall(source,plane,w=canvas.width,h=canvas.height){
     if(samples>=2||performance.now()<nextSample)return;
     nextSample=performance.now()+2000;samples++;
     try{
       let color;
-      if(plane)color=wallColor(plane,canvas.width,canvas.height,true);
+      if(plane)color=wallColor(plane,w,h,true);
       else{
         const tiny=document.createElement('canvas');tiny.width=32;tiny.height=18;
         const ctx=tiny.getContext('2d',{willReadFrequently:true});
@@ -167,10 +171,29 @@
     layer.style.opacity=Math.min(1,n/80); $('output',picker).textContent=n+'%';
     layer.style.filter=blur()?'blur('+blur()+'px)':'none';
     layer.style.transform=blur()?'scale(1.05)':'none';
+    root.style.setProperty('--wall-on',Math.min(1,n/80));look();
+  }
+  // Blur and the frosted title bar happen on the scene's own layer, in screen pixels.
+  let lookTimer=0;
+  function look(){
+    if(!native||lookTimer)return;
+    lookTimer=requestAnimationFrame(()=>{
+      lookTimer=0;if(!native)return;
+      const d=devicePixelRatio,b=$('#app>.top')?.getBoundingClientRect(),frost=b&&root.classList.contains('liquid')&&!noLayer.matches;
+      send('look',scene,{blur:blur()*d,glass:frost?8*d:0,x:frost?b.x*d:0,y:frost?b.y*d:0,w:frost?b.width*d:0,h:frost?b.height*d:0});
+    });
+  }
+  addEventListener('resize',look);
+  new MutationObserver(look).observe(root,{attributes:true,attributeFilter:['class']});
+  function setNative(on){
+    if(native===on)return;
+    native=on;root.classList.toggle('nativeWall',on);
+    if(on){root.classList.add('live');look();}
   }
   tint(brightness());
   video.volume=Math.max(0,Math.min(100,Number(localStorage.wallVolume??100)||0))/100;
   video.muted=localStorage.wallMuted!=='false'||!video.volume;
+  let shop=false,askTimer=0,sort='popular',shopPage=0,shopTotal=0,shopWait=false,shopNote='',shopPick='';
   let items=[], running=false, filter='', loaded=false, fetching=false, desired=localStorage.wallpaper||'', picked='', playing='', scene='', playingBase='', error='', fallback='';
   const find=id=>items.find(i=>i.id===id);
   let sample=null, slow=0, retry=0, generation=0;
@@ -211,7 +234,7 @@
   });
   let legacyPaused=localStorage.sceneSilent==='on';let reconnect=0,reconnectNotified=false,parked=false;
   function resetPlayer(){
-    clearTimeout(reconnect);clearTimeout(readTimer);clearTimeout(writeTimer);writeTimer=0;engineAudio=null;audioError='';
+    clearTimeout(reconnect);clearTimeout(writeTimer);writeTimer=0;engineMuted=null;silent=false;audioError='';
     samples=nextSample=0;root.style.removeProperty("--wall-acc");
     generation++;clearTimeout(retry);retry=slow=0;sample=null;
     if(scene)send('stop');loadDone();
@@ -323,14 +346,33 @@
       });
       return;
     }
-    if(d?.type==='wallAudio'){
-      if(d.id!==scene||scene!==desired||writeTimer)return;
-      clearTimeout(readTimer);
-      audioError=d.error||'';engineAudio=audioError?null:d;
-      if(engineAudio?.level>0)sceneLast=engineAudio.level;
-      paintSound();
-
+    if(d?.type==='wallNative'){
+      if(d.id!==scene)return;
+      photo.hidden=true;photo.removeAttribute('src');canvas.hidden=true;setNative(true);readEngine();loadDone();
+      if(parked)send('park',scene);
       return;
+    }
+    if(d?.type==='wallSample'){
+      if(d.id===scene){nextSample=0;sampleWall(null,Uint8Array.from(atob(d.data),c=>c.charCodeAt(0)),32,18);}
+      return;
+    }
+    if(d?.type==='wallRate'){
+      if(d.id!==scene)return;
+      actualFps=d.fps;sceneHeight=d.height;const meter=$('#wallRate');if(meter)meter.textContent=d.height+'p · '+d.fps+' fps';
+      return;
+    }
+    // Only the older copying path asks for this: its picture has a fixed shape.
+    if(d?.type==='wallResize'){
+      if(d.id!==scene)return;
+      send('stop');dropStream(true);scene='';sync();return;
+    }
+    if(d?.type?.startsWith('shop'))return shopSays(d);
+    if(d?.type==='wallAudio'){
+      if(writeTimer||(d.id&&d.id!==scene))return;
+      audioError=d.error||'';silent=!!d.silent;engineMuted=d.playing?d.engineMuted:null;
+      // Sound starts a moment after the picture. Look twice more, so the button shows a muted scene without opening the menu.
+      if(!audioError&&!d.playing&&!silent&&again<2){again++;setTimeout(readEngine,2500,true);}
+      return paintSound();
     }
     if(d?.type==='wallError'){
       if(d.id&&d.id!==scene)return;
@@ -362,6 +404,7 @@
     stats();
   });
   function stats(){
+    if(shop)return shopStats();
     const pick=find(picked), paused=boardMotion.matches||root.classList.contains('still');
     const count=list.querySelectorAll('button').length;
     $('#wallCount').textContent=fetching?'Scanning…':count+' of '+items.length;
@@ -385,7 +428,7 @@
   function clearThumbs(){
     thumbs.disconnect();list.querySelectorAll('canvas').forEach(releaseThumb);list.replaceChildren();
   }
-  const thumbs=new IntersectionObserver(entries=>{
+  const watchThumbs=root=>new IntersectionObserver(entries=>{
     for(const entry of entries){
       const canvas=entry.target;
       if(!entry.isIntersecting||!canvas.isConnected){releaseThumb(canvas);continue;}
@@ -397,9 +440,10 @@
         canvas.getContext('2d').drawImage(img,(canvas.width-img.width*scale)/2,(canvas.height-img.height*scale)/2,img.width*scale,img.height*scale);
         canvas.pendingImage=null;img.onload=img.onerror=null;img.removeAttribute('src');
       };
-      img.src=fileSrc(canvas.dataset.src);
+      img.src=canvas.dataset.url||fileSrc(canvas.dataset.src);
     }
-  },{root:list,rootMargin:'100px'});
+  },{root,rootMargin:'100px'});
+  const thumbs=watchThumbs(list);
   function render(){
     clearThumbs();
     const query=search.value.trim().toLowerCase();
@@ -429,10 +473,70 @@
     picker.showModal();load();render();search.focus();
     clearInterval(rescan);rescan=setInterval(()=>{if(picker.open&&!document.hidden&&!fetching)load()},15000);
   }
-  search.oninput=render;
+  search.oninput=()=>{if(!shop)return render();clearTimeout(askTimer);askTimer=setTimeout(()=>shopAsk(1),350)};
   for(const b of $$('[data-kind]',picker))b.onclick=()=>{
-    filter=b.dataset.kind;$$('[data-kind]',picker).forEach(el=>el.classList.toggle('on',b===el));render();
+    filter=b.dataset.kind;$$('[data-kind]',picker).forEach(el=>el.classList.toggle('on',b===el));if(shop)shopAsk(1);else render();
   };
+  // Workshop: searched and downloaded through Steam (Workshop.cs). Pages are added while scrolling.
+  const shopList=$('.wshop',picker),goods=new Map(),getting=new Map(),shopThumbs=watchThumbs(shopList);
+  const shopClear=()=>{shopThumbs.disconnect();shopList.querySelectorAll('canvas').forEach(releaseThumb);goods.clear();shopList.replaceChildren()};
+  const megabytes=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.max(1,Math.round(n/1e6))+' MB';
+  const owned=g=>g.installed||!!find('workshop/'+g.item);
+  function shopAsk(page){
+    clearTimeout(askTimer);
+    if(page===1){shopClear();shopTotal=0;shopPick='';}
+    shopPage=page;shopWait=true;shopNote='';
+    send('shop','',{text:search.value.trim(),kind:filter,sort,page});shopStats();
+  }
+  function shopTile(g){
+    const b=document.createElement('button');b.type='button';b.title=g.title;b.dataset.item=g.item;b.setAttribute('aria-pressed','false');
+    b.innerHTML='<canvas width="16" height="9" aria-hidden="true"></canvas><small></small><i></i><span></span>';
+    if(g.picture){const canvas=$('canvas',b);canvas.dataset.url=g.picture;shopThumbs.observe(canvas);}
+    $('small',b).textContent=g.kind==='scene'?'Scene':'Video';$('span',b).textContent=g.title;
+    b.onclick=()=>{shopPick=g.item;shopNote='';for(const x of shopList.querySelectorAll('[aria-pressed=true]'))x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');shopStats();};
+    b.ondblclick=()=>{if(!applyBtn.disabled)applyBtn.click()};
+    return b;
+  }
+  function shopPaint(item){
+    const b=shopList.querySelector('[data-item="'+item+'"]'),g=goods.get(item);if(!b||!g)return;
+    const part=getting.get(item);b.classList.toggle('getting',part!==undefined);b.classList.toggle('owned',owned(g));
+    $('i',b).style.transform='scaleX('+(part||0)/100+')';
+  }
+  function shopStats(){
+    const g=goods.get(shopPick),part=g&&getting.get(g.item),have=g&&owned(g);
+    $('#wallCount').textContent=shopTotal?shopTotal.toLocaleString()+' wallpapers':'';
+    applyBtn.textContent=!g||have?'Apply':'Download · '+megabytes(g.size);
+    applyBtn.disabled=!g||part!==undefined||(have&&(!find('workshop/'+g.item)||(!running&&g.kind==='scene')));
+    resetBtn.disabled=!desired;
+    status.textContent=shopNote||(part!==undefined?(part?'Downloading '+part+'%':'Waiting for Steam…'):shopWait?'Searching…':!goods.size?'Nothing found.':g?g.title:'Downloads use the account signed in to Steam.');
+  }
+  function shopSays(d){
+    if(d.type==='shopStatus'){shopNote=d.text;return stats();}
+    if(d.type==='shopError'){shopWait=false;shopNote=d.error;getting.clear();for(const id of goods.keys())shopPaint(id);return stats();}
+    if(d.type==='shopGet'){
+      const g=goods.get(d.item);
+      if(d.done){getting.delete(d.item);if(g)g.installed=true;shopNote='';load();if(!picker.open||!shop)toast((g?.title||'Wallpaper')+' downloaded');}
+      else if(d.error){getting.delete(d.item);shopNote=d.error;if(!picker.open)toast(d.error);}
+      else getting.set(d.item,d.part);
+      shopPaint(d.item);return stats();
+    }
+    if(!shop||d.type!=='shopList'||d.page!==shopPage||d.text!==search.value.trim()||d.kind!==filter||d.sort!==sort)return;
+    shopWait=false;shopNote='';shopTotal=d.total;
+    const more=document.createDocumentFragment();
+    for(const g of d.items)if(!goods.has(g.item)){goods.set(g.item,g);more.append(shopTile(g));}
+    shopList.append(more);for(const g of d.items)shopPaint(g.item);
+    stats();
+    if(d.items.length&&goods.size<shopTotal&&shopList.scrollHeight<=shopList.clientHeight+200)shopAsk(shopPage+1);
+  }
+  shopList.addEventListener('scroll',()=>{if(!shopWait&&goods.size<shopTotal&&shopList.scrollTop+shopList.clientHeight>shopList.scrollHeight-500)shopAsk(shopPage+1)},{passive:true});
+  function shopShow(on){
+    shop=on;$$('[data-from]',picker).forEach(b=>b.classList.toggle('on',(b.dataset.from==='shop')===on));
+    list.hidden=on;shopList.hidden=!on;$('#wallSort').hidden=$('#wallBrowse').hidden=!on;$('#wallRefresh').hidden=on;
+    if(on)shopAsk(1);
+    else{clearTimeout(askTimer);applyBtn.textContent='Apply';shopClear();render();}
+  }
+  for(const b of $$('[data-from]',picker))b.onclick=()=>{if((b.dataset.from==='shop')!==shop){search.value='';shopShow(!shop)}};
+  for(const b of $$('[data-sort]',picker))b.onclick=()=>{sort=b.dataset.sort;$$('[data-sort]',picker).forEach(x=>x.classList.toggle('on',x===b));shopAsk(1)};
   $('#wallRefresh').onclick=()=>{search.value='';$('[data-kind=""]',picker).click();load();};
   $('#wallBrowse').onclick=async()=>{
     try{const result=await(await post('/openext',{target:'https://steamcommunity.com/workshop/browse/?appid=431960'})).json();if(!result.ok)status.textContent=result.error||'Cannot open Steam Workshop.';}catch{status.textContent='Could not open Steam Workshop.';}
@@ -440,14 +544,20 @@
   window.addEventListener('focus',()=>{if(picker.open&&!fetching)load()});
   picker.addEventListener('keydown',e=>{
     if(e.isComposing)return;
-    if(e.key==='F5'||(e.ctrlKey&&e.key.toLowerCase()==='r')){e.preventDefault();e.stopPropagation();if(!e.repeat)$('#wallRefresh').click();}
-    if(e.key==='Enter'&&e.target===search){e.preventDefault();const first=list.querySelector('button');if(first){first.click();first.focus();}}
+    if(e.key==='F5'||(e.ctrlKey&&e.key.toLowerCase()==='r')){e.preventDefault();e.stopPropagation();if(!e.repeat){if(shop)shopAsk(1);else $('#wallRefresh').click();}}
+    if(e.key==='Enter'&&e.target===search){e.preventDefault();const first=(shop?shopList:list).querySelector('button');if(first){first.click();first.focus();}}
   });
   dim.oninput=()=>tint(+dim.value);
   $('[data-close]',picker).onclick=$('#wallCancel').onclick=()=>picker.close();
-  picker.addEventListener('close',()=>{clearInterval(rescan);tint(brightness());clearThumbs();});
+  picker.addEventListener('close',()=>{clearInterval(rescan);tint(brightness());if(shop){search.value='';shopShow(false);}clearThumbs();});
   applyBtn.onclick=()=>{
-    if(applyBtn.disabled)return;window.clearPersonalWall?.();
+    if(applyBtn.disabled)return;
+    if(shop){
+      const g=goods.get(shopPick);if(!g)return;
+      if(!owned(g)){getting.set(g.item,0);send('get','',{item:g.item});shopPaint(g.item);return shopStats();}
+      picked='workshop/'+g.item;
+    }
+    window.clearPersonalWall?.();
     legacyPaused=false;delete localStorage.sceneSilent;
     localStorage.wallVisibility=dim.value;localStorage.wallpaper=desired=picked;error='';
     picker.close();sync();
@@ -456,87 +566,87 @@
     localStorage.removeItem('wallpaper');desired='';error='';resetPlayer();paintSound();picker.close();
   };
   const sound=$('#wallAudio');
-  let videoLast=Math.max(1,Math.min(100,Number(localStorage.wallLast)||50)),sceneLast=50;
-  let engineAudio=null,audioError='',readTimer,writeTimer;
+  let videoLast=Math.max(1,Math.min(100,Number(localStorage.wallLast)||50));
+  // Scenes: this window's own volume, and the desktop wallpapers' mute. Untouched until the person changes something.
+  let engineMuted=null,audioError='',silent=false,again=0,writeTimer;
+  const movieOn=()=>find(desired)?.kind==='video';
+  const deskOff=()=>localStorage.deskMuted?localStorage.deskMuted==='true':!!engineMuted;
   sound.setAttribute('aria-haspopup','dialog');
   sound.setAttribute('aria-keyshortcuts','Control+Shift+M');
   function audioState(){
-    if(find(desired)?.kind==='video')return {level:Math.round(video.volume*100),muted:video.muted};
-    return engineAudio;
+    if(movieOn())return {level:Math.round(video.volume*100),muted:video.muted};
+    if(!scene||silent||audioError)return null;
+    return {level:Number(localStorage.sceneVolume)||50,muted:!!engineMuted||localStorage.sceneMuted==='true'};
   }
   function paintSound(){
     sound.hidden=!find(desired);
-    const a=audioState(),off=a?(a.muted||!a.level):legacyPaused;
-    sound.dataset.muted=String(!!off);
-    sound.title=(find(desired)?.kind==='scene'?'Wallpaper Engine':'Wallpaper')+' volume'+(off?' · Muted':'')+' · Ctrl+Shift+M';
+    const a=audioState(),off=!a||a.muted||!a.level;
+    sound.dataset.muted=String(off);
+    sound.title='Wallpaper sound'+(silent&&!movieOn()?' · None':off?' · Muted':'')+' · Ctrl+Shift+M';
     sound.setAttribute('aria-label',sound.title);
     if(popFor!=='sound')return;
     const pop=$('#pop'),slider=$('[data-volume]',pop);
     if(!slider)return;
-    const toggle=$('[data-toggle]',pop);
-    slider.disabled=toggle.disabled=!a;
-    if(!a&&(legacyPaused||audioError)){
-      slider.value=0;$('output',pop).textContent='—';
-      toggle.disabled=false;toggle.textContent=legacyPaused?'Resume':'Retry';
-      $('[data-status]',pop).textContent=legacyPaused?'Paused after silent preview. Resume with engine audio.':audioError;
-      return;
-    }
-    slider.value=a?.level??0;
-    $('output',pop).textContent=a?a.level+'%':'—';
-    $('[data-toggle]',pop).textContent=off?'Unmute':'Mute';
-    $('[data-status]',pop).textContent=!a?'Waiting for audio…':off?'Muted':'Sound on';
+    const toggle=$('[data-toggle]',pop),desk=$('[data-desk]',pop),level=off?0:a.level;
+    slider.disabled=!a;toggle.disabled=!a&&!legacyPaused;
+    slider.value=level;slider.style.setProperty('--at',level+'%');
+    $('output',pop).textContent=!a?'':off?'Muted':level+'%';
+    toggle.dataset.muted=String(off);
+    toggle.title=!a&&legacyPaused?'Resume':off?'Unmute':'Mute';toggle.setAttribute('aria-label',toggle.title);
+    desk.dataset.muted=String(deskOff());desk.title=deskOff()?'Unmute the desktop':'Mute the desktop';desk.setAttribute('aria-label',desk.title);
+    $('[data-desk-state]',pop).textContent=deskOff()?'Muted':'On';
+    $('[data-status]',pop).textContent=audioError||(!a&&legacyPaused?'Paused':silent&&!movieOn()?'This wallpaper has no sound':'');
   }
-  function readEngine(){
-    if(!scene||scene!==desired)return;
-    audioError='';paintSound();send('audio',scene);
-    clearTimeout(readTimer);
-    readTimer=setTimeout(()=>{if(!engineAudio){audioError='No audio response. Retry or reopen Tandem.';paintSound();}},2500);
+  function readEngine(more){
+    if(more!==true)again=0;
+    const known=localStorage.sceneMuted||localStorage.sceneVolume,a=audioState();
+    send('audio',scene||'',{...(more!==true&&known&&scene?{level:a?.muted?0:a?.level??50}:{}),...(more!==true&&localStorage.deskMuted?{desktop:!deskOff()}:{})});
+  }
+  function tellEngine(parts){
+    clearTimeout(writeTimer);
+    writeTimer=setTimeout(()=>{writeTimer=0;const a=audioState();send('audio',scene||'',{...(scene&&a?{level:a.muted?0:a.level}:{}),...parts});},180);
+  }
+  // Lifting Windows' mute would let both be heard at once, so whichever was not asked for is muted by itself first.
+  function setDesk(off){
+    const lift=!off&&engineMuted;
+    if(lift){localStorage.sceneMuted='true';engineMuted=false;}
+    localStorage.deskMuted=String(off);paintSound();tellEngine({desktop:!off,open:!off});
   }
   function changeAudio(level,muted){
-    if(find(desired)?.kind==='video'){
+    if(movieOn()){
       videoLast=level||Math.round(video.volume*100)||videoLast;
       video.volume=level/100;video.muted=muted;
       localStorage.wallVolume=level;localStorage.wallMuted=String(muted);localStorage.wallLast=videoLast;
-    }else if(engineAudio&&scene){
-      sceneLast=level||engineAudio.level||sceneLast;
-      engineAudio={level,muted};
-      clearTimeout(writeTimer);
-      const id=scene;
-      clearTimeout(readTimer);
-      writeTimer=setTimeout(()=>{writeTimer=0;if(scene===id)send('audio',id,{level,muted})},60);
+      return paintSound();
     }
-    paintSound();
+    if(!audioState())return;
+    const lift=!muted&&engineMuted;
+    if(level)localStorage.sceneVolume=level;
+    localStorage.sceneMuted=String(muted);
+    if(lift){localStorage.deskMuted=String(deskOff());engineMuted=false;}
+    paintSound();tellEngine({open:!muted,...(lift?{desktop:!deskOff()}:{})});
   }
   function toggleAudio(){
     const a=audioState();
-    if(!a){
-      if(legacyPaused){legacyPaused=false;delete localStorage.sceneSilent;closeCtx();sync();}
-      else if(audioError)readEngine();
-      return;
-    }
-    changeAudio(a.level||(find(desired)?.kind==='video'?videoLast:sceneLast),a.level>0&&!a.muted);
+    if(!a){if(legacyPaused){legacyPaused=false;delete localStorage.sceneSilent;closeCtx();sync();}return;}
+    changeAudio(a.level||videoLast,a.level>0&&!a.muted);
   }
   sound.onclick=e=>{
     e.stopPropagation();
     if(popFor==='sound')return closeCtx();
     closeCtx();popFor='sound';
-    const movie=find(desired)?.kind==='video',pop=$('#pop');
-    pop.innerHTML='<section class="wallMixer" role="dialog" aria-label="Wallpaper sound"><h4>Wallpaper sound</h4><div><button class="btn" data-toggle>Mute</button><input type="range" min="0" max="100" aria-label="Wallpaper volume" data-volume><output></output></div><strong data-status role="status"></strong><div class="acnote"></div></section>';
-    $('.acnote',pop).textContent=movie?'Only this Tandem video.':'Changes Wallpaper Engine volume, including desktop scenes that share its audio session.';
+    const pop=$('#pop'),icon=$('svg',sound).outerHTML;
+    pop.innerHTML='<section class="wallMixer" role="dialog" aria-label="Wallpaper sound"><h4>Wallpaper sound</h4>'+
+      '<div><button type="button" data-toggle>'+icon+'</button><label><span>Tandem<output></output></span><input type="range" min="0" max="100" aria-label="Volume in Tandem" data-volume></label></div>'+
+      '<div><button type="button" data-desk>'+icon+'</button><span>Desktop<small data-desk-state></small></span></div><p data-status role="status"></p></section>';
     $('[data-volume]',pop).oninput=e=>changeAudio(+e.target.value,!+e.target.value);
-    $('[data-toggle]',pop).onclick=toggleAudio;
+    $('[data-toggle]',pop).onclick=toggleAudio;$('[data-desk]',pop).onclick=()=>setDesk(!deskOff());
     anchorPop(sound);paintSound();
-    if(!movie){
-      if(!legacyPaused&&!writeTimer){
-        if(scene){engineAudio=null;readEngine();}
-        else $('[data-status]',pop).textContent='Start a live scene to adjust sound.';
-      }
-    }
+    if(!legacyPaused&&!writeTimer)readEngine(true);
     positionPop();$('[data-toggle]',pop).focus();
   };
   function muteShortcut(){
     if(sound.hidden)return toast('Choose a wallpaper first.');
-    if(find(desired)?.kind==='scene'&&popFor!=='sound')return sound.click();
     if(popFor!=='sound')sound.click();
     toggleAudio();
   }
@@ -545,7 +655,7 @@
     const dlg=document.createElement('dialog');
     dlg.className='tandemKeys';dlg.setAttribute('aria-label','Keyboard shortcuts');
     dlg.innerHTML='<form method="dialog"><div><h3>Keyboard shortcuts</h3><button class="winbtn" aria-label="Close">✕</button></div></form>'+
-      [['Sandbox','Ctrl + 5'],['Send / new line','Enter / Shift + Enter'],['Close menu or stop','Esc'],['Wallpaper library','Ctrl + Shift + L'],['Wallpaper mute or scene mixer','Ctrl + Shift + M'],['Chat list','Ctrl + B'],['Side panel','Ctrl + Shift + D'],['Full screen','F11'],['Refresh','F5 / Ctrl + R'],['Keyboard shortcuts','Ctrl + /']].map(([label,key])=>'<div>'+label+'<kbd>'+key+'</kbd></div>').join('');
+      [['Sandbox','Ctrl + 5'],['Send / new line','Enter / Shift + Enter'],['Close menu or stop','Esc'],['Wallpaper library','Ctrl + Shift + L'],['Mute wallpaper','Ctrl + Shift + M'],['Chat list','Ctrl + B'],['Side panel','Ctrl + Shift + D'],['Full screen','F11'],['Refresh','F5 / Ctrl + R'],['Keyboard shortcuts','Ctrl + /']].map(([label,key])=>'<div>'+label+'<kbd>'+key+'</kbd></div>').join('');
     document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
   }
   document.addEventListener('keydown',e=>{
@@ -576,7 +686,7 @@
       }
       if(item.kind==='scene'){
         const pace=document.createElement('div');pace.className='wallPace';
-        pace.innerHTML='<span id="wallRate">'+(actualFps?canvas.height+'p · '+actualFps+' fps':'Frame rate')+'</span><div class="seg"><button data-fps="30">30 fps</button><button data-fps="60">60 fps</button></div>';
+        pace.innerHTML='<span id="wallRate">'+(actualFps?(native?sceneHeight:canvas.height)+'p · '+actualFps+' fps':'Frame rate')+'</span><div class="seg"><button data-fps="30">30 fps</button><button data-fps="60">60 fps</button></div>';
         prefs.append(pace);
         const draw=()=>$$('[data-fps]',pace).forEach(b=>b.classList.toggle('on',b.dataset.fps===(localStorage.wallFps||'30')));
         draw();$$('[data-fps]',pace).forEach(b=>b.onclick=()=>{localStorage.wallFps=b.dataset.fps;send('pace',scene);draw();});
@@ -584,7 +694,7 @@
       wave.disabled=true;wave.parentElement.title='Remove the live wallpaper to show the ASCII wave.';
     }
   }
-  window.TandemSurface={removeWallpaper:()=>resetBtn.onclick(),photoAccent(img){samples=nextSample=0;sampleWall(img)},usePhoto(){desired="";localStorage.removeItem("wallpaper");resetPlayer();paintSound()},choose,settings,sync,connect,get frames(){return painted;},get stats(){return scene&&stream?{height:canvas.height,fps:actualFps}:null;}};
+  window.TandemSurface={get name(){const i=find(desired);return i?(scene||(!video.hidden&&!video.paused)?'Live · ':'Paused · ')+i.title:''},removeWallpaper:()=>resetBtn.onclick(),photoAccent(img){samples=nextSample=0;sampleWall(img)},usePhoto(){desired="";localStorage.removeItem("wallpaper");resetPlayer();paintSound()},choose,settings,sync,connect,get frames(){return painted;},get stats(){return scene&&(stream||native)?{height:native?sceneHeight:canvas.height,fps:actualFps}:null;}};
   document.addEventListener('visibilitychange',sync);boardMotion.addEventListener('change',sync);noLayer.addEventListener('change',sync);
   window.addEventListener('pagehide',resetPlayer);
   function installIdle(){
@@ -733,7 +843,7 @@
   };
   const panel=document.createElement('dialog');
   panel.id='localChat';panel.setAttribute('aria-label','Local models');
-  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context budget (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div></details><div class="lcRow"><label>Model ID · Auto-filled by Find models. Enter it only if discovery fails.<input data-id list="localChoices" placeholder="Choose or type the exact model ID"></label><datalist id="localChoices"></datalist><select aria-label="Detected models" data-list><option>Detected models</option></select></div><div data-state role="status"></div>';
+  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context budget (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div></details><div class="lcRow"><label>Model ID · Auto-filled by Find models. Enter it only if discovery fails.<input data-id placeholder="Choose or type the exact model ID"></label><select aria-label="Detected models" data-list><option>Detected models</option></select></div><div data-state role="status"></div>';
   document.body.append(panel);
   const get=s=>panel.querySelector(s),base=get('[data-base]'),model=get('[data-id]'),list=get('[data-list]'),status=get('[data-state]'),find=get('[data-find]');
   base.value=localStorage.lcBase??'http://127.0.0.1:1234/v1';model.value=localStorage.lcModel||'';
@@ -1076,13 +1186,13 @@
     <section data-area="tasks" hidden>
       <label for="laPrompt">Recurring prompt</label>
       <textarea id="laPrompt" rows="3" maxlength="1600" placeholder="Check available RAM and give me a one-line summary."></textarea>
-      <div class="laActions"><select aria-label="Repeat" data-repeat><option value="daily">Daily</option><option value="hourly">Hourly</option></select><input type="time" aria-label="Local time" value="09:00"><button class="btn primary" data-add>Schedule</button></div>
+      <div class="laActions"><select aria-label="Repeat" data-repeat><option value="daily">Daily</option><option value="hourly">Hourly</option></select><select aria-label="Local time" data-time>${Array.from({length:48},(_,i)=>String(i>>1).padStart(2,'0')+(i%2?':30':':00')).map(x=>'<option'+(x==='09:00'?' selected':'')+'>'+x+'</option>').join('')}</select><button class="btn primary" data-add>Schedule</button></div>
       <p data-policy></p><div class="laJobs"></div>
     </section>
     <div role="status"></div>`;
   document.body.append(agent);
   const ui=s=>agent.querySelector(s),notes=ui('#laNotes'),promptBox=ui('#laPrompt'),jobs=ui('.laJobs'),
-    repeat=ui('[data-repeat]'),when=ui('[type=time]'),info=ui('[role=status]'),useTools=ui('[data-tools]');
+    repeat=ui('[data-repeat]'),when=ui('[data-time]'),info=ui('[role=status]'),useTools=ui('[data-tools]');
   let scope,serial=0,timer=0,lastJobs='';
   function pane(name){
     for(const b of agent.querySelectorAll('[data-pane]'))b.setAttribute('aria-pressed',b.dataset.pane===name);
@@ -1166,7 +1276,7 @@
   async function agentFor(tab,draft={},id){
     if(!await openAgent(tab,id))return;
     if(draft.note){notes.value=[notes.value,draft.note].filter(Boolean).join('\n');notes.oninput();notes.focus();info.textContent='Check this note, then choose Save memory.'}
-    if(draft.prompt){repeat.value=draft.time?'daily':'hourly';repeat.onchange();if(draft.time)when.value=draft.time;promptBox.value=draft.prompt;promptBox.focus();info.textContent='Check the prompt, then choose Schedule.'}
+    if(draft.prompt){repeat.value=draft.time?'daily':'hourly';repeat.onchange();if(draft.time){if(![...when.options].some(o=>o.value===draft.time))when.add(new Option(draft.time,draft.time),0);when.value=draft.time}promptBox.value=draft.prompt;promptBox.focus();info.textContent='Check the prompt, then choose Schedule.'}
   }
   window.localMain={
     agent:agentFor,

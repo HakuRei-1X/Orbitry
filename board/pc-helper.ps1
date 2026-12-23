@@ -31,9 +31,31 @@ public static class Pc {
     var t=new Thread(()=>{ while(true){ if(!Injecting && (GetAsyncKeyState(0x1B)&0x8000)!=0) { Killed=true; Console.Out.WriteLine("{\"escape\":true}"); Console.Out.Flush(); return; } Thread.Sleep(25);} });
     t.IsBackground=true; t.Start();
   }
+  // Chat apps, photos, players, mail and password managers are painted over, except where another window covers them.
+  static readonly System.Text.RegularExpressions.Regex Own=new System.Text.RegularExpressions.Regex(@"^(discord\w*|telegram|whatsapp\w*|signal|slack|messenger|photos|microsoft\.photos|vlc|wmplayer|microsoft\.media\.player|outlook|olk|thunderbird|keepass(xc)?|1password|bitwarden|dashlane|lastpass|enpass)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+  delegate bool Each(IntPtr h,IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct BOX{public int L,T,R,B;}
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f,IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int i);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int a,out BOX b,int n);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int a,out int v,int n);
+  static Region Private(){
+    var hide=new Region(); hide.MakeEmpty(); var over=new Region(); over.MakeEmpty();
+    EnumWindows((h,l)=>{
+      int cloaked=0; BOX b; if(!IsWindowVisible(h)||IsIconic(h)||(GetWindowLong(h,-20)&0x20)!=0)return true;
+      DwmGetWindowAttribute(h,14,out cloaked,4); if(cloaked!=0||DwmGetWindowAttribute(h,9,out b,16)!=0||b.R<=b.L||b.B<=b.T)return true;
+      var r=new Rectangle(b.L,b.T,b.R-b.L,b.B-b.T); uint pid; GetWindowThreadProcessId(h,out pid); string name="";
+      try{using(var p=System.Diagnostics.Process.GetProcessById((int)pid))name=p.ProcessName;}catch{}
+      if(Own.IsMatch(name)){var part=new Region(r);part.Exclude(over);hide.Union(part);part.Dispose();}
+      over.Union(r); return true;
+    },IntPtr.Zero);
+    over.Dispose(); return hide;
+  }
   public static string Shot(int x0,int y0,int sw,int sh,int maxW){
     using(var bmp=new Bitmap(sw,sh)){
-      using(var g=Graphics.FromImage(bmp)) g.CopyFromScreen(x0,y0,0,0,bmp.Size);
+      using(var g=Graphics.FromImage(bmp)){ g.CopyFromScreen(x0,y0,0,0,bmp.Size); using(var hide=Private()){ hide.Translate(-x0,-y0); g.FillRegion(Brushes.Black,hide); } }
       int w=Math.Min(maxW,sw), h=(int)Math.Round((double)sh*w/sw);
       using(var small=new Bitmap(bmp,w,h)) using(var ms=new MemoryStream()){
         var enc=Array.Find(ImageCodecInfo.GetImageEncoders(),e=>e.MimeType=="image/jpeg");

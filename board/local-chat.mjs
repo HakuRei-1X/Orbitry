@@ -224,6 +224,14 @@ const questionSkill=(()=>{
   try{return readFileSync(new URL('./skills/ask-user/SKILL.md',import.meta.url),'utf8').split('---').slice(2).join('---').trim()}
   catch{return ''}
 })();
+// How long Qwen may think, in tokens. llama.cpp stops the thinking there and lets it answer.
+const QWEN=/^Qwen3-(4|14)B$/,BUDGET={minimal:200,low:512,medium:2048,high:4096,xhigh:8192,max:16384,ultra:32768};
+export const thinkBudget=(effort,ctx=32768)=>BUDGET[effort]?Math.min(BUDGET[effort],Math.floor(ctx/2)):0;
+export function qwenThink(id,effort,ctx,body){
+  if(!QWEN.test(id))return body;const n=thinkBudget(effort,ctx);body.chat_template_kwargs={enable_thinking:n>0};
+  if(n){body.thinking_budget_tokens=n;if(body.max_tokens)body.max_tokens+=n} // Thinking must not eat the room for the answer.
+  return body;
+}
 export async function localChat(b,res,json,notes='',nameHint=''){
   const controller=new AbortController();
   res.once('close',()=>controller.abort());
@@ -266,7 +274,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
       if(body.messages[0]?.role==='system')body.messages[0].content=nameHint+body.messages[0].content;
       else body.messages.unshift({role:'system',content:nameHint});
     }
-    if(!list&&spec)body.chat_template_kwargs={enable_thinking:b.thinking===true&&/^Qwen3-(4|14)B$/.test(spec.id)};
+    if(!list&&spec){body.chat_template_kwargs={enable_thinking:false};qwenThink(spec.id,b.effort,spec.ctx,body)}
     const request=payload=>modelFetch(url.origin+'/v1/'+(list?'models':'chat/completions'),{
       method:list?'GET':'POST',headers,redirect:'error',
       signal:AbortSignal.any([controller.signal,AbortSignal.timeout(list?8000:300000)]),

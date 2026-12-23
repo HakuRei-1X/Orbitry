@@ -14,7 +14,7 @@ const STOP_FILE = process.env.TANDEM_PC_STOP || path.join(HERE, 'pc-stop.flag');
 const LOG = path.join(HERE, 'pc-actions.log');
 const MAXW = 1280;
 // Windows an agent must never drive: Tandem itself (it could approve its own requests), Windows sign-in/UAC, password managers.
-const BLOCKED = /^(tandem|agentboard|consent|credentialuibroker|logonui|lockapp|keepass(xc)?|1password|bitwarden|dashlane|lastpass|enpass)$/i;
+const BLOCKED = /^(tandem|agentboard|consent|credentialuibroker|logonui|lockapp|keepass(xc)?|1password|bitwarden|dashlane|lastpass|enpass|discord\w*|telegram|whatsapp\w*|signal|slack|messenger|photos|microsoft\.photos|vlc|wmplayer|microsoft\.media\.player|outlook|olk|thunderbird)$/i;
 
 let helper, ready, screen = { w: 1, h: 1 }, pending = [], buf = '', killed = false;
 function startHelper() {

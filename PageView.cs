@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -10,21 +11,29 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 // Separate native surface. A visited site never receives the board's WebView bridge.
+// Each open tab keeps its own page, so going back to a tab does not load it again. The oldest are closed when there are too many,
+// and pages out of sight are put to sleep after a while.
 sealed class PageView {
+  sealed class Site { public WebView2 Web; public Task Ready; public string Id="",Asked=""; public bool Loaded; public int Generation; public DateTime Seen=DateTime.UtcNow; }
+  const int Most=5;
   readonly Form host;
   readonly WebView2 board;
   readonly string folder;
   readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 24 * 1024 * 1024 };
-  WebView2 web;
-  Task ready;
-  string requested = "", currentId = "";
-  bool busy, loaded, show;
-  int generation;
-  public PageView(Form host, WebView2 board, string folder) { this.host=host; this.board=board; this.folder=folder; }
-  public void Hide() { show=false; if(web!=null) web.Hide(); }
-  public void Clear() {
-    Hide(); generation++; loaded=false; requested="";currentId="";
-    if(web!=null){ web.Dispose(); web=null; ready=null; }
+  readonly List<Site> sites=new List<Site>();
+  readonly Timer rest=new Timer{Interval=15000};
+  Site now,spare;
+  bool busy, show;
+  public PageView(Form host, WebView2 board, string folder) { this.host=host; this.board=board; this.folder=folder; rest.Tick+=(o,e)=>Sleep(); }
+  public void Hide() { show=false; if(now!=null){ now.Seen=DateTime.UtcNow; now.Web.Hide(); } }
+  void Close(Site s) { if(s==null)return; if(now==s){Hide();now=null;} if(spare==s)spare=null; sites.Remove(s); s.Generation++; try{host.Controls.Remove(s.Web);s.Web.Dispose();}catch{} }
+  public void Clear() { Hide(); foreach(var s in sites.ToArray())Close(s); Close(spare); rest.Stop(); }
+  async void Sleep() {
+    // A page made ready in advance is a whole browser. Let it go when nobody opened a site.
+    if(spare!=null && (DateTime.UtcNow-spare.Seen).TotalSeconds>60)Close(spare);
+    if(spare==null && sites.Count==0)rest.Stop();
+    foreach(var s in sites.ToArray()) if(!(s==now&&show) && s.Loaded && (DateTime.UtcNow-s.Seen).TotalSeconds>60)
+      try{ if(!s.Web.IsDisposed && s.Web.CoreWebView2!=null && !s.Web.Visible && !s.Web.CoreWebView2.IsSuspended && !s.Web.CoreWebView2.IsDocumentPlayingAudio)await s.Web.CoreWebView2.TrySuspendAsync(); }catch{}
   }
   static bool Allowed(string address) {
     Uri uri;
@@ -35,79 +44,90 @@ sealed class PageView {
     if(board.IsDisposed || board.CoreWebView2==null || board.CoreWebView2.Source!=Api.Base+"/") return;
     board.CoreWebView2.PostWebMessageAsJson(json.Serialize(obj));
   }
-  async Task Init(WebView2 w) {
+  void Tell(Site s){ var c=s.Web.CoreWebView2; Report(new {type="pageReady",id=s.Id,url=c.Source,back=c.CanGoBack,forward=c.CanGoForward}); }
+  Site Create() {
+    var s=new Site{Web=new WebView2{Visible=false,DefaultBackgroundColor=Color.FromArgb(24,24,26)}};
+    s.Web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=folder};
+    s.Web.Bounds=new Rectangle(board.Left,board.Top,600,600);
+    host.Controls.Add(s.Web);s.Ready=Init(s);return s;
+  }
+  async Task Init(Site s) {
+    var w=s.Web;
     await w.EnsureCoreWebView2Async(null);
-    if(w!=web || w.IsDisposed)return;
+    if(w.IsDisposed)return;
     var core=w.CoreWebView2; var st=core.Settings;
     st.IsWebMessageEnabled=false; st.AreHostObjectsAllowed=false; st.IsStatusBarEnabled=false;
     st.AreDevToolsEnabled=false; st.IsPasswordAutosaveEnabled=false; st.IsGeneralAutofillEnabled=false;
     st.AreDefaultScriptDialogsEnabled=false;
     core.PermissionRequested+=(o,e)=>{e.State=CoreWebView2PermissionState.Deny;};
-    core.DownloadStarting+=(o,e)=>{ e.Cancel=true; Report(new {type="pageError",error="Open this page in Brave to download files."}); };
+    core.DownloadStarting+=(o,e)=>{ e.Cancel=true; if(s==now)Report(new {type="pageError",error="Open this page in Brave to download files."}); };
     core.NewWindowRequested+=(o,e)=>{e.Handled=true;if(e.IsUserInitiated && Allowed(e.Uri))core.Navigate(e.Uri);};
     core.NavigationStarting+=(o,e)=>{
       if(!Allowed(e.Uri)){e.Cancel=true;return;}
-      loaded=false; generation++;
-      Report(new {type="pageLoading",id=currentId});
+      s.Loaded=false; s.Generation++;
+      Report(new {type="pageLoading",id=s.Id});
     };
     core.NavigationCompleted+=(o,e)=>{
-      if(w!=web)return;
-      loaded=e.IsSuccess;
-      if(!loaded) { if(e.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)
-        Report(new {type="pageError",id=currentId,error="This page could not load. Check your connection or open in Brave."});return;}
-      Report(new {type="pageReady",id=currentId,url=core.Source,back=core.CanGoBack,forward=core.CanGoForward});
+      if(w.IsDisposed || s.Asked=="")return;
+      s.Loaded=e.IsSuccess;
+      if(!s.Loaded) { if(e.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled && s==now)
+        Report(new {type="pageError",id=s.Id,error="This page could not load. Check your connection or open in Brave."});return;}
+      Tell(s);
     };
-    core.HistoryChanged+=(o,e)=>{
-      if(w==web && loaded)Report(new {type="pageReady",id=currentId,url=core.Source,back=core.CanGoBack,forward=core.CanGoForward});
-    };
-    core.ProcessFailed+=(o,e)=>{if(w==web){loaded=false;Report(new {type="pageError",error="Page stopped. Close this tab and open it again."});}};
+    core.HistoryChanged+=(o,e)=>{ if(!w.IsDisposed && s.Loaded)Tell(s); };
+    core.ProcessFailed+=(o,e)=>{ bool mine=s==now; s.Loaded=false; host.BeginInvoke(new Action(()=>Close(s))); if(mine)Report(new {type="pageError",error="Page stopped. Press Reload to open it again."}); };
   }
   public async void Handle(string raw) {
     try {
       var msg=Api.Parse(raw);string op=Api.S(msg,"op");
       if(op=="hide"){Hide();return;}
       if(op=="clear"){Clear();return;}
+      if(op=="drop"){string gone=Api.S(msg,"id");Close(sites.FirstOrDefault(x=>x.Id==gone));return;}
+      if(op=="warm"){if(sites.Count==0 && spare==null){spare=Create();rest.Start();}return;}
       if(op=="view"){
         string url=Api.S(msg,"url"), id=Api.S(msg,"id");
         if(!Allowed(url)){Hide();Report(new {type="pageError",error="Choose an HTTP or HTTPS site."});return;}
-        if (web==null) {
-          web=new WebView2{Visible=false,DefaultBackgroundColor=Color.FromArgb(24,24,26)};
-          web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=folder};
-          host.Controls.Add(web);web.BringToFront();ready=Init(web);
-        }
         double scale=Api.N(msg,"scale");
         if(!(scale>0 && scale<10)) return;
-        var b=new Rectangle(board.Left+(int)Math.Round(Api.N(msg,"x")*scale), board.Top+(int)Math.Round(Api.N(msg,"y")*scale),
-          (int)Math.Round(Api.N(msg,"width")*scale),(int)Math.Round(Api.N(msg,"height")*scale));
-        web.Bounds=Rectangle.Intersect(board.Bounds,b);
-        if(web.Width<40 || web.Height<40){Hide();return;}
-        show=true;requested=url;currentId=id;
-        var w=web;
-        await ready;
-        if(!show||w!=web||w.IsDisposed||requested!=url||currentId!=id)return;
-        if(w.Tag as string != id+"\n"+url) {
-          w.Tag=id+"\n"+url; loaded=false; w.CoreWebView2.Navigate(url);
-        }
-        w.Show();w.BringToFront();return;
+        var s=sites.FirstOrDefault(x=>x.Id==id);
+        if(s==null){ s=spare??Create(); spare=null; s.Id=id; sites.Add(s); }
+        s.Seen=DateTime.UtcNow; rest.Start();
+        while(sites.Count>Most)Close(sites.Where(x=>x!=s).OrderBy(x=>x.Seen).First());
+        var b=Rectangle.Intersect(board.Bounds,new Rectangle(board.Left+(int)Math.Round(Api.N(msg,"x")*scale), board.Top+(int)Math.Round(Api.N(msg,"y")*scale),
+          (int)Math.Round(Api.N(msg,"width")*scale),(int)Math.Round(Api.N(msg,"height")*scale)));
+        if(b.Width<40 || b.Height<40){Hide();return;}
+        var before=now; now=s; show=true;
+        if(s.Web.Bounds!=b)s.Web.Bounds=b;
+        await s.Ready;
+        if(s.Web.IsDisposed)return;
+        if(before!=null && before!=s && before!=now && !before.Web.IsDisposed)before.Web.Hide();
+        if(!show||s!=now){if(s!=now)s.Web.Hide();return;}
+        if(s.Asked!=url) { s.Asked=url; s.Loaded=false; s.Web.CoreWebView2.Navigate(url); }
+        else if(s.Loaded)Tell(s);
+        if(!s.Web.Visible)s.Web.Show();
+        s.Web.BringToFront();
+        foreach(var x in sites)if(x!=s && x.Web.Visible)x.Web.Hide();
+        return;
       }
-      if(web==null || !show || !web.Visible || web.CoreWebView2==null)return;
-      var core=web.CoreWebView2;
+      if(op=="refresh" && now==null){Report(new {type="pageGone"});return;}
+      if(now==null || !show || !now.Web.Visible || now.Web.CoreWebView2==null)return;
+      var core=now.Web.CoreWebView2; var now0=now;
       if(op=="back" && core.CanGoBack)core.GoBack();
       else if(op=="forward" && core.CanGoForward)core.GoForward();
       else if(op=="refresh")core.Reload();
-      else if(op=="capture" && !busy && loaded && currentId==Api.S(msg,"id")){
+      else if(op=="capture" && !busy && now.Loaded && now.Id==Api.S(msg,"id")){
         busy=true;
         try {
           string source=core.Source, agent=Api.S(msg,"agent");
           if(!Allowed(source) || (agent!="claude" && agent!="codex"))return;
-          int count=Api.B(msg,"motion")?3:1, original=generation;
+          int count=Api.B(msg,"motion")?3:1, original=now0.Generation;
           var frames=new List<string>();
           for(int i=0;i<count;i++){
             if(i>0)await Task.Delay(320);
-            if(original!=generation || !show || !loaded || web==null || !web.Visible || core.Source!=source) throw new InvalidOperationException();
+            if(original!=now0.Generation || now!=now0 || !show || !now0.Loaded || now0.Web.IsDisposed || !now0.Web.Visible || core.Source!=source) throw new InvalidOperationException();
             using(var stream=new MemoryStream()){
               await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
-              if(original!=generation || !show || core.Source!=source)throw new InvalidOperationException();
+              if(original!=now0.Generation || now!=now0 || !show || core.Source!=source)throw new InvalidOperationException();
               stream.Position=0;
               using(var image=Image.FromStream(stream)){
                 double ratio=Math.Min(1.0,2000.0/Math.Max(image.Width,image.Height));
@@ -122,7 +142,7 @@ sealed class PageView {
               }
             }
           }
-          Report(new {type="capture",agent=agent,id=currentId,frames=frames,origin=new Uri(source).GetLeftPart(UriPartial.Authority)});
+          Report(new {type="capture",agent=agent,id=now0.Id,frames=frames,origin=new Uri(source).GetLeftPart(UriPartial.Authority)});
         } finally {busy=false;}
       }
     } catch(Exception) { Report(new {type="pageError",error="Page changed or capture was unavailable. Wait for the site to load, then retry."}); }

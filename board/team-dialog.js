@@ -32,7 +32,7 @@
   }
   const kids=(n,list)=>{list=list.filter(Boolean);for(const c of [...n.kids.children])if(!list.includes(c))c.remove();list.forEach((c,i)=>{if(n.kids.children[i]!==c)n.kids.insertBefore(c,n.kids.children[i]||null)})};
   function who(E,m,lock,pick,drop){
-    const w=el('span','tnWho'),p=btn('tnPick','',pick,'Choose who does this');p.disabled=lock;p.innerHTML=(m?E.badge(m):'')+'<span></span>'+DOWN;p.querySelector('span').textContent=m?.label||'Choose a model';w.append(p);
+    const w=el('span','tnWho'),p=btn('tnPick','',pick,'Choose who does this');p.disabled=lock;p.innerHTML=(m?E.badge(m):'')+'<span></span>'+DOWN;p.querySelector('span:not(.aiBadge)').textContent=m?.label||'Choose a model';w.append(p);
     if(m)w.insertAdjacentHTML('beforeend',E.ring(m));
     if(drop){const x=btn('tnX','',drop,'Remove '+(m?.label||'this one'));x.innerHTML=X;x.disabled=lock;w.append(x)}
     return w;
@@ -64,7 +64,7 @@
     use('how',[t.mode,list.length,E.folder],()=>{
       const seg=el('div','tnSeg');seg.setAttribute('role','group');seg.setAttribute('aria-label','How they work');
       for(const [k,l,tip] of [['together',list.length>1?'Together':'Chat','Everyone answers at once'],...(list.length>1?[['turns','In turn','Each sees the last reply']]:[]),['team','Team','One plans, others build, one checks']]){const x=btn('',l,()=>E.mode(k),tip);x.disabled=lock;x.setAttribute('aria-pressed',String(t.mode===k));seg.append(x)}
-      const f=btn('tnFolder',E.folder||'Choose a folder',()=>E.pickFolder(),'Project folder');f.disabled=lock;
+      const f=btn('tnFolder',E.folder||'Add a folder',b=>E.pickFolder(b),'Project folder');f.disabled=lock;
       return [row(el('b','','How they work'),seg),row(el('small','','Project folder'),f)];
     });
     const step=s=>use('s:'+s.id,[s,P(by(s.who))],n=>{
@@ -88,7 +88,7 @@
         crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders.push(c.id)},c)));a.disabled=lock;return a})(),
         tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock)],[parts.kan,...(parts.cards.get('builder')||[])]);
       steps('audit');
-      if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??2),[0,1,2,3,4,5].map(i=>[String(i),String(i)]),v=>E.team(o=>{o.fixes=+v}),'Fix rounds');s.disabled=lock;return row(el('small','','Fix rounds'),s)});
+      if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??'auto'),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
       steps('end');
       use('add',[no.planner,no.auditor,(team.steps||[]).length],()=>{const a=btn('tnAdd','+ Add a role',a=>E.addRole(a));a.disabled=lock;return [a]}).classList.add('tnPlus');
     }else use('models',[list.length],()=>{const a=btn('tnAdd','+ Add a model',a=>E.addModel(a));a.disabled=lock;return [row(el('b','',list.length>1?'Models':'Model'),a)]},parts.cards.get('models')||[]);
@@ -96,9 +96,9 @@
       const c=check(!!t.talk,'After every message',v=>E.talk({talk:v})),r=pickBox(String(t.rounds||2),[1,2,3,4,5].map(i=>[String(i),i===1?'1 round':i+' rounds']),v=>E.talk({rounds:+v}),'Rounds'),g=btn('tnSmall','Talk now',()=>E.talkNow());g.disabled=busy;
       return [el('b','','Let them talk'),el('p','','They keep replying to each other without you.'),row(c,r,g)];
     });
-    if(list.length>1||parts.sum)use('sum',[E.sum,E.ring(E.sum.by)],n=>{
-      const s=E.sum,c=check(s.on,'On',v=>E.setSum({on:v}));c.classList.add('tnSwitch');
-      return [row(name(s.name,'Summary',v=>E.setSum({name:v})),c),el('p','','When everyone has answered, this model sums it up.'),row(who(E,s.by,false,a=>E.pickSum(a))),
+    if(list.length>1||parts.sum)use('sum',[E.sum,E.sum.by&&E.ring(E.sum.by)],n=>{
+      const s=E.sum,c=check(s.on,'On',v=>{if(v&&!s.by)return E.pickSum(n);E.setSum({on:v})});c.classList.add('tnSwitch');
+      return [row(name(s.name,'Summary',v=>E.setSum({name:v})),c),el('p','',s.by?'When everyone has answered, this model sums it up.':'Off. Choose a model to sum up what everyone said.'),row(who(E,s.by,false,a=>E.pickSum(a))),
         fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text,'',v=>E.setSum({text:v}),'Summary instructions'),r=btn('tnSmall','Reset',()=>E.setSum({text:''}));r.disabled=!s.custom;box.append(a,row(el('small','','Used in every chat.'),r));return box})];
     },[parts.sum]);
     for(const k of b.tree.keys())if(!out.some(n=>n.dataset.node===k))b.tree.delete(k);

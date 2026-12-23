@@ -39,7 +39,33 @@ const INSTALL={
   gh:{line:'winget install --id GitHub.cli -e --source winget',title:'Install GitHub CLI',winget:true,page:'https://cli.github.com'},
 };
 const LOGIN={codex:['login'],claude:['auth','login'],gh:['auth','login','--web','-h','github.com','-p','https']};
-const CHOOSE="Add-Type -AssemblyName System.Windows.Forms;[Console]::OutputEncoding=[Text.Encoding]::UTF8;$o=New-Object Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false;Opacity=0;StartPosition='CenterScreen'};$o.Show();$o.Activate();$d=New-Object Windows.Forms.FolderBrowserDialog;$d.Description='Choose the folder your AIs work in';$d.ShowNewFolderButton=$true;$d.SelectedPath=[Environment]::GetFolderPath('MyDocuments');if($d.ShowDialog($o) -eq 'OK'){$d.SelectedPath};$o.Close()";
+// ---------- Tandem's own folder window: which folders are there, and making a new one ----------
+const within=(p,ms)=>Promise.race([p.catch(()=>null),new Promise(ok=>setTimeout(()=>ok(null),ms))]); // A lost network drive must not hold up the rest.
+const isDir=f=>fs.promises.stat(f).then(s=>s.isDirectory(),()=>false);
+async function places(env){
+  const home=env.USERPROFILE||os.homedir(),one=env.OneDrive,out=[],have=new Set();
+  const add=async(name,p,kind)=>{if(p&&!have.has(p.toLowerCase())&&await within(isDir(p),1500)){have.add(p.toLowerCase());out.push({name,path:p,kind})}};
+  for(const n of ['Desktop','Documents','Downloads']){const cloud=one&&path.join(one,n);await add(n,cloud&&await within(isDir(cloud),1500)?cloud:path.join(home,n),'place')}
+  await add(path.basename(home),home,'place');if(one)await add('OneDrive',one,'place');
+  const drives=await Promise.all([...'CDEFGHIJKLMNOPQRSTUVWXYZAB'].map(async l=>await within(isDir(l+':\\'),1500)?l:''));
+  for(const l of drives.filter(Boolean).sort())out.push({name:l+':',path:l+':\\',kind:'drive'});
+  return out;
+}
+async function folders(p,env){
+  p=String(p||'').trim().replace(/^"|"$/g,'');if(!p)return {path:'',parent:'',dirs:await places(env)};
+  if(/^[a-z]:$/i.test(p))p+='\\';
+  if(!/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(p))return {error:'Type a full path, like D:\\Projects\\app.'};
+  p=path.resolve(p);let list;
+  try{list=await fs.promises.readdir(p,{withFileTypes:true})}catch(e){return {error:e.code==='ENOENT'?'That folder does not exist.':e.code==='ENOTDIR'?'That is a file, not a folder.':'Windows does not let Tandem open that folder.'}}
+  const dirs=(await Promise.all(list.filter(e=>!/^\$|^System Volume Information$/i.test(e.name)).map(async e=>e.isDirectory()||e.isSymbolicLink()&&await within(isDir(path.join(p,e.name)),1500)?e.name:''))).filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const up=path.dirname(p);return {path:p,parent:up===p?'':up,more:dirs.length>1000,dirs:dirs.slice(0,1000).map(name=>({name,path:path.join(p,name)}))};
+}
+async function newFolder(p,name){
+  name=String(name||'').trim().replace(/[. ]+$/,'');
+  if(!name||name.length>100||/[<>:"/\\|?*\x00-\x1f]/.test(name)||/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name))return {error:'Windows does not allow that name.'};
+  if(!path.isAbsolute(String(p||''))||!await isDir(p))return {error:'Open a folder first.'};
+  const to=path.join(p,name);try{await fs.promises.mkdir(to);return {folder:to}}catch(e){return {error:e.code==='EEXIST'?'There is already something with that name.':'Windows does not let Tandem make a folder here.'}}
+}
 const execute=env=>(cmd,args,ms=45000)=>new Promise(ok=>execFile(cmd,args,{env,windowsHide:true,timeout:ms,encoding:'utf8',maxBuffer:4e6},(e,out,err)=>ok({code:e?(typeof e.code==='number'?e.code:-1):0,missing:e?.code==='ENOENT',out:String(out||''),err:String(err||'')})).stdin?.end());
 // A window the user can see and close. Tandem never installs or signs in out of sight.
 const visible=env=>(title,line)=>new Promise((ok,no)=>{
@@ -75,11 +101,8 @@ export function createSetup({tools,cloud,local,env=process.env,cleanEnv=x=>x,exe
       const exe=b.id==='gh'?findTool('gh',env):tools()[b.id];
       await show('Sign in','& '+quote(exe)+' '+LOGIN[b.id].join(' ')+(b.id==='gh'?'; if($?){ & '+quote(exe)+' auth setup-git }':'')+stay);return {ok:true};
     }
-    if(b.action==='folder'){
-      const r=await exec('powershell.exe',['-NoLogo','-NoProfile','-STA','-Command',CHOOSE],600000);
-      if(r.code)throw Error('Could not open the folder window.');
-      return {folder:r.out.trim()};
-    }
+    if(b.action==='folders')return folders(b.path,env);
+    if(b.action==='newFolder')return newFolder(b.path,b.name);
     return {error:'Unknown action.'};
   };
 }

@@ -67,6 +67,20 @@ sealed class WgcReader : IDisposable {
   public void Dispose(){done=true;try{if(!p.HasExited)p.Kill();}catch{}try{if(pipe!=null)pipe.Dispose();}catch{}try{p.Dispose();}catch{}}
 }
 
+// tandem-scene.dll (scene/, Rust) shows a scene's window underneath the page. Frames stay on the graphics card.
+// Without the file, or on a PC that cannot do it, WgcReader above copies them instead.
+static class SceneLayer {
+  const string Dll="tandem-scene.dll";
+  [DllImport(Dll)]public static extern IntPtr scene_open(IntPtr host,IntPtr source,int w,int h,int fps,out int error);
+  [DllImport(Dll)]public static extern int scene_size(IntPtr p,int w,int h);
+  [DllImport(Dll)]public static extern int scene_look(IntPtr p,float blur,float x,float y,float w,float h,float stripBlur);
+  [DllImport(Dll)]public static extern int scene_rate(IntPtr p,int fps);
+  [DllImport(Dll)]public static extern int scene_pause(IntPtr p,int on);
+  [DllImport(Dll)]public static extern long scene_frames(IntPtr p);
+  [DllImport(Dll)]public static extern int scene_sample(IntPtr p,byte[] bgra);
+  [DllImport(Dll)]public static extern void scene_close(IntPtr p);
+}
+
 // Only an installed, running Wallpaper Engine may render scenes. The board supplies
 // a library ID. It cannot supply an executable path, command line or window handle.
 sealed class Wallpaper : IDisposable {
@@ -79,8 +93,9 @@ sealed class Wallpaper : IDisposable {
   List<Item> items = new List<Item>();
   Scene active;
   int scan;
-  public Wallpaper(WebView2 board) { this.board=board; }
-  public void Dispose() { scan++; Stop(); }
+  readonly Workshop shop;
+  public Wallpaper(WebView2 board) { this.board=board; shop=new Workshop(board,Post); }
+  public void Dispose() { scan++; Stop(); shop.Dispose(); }
   void Stop() {
     var old=active; active=null;
     if(old!=null)old.Stop();
@@ -160,17 +175,50 @@ sealed class Wallpaper : IDisposable {
     }catch{}
     return list.OrderBy(i=>i.title,StringComparer.CurrentCultureIgnoreCase).ToList();
   }
+  // Wallpaper Engine plays everything in one program, so Windows has one volume for all of it. Its own commands can address
+  // one window or one monitor, which keeps Tandem's scene and the desktop wallpapers apart.
+  // The scene window being played, for showing the same picture in a second place.
+  public static event Action<IntPtr> Playing; public static IntPtr Now;
+  static void Play(IntPtr h){Now=h;var f=Playing;if(f!=null)f(h);}
+  static readonly object talking=new object();
+  static void Tell(string exe,string where,int volume){
+    using(var p=Process.Start(new ProcessStartInfo(exe,"-control applyProperties -properties RAW~({\"volume\":"+volume+"})~END "+where){UseShellExecute=false,CreateNoWindow=true}))p.WaitForExit(3000);
+  }
+  // What the person chose for a desktop wallpaper in Wallpaper Engine, or its usual 50.
+  static int DesktopVolume(string exe,int monitor){
+    try{
+      var all=new JavaScriptSerializer{MaxJsonLength=64*1024*1024}.DeserializeObject(File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe),"config.json")).TrimStart('\uFEFF'));
+      string screen="Monitor"+monitor,file=Api.S(all,Environment.UserName,"general","wallpaperconfig","selectedwallpapers",screen,"file");
+      double v=Api.N(all,Environment.UserName,"wproperties",file,screen,"volume");
+      if(v>=0&&v<=100)return (int)v;
+    }catch{}
+    return 50;
+  }
+  static object Sound(string exe,Scene scene,object msg){
+    string id=Api.S(msg,"id");
+    if(exe=="")return new {type="wallAudio",id=id,error="Wallpaper Engine is closed"};
+    try{
+      lock(talking){
+        double level=Api.N(msg,"level");
+        if(scene!=null&&level>=0&&level<=100)Tell(exe,"-location "+scene.Title,(int)level);
+        if(Api.G(msg,"desktop") is bool){bool on=Api.B(msg,"desktop");for(int i=0;i<Screen.AllScreens.Length;i++)Tell(exe,"-monitor "+i,on?DesktopVolume(exe,i):0);}
+        bool? muted=null;
+        foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))using(p){var m=RendererAudio.Muted((uint)p.Id,Api.B(msg,"open"));if(m!=null)muted=m;}
+        return new {type="wallAudio",id=id,playing=muted!=null,engineMuted=muted==true,silent=scene!=null&&scene.Silent()};
+      }
+    }catch(Exception e){return new {type="wallAudio",id=id,error="Could not change the sound ("+e.GetType().Name+")"};}
+  }
   public async void Handle(string raw) {
     if(raw.Length>2048)return;
     object msg=Api.Parse(raw);
     var op=Api.S(msg,"op");var id=Api.S(msg,"id");
     try {
       if(op=="audio"){
-        object result=null;
-        string why="No active Wallpaper Engine audio on the default output.";
-        try{if(active!=null&&active.Id==id)result=active.Audio(msg);}catch(Exception e){why="Could not read Wallpaper Engine audio ("+e.GetType().Name+").";}
-        Post(result??new {type="wallAudio",id=id,error=why});return;
+        var on=active!=null&&active.Id==id?active:null;string exe=Engine();
+        object reply=await System.Threading.Tasks.Task.Run(()=>Sound(exe,on,msg));
+        Post(reply);return;
       }
+      if(op=="shop"||op=="get"){string on=Engine();shop.Send(msg,on!=""?Path.GetDirectoryName(on):InstalledApp());return;}
       if(op=="stop"){Stop();return;}
       if(op=="ack"){if(active!=null&&active.Id==id)active.Ack(Api.S(msg,"stream"),(int)Api.N(msg,"slot"));return;}
       if(op=="list"){
@@ -181,6 +229,7 @@ sealed class Wallpaper : IDisposable {
         items=found;
         Post(new {type="wallLibrary",running=exe!="",selected=!String.IsNullOrEmpty(id),items=items});return;
       }
+      if(op=="look"){if(active!=null&&active.Id==id)active.Look(msg);return;}
       if(op=="park"||op=="resume"){if(active!=null&&active.Id==id)active.Parked=op=="park";return;}
       if(op=="pace"){if(active!=null)active.Fps=Api.N(msg,"fps")==30?30:60;return;}
       if(op!="open")return;
@@ -215,7 +264,7 @@ sealed class Wallpaper : IDisposable {
     [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
     [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int height,uint flags);
     [DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
-    readonly int W,H;
+    int W,H;
     public volatile int Fps;
     readonly long[] inUse=new long[2];
     readonly string stream=Guid.NewGuid().ToString("N");
@@ -231,11 +280,87 @@ sealed class Wallpaper : IDisposable {
     uint processId;
     public Scene(Wallpaper parent,string engine,Item item,int fps){
       owner=parent;exe=engine;project=item.project;Id=item.id;Fps=fps;
+      Fit();
+      owner.board.Resize+=Resized;
+    }
+    // Match the visible aspect ratio, at most the pixels of a 1080p picture.
+    void Fit(){
       var size=owner.board.ClientSize;
-      // Match the visible aspect ratio within the previous shared-buffer budget.
       int cw=Math.Max(320,size.Width), ch=Math.Max(180,size.Height);
       double scale=Math.Min(1.0,Math.Sqrt(1920.0*1080/cw/ch));
       W=(int)(cw*scale)&~1;H=(int)(ch*scale)&~1;
+    }
+    // The layer follows the window at once. The scene itself is drawn again in the new shape when the size settles.
+    long resizedAt;
+    void Resized(object sender,EventArgs e){
+      var size=owner.board.ClientSize;
+      if(stop||size.Width<200||size.Height<150)return; // minimized
+      lock(gate)if(layer!=IntPtr.Zero)SceneLayer.scene_size(layer,size.Width,size.Height);
+      Interlocked.Exchange(ref resizedAt,Environment.TickCount|1);
+    }
+    bool Settled(){
+      long at=Interlocked.Read(ref resizedAt);
+      return at!=0&&unchecked(Environment.TickCount-(int)at)>350&&Interlocked.CompareExchange(ref resizedAt,0,at)==at;
+    }
+
+    readonly object gate=new object();
+    IntPtr layer;
+    public void Look(object msg){
+      Func<string,float> n=k=>{var v=Api.N(msg,k);return double.IsNaN(v)?0f:(float)v;};
+      lock(gate)if(layer!=IntPtr.Zero)SceneLayer.scene_look(layer,n("blur"),n("x"),n("y"),n("w"),n("h"),n("glass"));
+    }
+    void CloseLayer(){if(handle!=IntPtr.Zero&&Now==handle)Play(IntPtr.Zero);lock(gate){var p=layer;layer=IntPtr.Zero;if(p!=IntPtr.Zero)SceneLayer.scene_close(p);}}
+    // True when it ran until the scene was stopped. False: use the copying path.
+    bool OnGraphicsCard(IntPtr h){
+      try{
+        int error=0;
+        owner.board.Invoke(new Action(()=>{
+          if(stop)return;
+          var form=owner.board.FindForm();var size=owner.board.ClientSize;
+          lock(gate)layer=SceneLayer.scene_open(form.Handle,h,size.Width,size.Height,Fps,out error);
+          if(layer!=IntPtr.Zero)owner.board.DefaultBackgroundColor=Color.Transparent;
+        }));
+        if(stop)return true;
+        if(layer==IntPtr.Zero)return false;
+      }catch{CloseLayer();return stop;}
+      var clock=Stopwatch.StartNew();
+      Func<long> frames=()=>{lock(gate)return layer==IntPtr.Zero?0:SceneLayer.scene_frames(layer);};
+      while(!stop&&frames()==0){if(clock.ElapsedMilliseconds>4000){CloseLayer();return false;}Thread.Sleep(20);}
+      if(stop)return true;
+      Send(new {type="wallNative",id=Id,width=W,height=H});
+      Play(h);
+      int fps=Fps,samples=0;bool parked=false,tray=false;long last=frames(),lastAt=clock.ElapsedMilliseconds,sampleAt=0;
+      while(!stop){
+        Thread.Sleep(Parked?150:60);
+        if(!Owned(h))throw new InvalidOperationException();
+        lock(gate){
+          if(layer==IntPtr.Zero)break;
+          if(parked!=Parked){parked=Parked;SceneLayer.scene_pause(layer,parked?1:0);}
+          if(fps!=Fps){fps=Fps;SceneLayer.scene_rate(layer,fps);}
+        }
+        if(parked)continue;
+        long now=clock.ElapsedMilliseconds;
+        if(!tray&&now>2000){tray=true;SceneWindow.KeepInTray(h,exe,title);}
+        if(Settled()){
+          owner.board.Invoke(new Action(Fit));
+          SetWindowPos(h,(IntPtr)1,0,0,W,H,16|2);
+        }
+        if(samples<2&&now>=sampleAt){
+          var px=new byte[32*18*4];int ok;
+          lock(gate)ok=layer==IntPtr.Zero?0:SceneLayer.scene_sample(layer,px);
+          samples++;sampleAt=now+2000;
+          if(ok!=0)Send(new {type="wallSample",id=Id,data=Convert.ToBase64String(px)});
+        }
+        if(now-lastAt>=2000){
+          long f=frames();
+          Send(new {type="wallRate",id=Id,fps=(int)Math.Round(1000.0*(f-last)/(now-lastAt)),height=H});
+          last=f;lastAt=now;
+        }
+      }
+      return true;
+    }
+
+    void Share(){
       try{
         var core=owner.board.CoreWebView2;
         if(core.Source!=Api.Base+"/")throw new InvalidOperationException();
@@ -286,6 +411,8 @@ sealed class Wallpaper : IDisposable {
           }
           if(!Owned(h))throw new InvalidOperationException();
           if(iteration==20)SceneWindow.KeepInTray(h,exe,title);
+          // The shared picture has a fixed size, so a new window shape needs a new scene.
+          if(Settled()){Send(new {type="wallResize",id=Id});}
           long pending=Interlocked.Read(ref inUse[slot]);
           if(pending!=0 && clock-pending<1000){Thread.Sleep(2);continue;}
           // The capture rate is fixed when the helper starts, so a new frame rate needs a new helper.
@@ -362,13 +489,24 @@ sealed class Wallpaper : IDisposable {
       }
       return dark>=n-2;
     }
-    public void Stop(){stop=true;Close();}
+    public void Stop(){stop=true;owner.board.Resize-=Resized;CloseLayer();Close();}
     bool Owned(IntPtr h) {
       if(h==IntPtr.Zero || h!=FindWindow(null,title))return false;
       uint pid;GetWindowThreadProcessId(h,out pid);
       return pid!=0 && pid==processId;
     }
-    public object Audio(object msg){return !stop&&Owned(handle)?RendererAudio.Read(processId,Id,msg):null;}
+    // True when the scene's package lists no sound file. Loose or unreadable scenes count as unknown.
+    public bool Silent(){
+      try{
+        using(var r=new BinaryReader(File.OpenRead(Path.Combine(Path.GetDirectoryName(project),"scene.pkg")))){
+          Func<string> text=()=>{int n=r.ReadInt32();if(n<0||n>4096)throw new InvalidDataException();return System.Text.Encoding.UTF8.GetString(r.ReadBytes(n)).ToLowerInvariant();};
+          text();int count=r.ReadInt32();
+          for(int i=0;i<count;i++){string name=text();r.ReadInt64();if(name.EndsWith(".mp3")||name.EndsWith(".ogg")||name.EndsWith(".wav")||name.EndsWith(".flac"))return false;}
+          return true;
+        }
+      }catch{return false;}
+    }
+    public string Title{get{return title;}}
     void Close(){
       var h=Interlocked.Exchange(ref handle,IntPtr.Zero);
       if(Owned(h))PostMessage(h,16,IntPtr.Zero,IntPtr.Zero);
@@ -400,11 +538,14 @@ sealed class Wallpaper : IDisposable {
         if(!Owned(handle)||!SetWindowPos(handle,(IntPtr)1,x,y,W,H,16))throw new InvalidOperationException();
         Thread.CurrentThread.IsBackground=true;
         Thread.Sleep(50);
-        if(!stop)Pump(handle);
+        if(!stop&&!OnGraphicsCard(handle)&&!stop){
+          owner.board.Invoke(new Action(Share));
+          Pump(handle);
+        }
       }catch{
         try{Send(new {type="wallError",id=Id,error="The scene stopped. Start Wallpaper Engine or choose a video."});}catch{}
       }finally{
-        Close();Finished=true;
+        CloseLayer();Close();Finished=true;
         if(buffer!=null)try{owner.board.BeginInvoke(new Action(()=>{try{buffer.Close();}catch{}}));}catch{}
       }
     }
@@ -433,7 +574,8 @@ static class RendererAudio {
     void SetMasterVolume(float value,ref Guid ctx);void GetMasterVolume(out float value);
     void SetMute([MarshalAs(UnmanagedType.Bool)]bool value,ref Guid ctx);void GetMute([MarshalAs(UnmanagedType.Bool)]out bool value);
   }
-  public static object Read(uint pid,string id,object msg){
+  // Whether Windows has this program muted, or null when it has no sound open. "open" lifts that mute.
+  public static bool? Muted(uint pid,bool open){
     var devices=(Enumerator)new Devices(); Device device=null;object manager=null;Sessions sessions=null;
     try {
       devices.GetDefaultAudioEndpoint(0,1,out device);
@@ -447,11 +589,9 @@ static class RendererAudio {
           uint owner;
           if(((Session)entry).GetProcessId(out owner)!=0||owner!=pid)continue;
           var volume=(Volume)entry;
-          double level=Api.N(msg,"level");
-          if(level>=0&&level<=100)volume.SetMasterVolume((float)(level/100),ref ctx);
-          if(Api.G(msg,"muted") is bool)volume.SetMute(Api.B(msg,"muted"),ref ctx);
-          float v;bool muted;volume.GetMasterVolume(out v);volume.GetMute(out muted);
-          return new {type="wallAudio",id=id,level=(int)Math.Round(v*100),muted=muted};
+          bool muted;volume.GetMute(out muted);
+          if(muted&&open){volume.SetMute(false,ref ctx);muted=false;}
+          return muted;
         }finally{Marshal.ReleaseComObject(entry);}
       }
       return null;

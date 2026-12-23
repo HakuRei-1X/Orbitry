@@ -5,7 +5,7 @@ import {pipeline} from 'node:stream/promises';
 // llama.cpp server for the model named in the request, starting that server first if it is asleep or stopped.
 // Listens on 127.0.0.1 only and needs Tandem's per-launch key, so other programs cannot use it.
 import http from 'node:http';
-import { models, ensureModel, installedModels } from './local-chat.mjs';
+import { models, ensureModel, installedModels, thinkBudget } from './local-chat.mjs';
 
 export const LOCAL_PREFIX = 'local:';
 const DROP = /^(list_mcp_resources|list_mcp_resource_templates|read_mcp_resource|mcp__node_repl.*|get_goal|create_goal|update_goal|web_search|view_image)$/;
@@ -13,11 +13,12 @@ export const localSpec = id => String(id || '').startsWith(LOCAL_PREFIX) ? insta
 
 let lastId = '';
 // Small models can think for thousands of words before a simple step. Chats and team workers get a short budget.
-export const QUICK = '-quick', THINK = 200;
+// A chat's own level follows the key: <key>-quick-high, or -none for no thinking.
+export const QUICK = '-quick';
 export function startLocalProxy(port, key) {
   const server = http.createServer(async (req, res) => {
     const fail = (code, message) => { if (!res.headersSent) res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message } })); };
-    const given = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, ''), quick = given === key + QUICK, auth = quick || given === key;
+    const given = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, ''), quick = given === key + QUICK || given.startsWith(key + QUICK + '-'), level = quick ? given.slice((key + QUICK).length + 1) || 'minimal' : '', auth = quick || given === key;
     if (!auth || req.headers.origin) return fail(401, 'Not allowed.');
     if (req.method === 'GET' && /^\/v1\/models\/?$/.test(req.url)) {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -40,7 +41,11 @@ export function startLocalProxy(port, key) {
     const spec = installed.find(m => m.id === id) || installed.find(m => m.id === lastId && m.agent) || installed.find(m => m.agent);
     if (!spec) return fail(404, 'No local model installed.');
     if (spec.id === id) lastId = id;
-    if (quick && !spec.endpoint && Array.isArray(json.messages)) { json.thinking = { type: 'enabled', budget_tokens: THINK }; body = Buffer.from(JSON.stringify(json)); }
+    if (quick && !spec.endpoint && Array.isArray(json.messages)) {
+      const n = thinkBudget(level, spec.ctx);
+      json.thinking = n ? { type: 'enabled', budget_tokens: n } : { type: 'disabled' }; json.chat_template_kwargs = { enable_thinking: n > 0 };
+      if (n > 200 && json.max_tokens) json.max_tokens += n;
+      body = Buffer.from(JSON.stringify(json)); }
     // The user's own server (Ollama, LM Studio...) knows the model by its own name.
     if (spec.endpoint) { json.model = spec.upstream; body = Buffer.from(JSON.stringify(json)); }
     try { await ensureModel(spec); } catch (e) { return fail(503, spec.id + ' could not start: ' + e.message); }

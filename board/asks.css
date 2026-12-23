@@ -3,9 +3,9 @@
 .askCard{position:fixed;z-index:12;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:var(--panel-radius,14px);background:#1a1b20;border:1px solid rgba(var(--acc),.36);box-shadow:0 5px 18px #0005;color:#eeeff3;font:13px/1.4 var(--sans);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .askCard header,.askCard footer{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:none}
 .askCard header b{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:65%}
-.askCard header small,.askCard fieldset small{color:#b0b1ba;font-size:11.5px}
-.askWho{font:700 10.5px var(--sans);text-transform:uppercase;letter-spacing:.06em;color:rgb(var(--acc));background:rgba(var(--acc),.14);padding:2px 7px;border-radius:var(--r,4px)}
-.askCard .askCycle{margin-left:auto;font:600 11.5px var(--sans);color:rgb(var(--acc));cursor:pointer}
+.askCard header small,.askCard fieldset small{color:#b0b1ba;font-size:12px}
+.askWho{font:700 11px var(--sans);text-transform:uppercase;letter-spacing:.06em;color:rgb(var(--acc));background:rgba(var(--acc),.14);padding:2px 7px;border-radius:var(--r,4px)}
+.askCard .askCycle{margin-left:auto;font:600 12px var(--sans);color:rgb(var(--acc));cursor:pointer}
 .askBody,.askPlan{min-height:48px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .askCard fieldset{min-width:0;border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .askCard legend{font-weight:600;margin-bottom:7px;padding:0;max-width:100%;overflow-wrap:anywhere}
@@ -25,7 +25,7 @@
 .askCard footer .askGo{background:rgb(var(--acc));border-color:transparent;color:#0b0c10}
 .askCard footer .askGo:disabled{opacity:.42;cursor:default}
 .askCard button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:-2px}
-#todoBox{position:fixed;right:18px;top:70px;z-index:8000;width:min(300px,40vw);max-height:28vh;overflow:auto;padding:10px 12px;border-radius:var(--r-lg,6px);background:#17181eee;border:1px solid #ffffff1a;box-shadow:0 12px 40px #0009;color:#dfe0e6;font:12.5px/1.45 var(--sans);backdrop-filter:blur(12px)}
+#todoBox{position:fixed;right:18px;top:70px;z-index:8000;width:min(300px,40vw);max-height:28vh;overflow:auto;padding:10px 12px;border-radius:var(--r-lg,6px);background:#17181eee;border:1px solid #ffffff1a;box-shadow:0 12px 40px #0009;color:#dfe0e6;font:13px/1.45 var(--sans);backdrop-filter:blur(12px)}
 #todoBox summary{display:flex;align-items:center;gap:7px;cursor:pointer;color:#a9abb5;list-style:none}
 #todoBox .todoX{margin-left:auto;all:unset;cursor:pointer;padding:0 5px;color:#888}
 #todoBox ol{margin:7px 0 4px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}

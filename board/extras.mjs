@@ -1,20 +1,40 @@
-// Extra models in Agents Unified: one-off, chat-only answers from any Claude or Codex model next to the two main agents.
+// Extra models: one-off answers from any Claude or Codex model next to the two main agents. With a project folder they can work in it.
+import {randomBytes} from 'node:crypto';
 // No tools, no files, no saved session: each answer is a fresh process that only sees the transcript the board sends.
 import {ABOUT} from './team.mjs';
 import {thinkArgs} from './providers.mjs';
 import readline from 'node:readline';
+import fs from 'node:fs';import path from 'node:path';
 
 const MODEL=/^[A-Za-z0-9][\w.:\[\]-]{0,79}$/;
 const running=new Set();
+// Small models can repeat one search or read for as long as they are let. Six times the same look or the same edit, with
+// nothing new changed in between, is stuck. Commands are left out: running a build again is normal.
+export const STUCK='Kept repeating the same step, so it was stopped.';
+export function stuckWatch(limit=6,window=30){
+  let last=[];
+  return (tool,input)=>{
+    const k=String(tool||'').toLowerCase();if(!input||typeof input!=='object'||!Object.keys(input).length||!/^(read|grep|glob|edit|multiedit|write)$/.test(k))return false;
+    const key=k+JSON.stringify(input);if(/^(edit|multiedit|write)$/.test(k)&&!last.includes(key))last=[];
+    last.push(key);if(last.length>window)last.shift();return last.filter(x=>x===key).length>=limit;
+  };
+}
 
+import {claudeLock} from './private.mjs';
 // Local agents (model local:<id>) run Claude Code on the llama.cpp model with read-only file tools.
 const LOCAL_TOOLS='Read,Grep,Glob';
 // A team builder may also edit files. acceptEdits keeps those edits inside the project folder; it still cannot run commands.
 const BUILD_TOOLS='Read,Grep,Glob,Edit,Write';
 export const extrasBusy=()=>running.size>0;
-export function extraArgs(provider,model,local='',role='',pictures=[]){
-  if(provider==='claude')return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...(pictures.length?['--input-format','stream-json']:[]),'--model',local||model,'--tools',role==='builder'?BUILD_TOOLS:local||role?LOCAL_TOOLS:'',...(local||role?['--allowedTools',LOCAL_TOOLS]:[]),...(role==='builder'?['--permission-mode','acceptEdits']:[]),'--no-session-persistence','--strict-mcp-config'];
-  return ['exec','--json','--ephemeral','--skip-git-repo-check','--sandbox',role==='builder'?'workspace-write':'read-only','-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),'-m',model,'-'];
+// What a model may do. A team role decides first; without one the user's own choice (b.tools) counts. '' is chat only.
+const LEVELS=['read','edit','ask'],mayOf=(b,local)=>b.role==='builder'?'edit':b.role||local?'read':LEVELS.includes(b.tools)?b.tools:'';
+// Claude asks through its own input and output before it edits or runs anything, and the harness's gate decides.
+const gated=(b,local)=>b.provider==='claude'&&!local&&['edit','ask'].includes(mayOf(b,local));
+export function extraArgs(provider,model,local='',role='',pictures=[],may=''){
+  if(provider==='claude'&&!local&&(may==='edit'||may==='ask'))return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...thinkArgs(),'--input-format','stream-json','--permission-prompt-tool','stdio','--permission-mode','default','--model',model,'--tools',BUILD_TOOLS+',Bash','--no-session-persistence','--strict-mcp-config',...claudeLock()];
+  if(!role&&may==='read')role='auditor';
+  if(provider==='claude')return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...(pictures.length?['--input-format','stream-json']:[]),'--model',local||model,'--tools',role==='builder'?BUILD_TOOLS:local||role?LOCAL_TOOLS:'',...(local||role?['--allowedTools',LOCAL_TOOLS]:[]),...(role==='builder'?['--permission-mode','acceptEdits']:[]),'--no-session-persistence','--strict-mcp-config',...(local||role?claudeLock():[])];
+  return ['exec','--json','--ephemeral','--skip-git-repo-check','--sandbox',role==='builder'||may==='edit'?'workspace-write':'read-only','-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),'-m',model,'-'];
 }
 // Text pieces from one JSON line of either CLI: {delta} while streaming, {final} when the answer is complete.
 // How much of its context a one-step reply used. Replies with several steps add up, so those are not shown.
@@ -27,7 +47,7 @@ export function extraEvent(provider,o){
     if(o.type==='stream_event'&&o.event?.type==='content_block_delta'&&o.event.delta?.type==='text_delta')return {delta:o.event.delta.text};
     if(o.type==='stream_event'&&o.event?.delta?.type==='thinking_delta')return {think:String(o.event.delta.thinking||'')};
     if(o.type==='stream_event'&&o.event?.type==='content_block_start'&&o.event.content_block?.type==='thinking')return {think:'\n\n'};
-    if(o.type==='result')return o.is_error?{error:String(o.result||'Claude could not answer.')}:{final:String(o.result??''),ctx:claudeCtx(o)};
+    if(o.type==='result')return o.is_error?{error:String(o.result||'Claude could not answer.')}:{final:String(o.result??''),ctx:claudeCtx(o),use:o.usage&&{in:(o.usage.input_tokens||0)+(o.usage.cache_read_input_tokens||0)+(o.usage.cache_creation_input_tokens||0),out:o.usage.output_tokens||0}};
     return null;
   }
   const item=o.item||o.msg;
@@ -35,6 +55,43 @@ export function extraEvent(provider,o){
   if(o.type==='item.completed'&&item?.type==='reasoning'&&item.text)return {think:String(item.text)+'\n\n'};
   if(o.type==='turn.failed'||o.type==='error')return {error:String(o.error?.message||o.message||'Codex could not answer.')};
   return null;
+}
+// ---------- what an edit changed, line by line, so a chat can show it next to the old code ----------
+const MOSTDIFF=20000;
+// Changes between two lists of lines as [' '|'-'|'+', line].
+function compare(a,b){
+  let s=0;while(s<a.length&&s<b.length&&a[s]===b[s])s++;
+  let e=0;while(e<a.length-s&&e<b.length-s&&a[a.length-1-e]===b[b.length-1-e])e++;
+  const x=a.slice(s,a.length-e),y=b.slice(s,b.length-e),mid=[],n=x.length,m=y.length;
+  if(n*m>4e6)mid.push(...x.map(l=>['-',l]),...y.map(l=>['+',l]));
+  else{
+    const w=m+1,t=new Uint32Array((n+1)*w);
+    for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)t[i*w+j]=x[i]===y[j]?t[(i+1)*w+j+1]+1:Math.max(t[(i+1)*w+j],t[i*w+j+1]);
+    let i=0,j=0;while(i<n||j<m)if(i<n&&j<m&&x[i]===y[j]){mid.push([' ',x[i++]]);j++}else if(i<n&&(j>=m||t[(i+1)*w+j]>=t[i*w+j+1]))mid.push(['-',x[i++]]);else mid.push(['+',y[j++]]);
+  }
+  return [...a.slice(0,s).map(l=>[' ',l]),...mid,...a.slice(a.length-e).map(l=>[' ',l])];
+}
+export function lineDiff(before,after,from=1){
+  const lines=s=>s===''?[]:s.replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n'),all=compare(lines(before),lines(after)),keep=new Set(),out=[];
+  let add=0,del=0;all.forEach(([k],i)=>{if(k===' ')return;k==='+'?add++:del++;for(let j=Math.max(0,i-3);j<=Math.min(all.length-1,i+3);j++)keep.add(j)});
+  let l=from,r=from;for(let i=0;i<all.length;){
+    if(!keep.has(i)){l++;r++;i++;continue}
+    const part=[],l0=l,r0=r;for(;keep.has(i);i++){part.push(all[i].join(''));if(all[i][0]!=='+')l++;if(all[i][0]!=='-')r++}
+    out.push('@@ -'+l0+','+(l-l0)+' +'+r0+','+(r-r0)+' @@',...part);
+  }
+  const diff=out.join('\n');return add||del?{add,del,diff:diff.length>MOSTDIFF?diff.slice(0,diff.lastIndexOf('\n',MOSTDIFF)):diff}:null;
+}
+// Call it before the tool runs: that is when the old file is still there. Gives {add,del,diff} or null.
+export function editDiff(tool,input,cwd){
+  const i=input||{},file=i.file_path||i.path||i.notebook_path;if(typeof file!=='string'||!/^(edit|multiedit|write)$/i.test(tool))return null;
+  let now='';try{const p=path.resolve(cwd||'.',file);if(fs.statSync(p).size<2e6)now=fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')}catch{}
+  if(/^write$/i.test(tool))return typeof i.content==='string'?lineDiff(now.trimEnd()===i.content.replace(/\r\n/g,'\n').trimEnd()?'':now,i.content):null;
+  const parts=(Array.isArray(i.edits)?i.edits:[i]).filter(e=>typeof e?.old_string==='string'&&typeof e.new_string==='string').map(e=>({old:e.old_string.replace(/\r\n/g,'\n'),put:e.new_string.replace(/\r\n/g,'\n'),all:e.replace_all===true}));if(!parts.length)return null;
+  let next=now,ok=!!now;for(const e of parts){if(!e.old||!next.includes(e.old)){ok=false;break}next=e.all?next.split(e.old).join(e.put):next.replace(e.old,()=>e.put)}
+  if(ok)return lineDiff(now,next);
+  // The file could not be matched, or the change is already in it. Show the changed part alone.
+  const each=parts.map(e=>{const at=e.put?now.indexOf(e.put):-1;return lineDiff(e.old,e.put,at<0?1:now.slice(0,at).split('\n').length)}).filter(Boolean);
+  return each.length?{add:each.reduce((n,x)=>n+x.add,0),del:each.reduce((n,x)=>n+x.del,0),diff:each.map(x=>x.diff).join('\n').slice(0,MOSTDIFF)}:null;
 }
 // What a model is doing right now, for the live work view: {step:{id,tool,text,add?,del?}} and {stepDone:{id,ok}}.
 const count=s=>typeof s==='string'&&s?s.split('\n').length:0;
@@ -66,43 +123,59 @@ export function extraPrompt(b,local=''){
   let context=lines.join('\n\n');const most=max?Math.max(6000,max*3):24000;if(context.length>most)context=context.slice(-most);
   const clean=(s,n)=>typeof s==='string'?s.replace(/[\[\]\r\n]/g,' ').trim().slice(0,n):'';
   const group=clean(b.group,80),me=clean(b.name,40)||local||b.model,model=local||b.model;
-  const others=(Array.isArray(b.members)?b.members:[]).map(x=>clean(x,40)).filter(x=>x&&x!==me).slice(0,12);
-  const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name makes that member reply automatically, so do it only when you need their answer.')
+  const others=(Array.isArray(b.members)?b.members:[]).map(x=>clean(x,90)).filter(x=>x&&x!==me).slice(0,12);
+  const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name or @Role makes that member reply automatically, so do it only when you need their answer.')
     :'[You are '+model+', chatting with the user in Tandem. Answer the latest message directly.';
-  const can=b.can?' '+b.can+']':b.role==='builder'?' You can read, search, edit and create files in the current project folder.'+(b.provider==='claude'?' You cannot run commands.':'')+']'
-    :b.role?' You can read and search files in the current project. Do not edit anything.]':'';
+  const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='edit'&&local?' You can read, search, edit and create files in the current project folder. You cannot run commands: leave those parts out and say so in your report. When you have what you need, make the edit instead of searching again.]'
+    :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked before each one)':' in a sandbox')+'. Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.]'
+    :may==='read'&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
   return [ABOUT,typeof b.notes==='string'?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
     context?'[Conversation so far]\n'+context+'\n[End of conversation]':'',
     (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)].filter(Boolean).join('\n\n');
 }
 
-export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[]}){
+export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[],share}){
   if(!['claude','codex'].includes(b.provider)||typeof b.model!=='string'||!MODEL.test(b.model))return json({error:'Choose a Claude or Codex model.'},400);
   if(typeof b.text!=='string'||!b.text.trim())return json({error:'Empty message.'},400);
   if(b.role!==undefined&&!['planner','builder','auditor'].includes(b.role))return json({error:'Unknown role.'},400);
   if(local&&b.provider!=='claude')return json({error:'Local agents run on Claude Code.'},400);
   if(running.size>=6)return json({error:'Too many extra answers at once.'},429);
   const exe=b.provider==='claude'?cfg.claude_exe:cfg.codex_exe;
-  let p;try{p=spawn(exe,extraArgs(b.provider,b.model,local,b.role,pictures),{cwd,env,windowsHide:true})}catch{return json({error:'Could not start '+b.provider+'.'},500)}
+  let p;try{p=spawn(exe,extraArgs(b.provider,b.model,local,b.role,pictures,mayOf(b,local)),{cwd,env,windowsHide:true})}catch{return json({error:'Could not start '+b.provider+'.'},500)}
   running.add(p);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
   const send=o=>{if(!res.writableEnded)res.write('data: '+JSON.stringify(o)+'\n\n')};
-  let done=false,text='',err='';
-  const finish=o=>{if(done)return;done=true;send(o);res.end()};
-  const stop=()=>{if(p.exitCode===null)kill(p)};
-  res.once('close',()=>{if(!done)stop()});
-  const mins=b.role?20:local?10:5;
+  let done=false,text='',err='';const asks=gated(b,local)&&!!share,token=randomBytes(24).toString('hex');
+  // The same questions, answers and saved permissions as the connected models have.
+  const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
+  if(asks)share.runs.set(token,run);if(asks||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
+  const over=()=>{run.over=true;for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
+  const finish=o=>{if(done)return;done=true;over();send(o);res.end()};
+  async function permit(o){
+    const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);
+    const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Tandem.'};
+    if(q.subtype==='can_use_tool')do g=await share.gate(run,{id,tool,input});while(g.wait&&!run.over);
+    const {run_in_background,...put}=i;
+    if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:g.allow?{behavior:'allow',updatedInput:put}:{behavior:'deny',message:g.reason||'Not allowed.'}}})+'\n');
+  }
+  const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch();
+  res.once('close',()=>{over();if(!done)stop()});
+  const mins=asks?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   p.on('error',()=>finish({error:'Could not start '+b.provider+'.'}));
   p.stdin.on('error',()=>{});const prompt=extraPrompt(b,local);
   // Claude takes pictures inside the message, Codex as files on its command line.
-  p.stdin.end(b.provider==='claude'&&pictures.length?JSON.stringify({type:'user',message:{role:'user',content:[...b.images.map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
+  p.stdin[asks?'write':'end'](b.provider==='claude'&&(pictures.length||asks)?JSON.stringify({type:'user',message:{role:'user',content:[...(pictures.length?b.images:[]).map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
   p.stderr.on('data',d=>{err=(err+d).slice(-600)});
   readline.createInterface({input:p.stdout}).on('line',l=>{
     let o;try{o=JSON.parse(l)}catch{return}
-    for(const x of extraSteps(b.provider,o))send(x);
+    if(asks&&o.type==='control_request')return void permit(o).catch(()=>stop());
+    if(asks&&o.type==='result')p.stdin.end();
+    if(o.type==='stream_event'&&o.event?.type==='message_start'&&text&&!text.endsWith('\n\n')){text+='\n\n';send({delta:'\n\n'})}
+    for(const x of extraSteps(b.provider,o)){const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}}
     const e=extraEvent(b.provider,o);if(!e)return;
     if(e.ctx&&!local)send({ctx:e.ctx});
+    if(e.use)send({use:e.use});
     if(e.think!==undefined)send({think:e.think});
     else if(e.delta){text+=e.delta;send({delta:e.delta})}
     else if(e.snapshot&&e.snapshot.startsWith(text)&&e.snapshot.length>text.length){send({delta:e.snapshot.slice(text.length)});text=e.snapshot}
@@ -110,7 +183,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     else if(e.error)err=e.error;
   });
   p.on('close',code=>{clearTimeout(timer);running.delete(p);
-    if(text)finish({done:true,text});
+    if(text.trim())finish({done:true,text:text.trim()});
     else finish({error:(err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code).slice(0,300)})});
 }
 export function stopExtras(kill){for(const p of running)kill(p)}

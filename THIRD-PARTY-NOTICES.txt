@@ -3,6 +3,7 @@ Tandem includes software by others. Their licenses are below or in the files nam
 - Monaco Editor (MIT, Microsoft): board/canvas/LICENSE and board/canvas/ThirdPartyNotices.txt
 - Node.js, in the installed app only: Node-LICENSE.txt
 - Microsoft Edge WebView2 SDK (Microsoft.Web.WebView2.*.dll, WebView2Loader.dll): below
+- Rust libraries built into tandem-scene.dll: windows 0.62.2 and its helper crates (MIT OR Apache-2.0, Microsoft): at the end
 - Rust libraries built into tandem-core.exe:
   atomic-waker 1.1.2 (Apache-2.0 OR MIT)
   axum 0.8.9 (MIT)
@@ -1315,5 +1316,32 @@ MIT License
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
 
-DeepSeek icon: shape from Simple Icons (https://simpleicons.org), CC0 1.0. The DeepSeek name and logo belong to
-DeepSeek and are used only to show which model is answering.
+DeepSeek and Qwen icons: shapes from Simple Icons (https://simpleicons.org), CC0 1.0. The DeepSeek name and logo belong
+to DeepSeek, the Qwen name and logo to Alibaba Cloud. They are used only to show which model is answering.
+
+Fonts in board/fonts: SIL Open Font License 1.1. The full licenses and copyright lines are in board/fonts/LICENSES.txt.
+
+--------------------------------------------------------------------------------
+windows 0.62.2 and helper crates (windows-core, windows-numerics and others)
+
+MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE

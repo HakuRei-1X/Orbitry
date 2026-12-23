@@ -1,10 +1,12 @@
 // OpenCode (opencode.ai): its models work in Tandem when it is installed. Tandem starts it with its own rules:
 // everything it wants to change or run comes here first, and you say yes or no. Anything not listed is refused.
 import fs from 'node:fs';import path from 'node:path';import readline from 'node:readline';import {randomBytes} from 'node:crypto';
+import {closedCall,closed} from './private.mjs';
 export function createOpencode({exe,env,spawn,kill,about,home,share}){
-  const {runs,allowed,inside,hidden}=share;let known={at:0,models:[]},asking=null;
+  const {runs,allow,inside,hidden}=share;let known={at:0,models:[]},asking=null;
   const rules=mode=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:'deny',webfetch:'ask',...(mode==='read'?{}:{edit:'ask',bash:'ask'})};
   function open(cwd,mode){
+    if(mode!=='chat'&&closed(cwd,{search:true,strict:true}))throw Error('This folder also holds private files. Choose a smaller project folder.');
     const permission=rules(mode),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
     // The project's own OpenCode settings are left out: a folder must not be able to loosen the rules.
     Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Tandem',permission}}})});
@@ -41,13 +43,13 @@ export function createOpencode({exe,env,spawn,kill,about,home,share}){
     const send=o=>{if(!talk)return raw(o);if(o.delta)raw({choices:[{delta:{content:o.delta}}]});else if(o.think)raw({choices:[{delta:{reasoning_content:o.think}}]});else if(o.error)raw({error:{message:o.error}});else if(o.done)raw('[DONE]')};
     // It retries quietly when its service refuses, for example when the free limit is used up. Say so instead of looking stuck.
     let heard=Date.now();const slow=setInterval(()=>{if(Date.now()-heard>40000&&![...run.gates.values()].some(g=>!g.value)){heard=Date.now();send({note:'Still waiting for OpenCode. If this is a free model, its limit may be used up for now.'})}},5000);slow.unref();
-    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,gates:new Map(),over:false,send};runs.set(key,run);send({run:run.id});
+    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,gates:new Map(),over:false,send};runs.set(key,run);send({run:run.id,...(b.before?{before:b.before}:{})});
     let said='',last='';const shown=new Set();
     const end=o=>{if(run.over)return;run.over=true;clearTimeout(timer);clearInterval(slow);for(const g of run.gates.values())g.done('no');runs.delete(key);if(o)send(o);res.end();kill(c.p)};
     const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),36e5);timer.unref();res.once('close',()=>end());
     c.on.end=m=>end({error:m});
     c.on.ask=async({toolCall:t={}})=>{
-      const i=t.rawInput||{};let ask;if(run.over)return false;
+      const i=t.rawInput||{};let ask;if(run.over||closedCall(String(t.kind||''),{...i,path:i.filePath??i.path},{cwd:run.cwd||''}))return false;
       if(t.kind==='execute'&&mode==='edit'||t.kind==='execute'&&mode==='ask'){if(typeof i.command!=='string'||!i.command)return false;ask={kind:'command',text:i.command,where:''}}
       else if(t.kind==='edit'&&['edit','ask'].includes(mode)){
         const files=[...new Set([...(t.locations||[]).map(x=>x.path),...(t.content||[]).map(x=>x.path),i.filepath].filter(x=>typeof x==='string'&&x))].map(x=>path.resolve(cwd,x));
@@ -56,9 +58,9 @@ export function createOpencode({exe,env,spawn,kill,about,home,share}){
         const d=(t.content||[]).find(x=>x.type==='diff')||{};ask={kind:'edit',text:files.map(f=>path.relative(cwd,f)).join(', '),old:d.oldText||undefined,put:String(d.newText??i.diff??'')};
       }else if(t.kind==='fetch')ask={kind:'web',text:String(i.url||t.title||'').slice(0,500)};
       else return false;
-      const rule=cwd+'\n\n'+ask.text;if(ask.kind==='command'&&allowed.get(run.chat)?.has(rule))return true;
+      if(ask.kind==='command'){if(allow.covers(cwd,'',ask.text))return true;ask.always=allow.offer(cwd,ask.text)}
       const id=String(t.toolCallId||randomBytes(6).toString('hex'));let done;const said=new Promise(r=>done=r),g={ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
-      send({ask:{id,...ask}});const v=await said;if(v==='always'&&ask.kind==='command'){const s=allowed.get(run.chat)||new Set();s.add(rule);allowed.set(run.chat,s)}
+      send({ask:{id,...ask}});const v=await said;if(v==='always'&&ask.kind==='command')allow.add(cwd,'',ask.text);
       return v!=='no';
     };
     const one=s=>String(s??'').replace(/\s+/g,' ').slice(0,160),lines=s=>s?String(s).split('\n').length:0,NAME={bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob',webfetch:'WebFetch'},names=new Map();

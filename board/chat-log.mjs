@@ -10,7 +10,7 @@ const num = v => Number.isFinite(v) ? v : undefined;
 function team(v, ids) {
   if (!v || typeof v !== 'object') return undefined;
   const ok = x => ids.has(x) ? x : '';
-  return { planner: ok(v.planner), auditor: ok(v.auditor), builders: (Array.isArray(v.builders) ? v.builders : []).filter(x => ids.has(x)).slice(0, 4), fixes: Math.min(5, Math.max(0, +v.fixes || 0)), approve: v.approve !== false,
+  return { planner: ok(v.planner), auditor: ok(v.auditor), builders: (Array.isArray(v.builders) ? v.builders : []).filter(x => ids.has(x)).slice(0, 4), fixes: v.fixes === 'auto' ? 'auto' : Math.min(5, Math.max(0, +v.fixes || 0)), approve: v.approve !== false,
     ...(v.no?.planner || v.no?.auditor ? { no: { ...(v.no.planner ? { planner: true } : {}), ...(v.no.auditor ? { auditor: true } : {}) } } : {}),
     ...(v.names && typeof v.names === 'object' ? { names: Object.fromEntries(ROLES.filter(k => typeof v.names[k] === 'string' && v.names[k]).map(k => [k, v.names[k].slice(0, 40)])) } : {}),
     ...(Array.isArray(v.steps) && v.steps.length ? { steps: v.steps.filter(s => s && /^[a-z0-9]{2,20}$/i.test(String(s.id))).slice(0, 8).map(s => ({ id: s.id, name: str(s.name, 40) || 'Helper', who: ok(s.who), when: ['plan', 'build', 'audit', 'end'].includes(s.when) ? s.when : 'audit', text: str(s.text, 6000) || '', ...(s.edit === true ? { edit: true } : {}) })) } : {}),
@@ -24,7 +24,7 @@ function sessions(v) {
 const work = m => ({
   ...(ROLES.includes(m.role) ? { role: m.role } : {}), ...(m.dir ? { dir: str(m.dir, 120) } : {}), ...(m.step?.id ? { step: { id: str(m.step.id, 20), name: str(m.step.name, 40) } } : {}),
   ...(m.task && typeof m.task === 'object' ? { task: { n: +m.task.n || 0, of: +m.task.of || 0, title: str(m.task.title, 200), details: str(m.task.details, 4000), from: str(m.task.from, 80), round: +m.task.round || 0 } } : {}),
-  ...(Array.isArray(m.steps) ? { steps: m.steps.slice(-60).filter(Boolean).map(s => ({ id: str(s.id, 80), tool: str(s.tool, 30), text: str(s.text, 160), add: num(s.add), del: num(s.del), ok: s.ok === true ? true : s.ok === false ? false : undefined })) } : {}),
+  ...(Array.isArray(m.steps) ? { steps: m.steps.slice(-60).filter(Boolean).map(s => ({ id: str(s.id, 80), tool: str(s.tool, 30), text: str(s.text, 160), add: num(s.add), del: num(s.del), diff: str(s.diff, 20000) || undefined, ok: s.ok === true ? true : s.ok === false ? false : undefined })) } : {}),
   ...(Array.isArray(m.files) ? { files: m.files.slice(0, 200).filter(f => f && typeof f.path === 'string').map(f => ({ path: str(f.path, 400), add: num(f.add), del: num(f.del) })) } : {}),
   ...(HASH.test(m.before || '') ? { before: m.before } : {}), ...(HASH.test(m.after || '') ? { after: m.after } : {}), ...(m.cwd ? { cwd: str(m.cwd, 400) } : {}), ...(m.undone ? { undone: true } : {})
 });
@@ -32,10 +32,12 @@ const THUMB = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
 // Who came and went, small previews of pictures, changed files, and where a message came from.
 const extra = m => ({
   ...(typeof m.think === 'string' && m.think ? { think: m.think.slice(-12000), ...(+m.thinkEnd > +m.thinkMs ? { thinkMs: +m.thinkMs, thinkEnd: +m.thinkEnd } : {}) } : {}),
+  ...(Array.isArray(m.thinks) && m.thinks.length ? { thinks: m.thinks.slice(-200).filter(x => x && typeof x.text === 'string' && x.text).map(x => ({ text: x.text.slice(0, 200000), after: str(x.after, 80) || '', from: +x.from || 0, to: +x.to || 0 })) } : {}),
   ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
   ...(m.event === 'who' && Array.isArray(m.was) ? { was: m.was.slice(0, 8).filter(Boolean).map(x => ({ id: str(x.id, 260), label: str(x.label, 80) })) } : {}),
   ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 3).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
   ...(m.edits && +m.edits.files > 0 && ['codex', 'claude'].includes(m.src?.agent) ? { edits: { files: +m.edits.files, add: +m.edits.add || 0, del: +m.edits.del || 0 }, src: { agent: m.src.agent, id: +m.src.id || 0 } } : {}),
+  ...(m.use && (+m.use.in > 0 || +m.use.out > 0) ? { use: { in: +m.use.in || 0, out: +m.use.out || 0, ...(m.use.about ? { about: true } : {}) } } : {}),
   ...(m.from ? { from: str(m.from, 40) } : {}), ...(m.ext ? { ext: str(m.ext, 80) } : {})
 });
 const queue = v => (Array.isArray(v) ? v : []).filter(q => q && typeof q.text === 'string').slice(0, 20).map(q => ({ id: str(q.id, 40), text: str(q.text, 20000), ...(Array.isArray(q.to) ? { to: q.to.filter(x => typeof x === 'string').slice(0, 8) } : {}) }));

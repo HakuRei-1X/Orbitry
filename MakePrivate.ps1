@@ -34,12 +34,15 @@ END END BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END END
 }else{Write-Warning 'rc.exe not found: tandem-core.exe ships without version info'}
 & cargo build --release --locked --manifest-path core\Cargo.toml --target-dir PrivateSetup\cargo-target --bin tandem-core
 if($LASTEXITCODE){throw "Installer core compile failed"}
+& cargo build --release --locked --manifest-path scene\Cargo.toml --target-dir PrivateSetup\scene-target
+if($LASTEXITCODE){throw "Wallpaper layer compile failed"}
 $base=Join-Path $PWD ("PrivateSetup\"+(Get-Date -Format yyyyMMdd-HHmmss))
 $d="$base\app"
 New-Item -ItemType Directory -Path "$d\board\icon","$d\tandem-sync" | Out-Null
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /r:System.Web.Extensions.dll /r:WPF\UIAutomationClient.dll /r:WPF\UIAutomationTypes.dll /r:WPF\WindowsBase.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.Web.WebView2.Core.dll /win32icon:board\icon\tandem.ico "/out:$d\Tandem.exe" AgentBoard.cs PageView.cs Wallpaper.cs FrameSurface.cs SceneWindow.cs ComputerControl.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /r:System.Web.Extensions.dll /r:WPF\UIAutomationClient.dll /r:WPF\UIAutomationTypes.dll /r:WPF\WindowsBase.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.Web.WebView2.Core.dll /win32icon:board\icon\tandem.ico "/out:$d\Tandem.exe" AgentBoard.cs PageView.cs Wallpaper.cs Workshop.cs FrameSurface.cs SceneWindow.cs ComputerControl.cs
 if($LASTEXITCODE){throw "Desktop compile failed"}
 Copy-Item Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.WinForms.dll,WebView2Loader.dll $d
+Copy-Item PrivateSetup\scene-target\release\tandem_scene.dll "$d\tandem-scene.dll"
 $node=(Get-Command node.exe).Source
 Copy-Item $node $d
 # Some Node installs come without their LICENSE, so look next to every node.exe on PATH.
@@ -52,10 +55,11 @@ foreach($n in ($nodeCandidates|Sort-Object -Unique)){
 }
 if($nodeLic){Copy-Item $nodeLic "$d\Node-LICENSE.txt"}else{throw 'No Node LICENSE found next to any node.exe. Tandem ships Node, so its license must be included.'}
 Copy-Item LICENSE,NOTICE,THIRD-PARTY-NOTICES.txt $d
-$runtime = 'setup.mjs welcome.js welcome.css run.mjs versions.mjs versions.js versions.css github.mjs version.json connect.js connect.mjs ai.css ai.js archive.js display.css display.js asks.css asks.js carousel.js chat-log.mjs learn.mjs harness.mjs harness-guard.mjs jobs.mjs opencode.mjs checkpoints.mjs core.mjs crossagent.mjs extras.mjs fun.css fun.js fun.mjs gpu.mjs helpers.css helpers.js index.html library.css library.js menus.css menus.js profiles.js library.mjs local-agent.mjs local-chat.mjs local-history.mjs localproxy.mjs mobile.html model-tools.mjs parallel.mjs pc-glow.ps1 pc-helper.ps1 pc-mcp.mjs picker.css picker.js providers.mjs runtime.mjs server.mjs spelling.js spelling.mjs surface.css surface.js tabs.css tabs.js tandem-tools.mjs team-dialog.css team-dialog.js team-view.css team-view.js team.mjs tool-loop.mjs browse.css browse.js guide.js guide.css vault.mjs' -split ' '
+$runtime = 'setup.mjs welcome.js welcome.css run.mjs versions.mjs versions.js versions.css github.mjs version.json connect.js connect.mjs ai.css ai.js archive.js display.css display.js asks.css asks.js carousel.js chat-log.mjs learn.mjs harness.mjs harness-guard.mjs private.mjs private-hook.mjs allow.mjs jobs.mjs opencode.mjs checkpoints.mjs core.mjs crossagent.mjs extras.mjs fun.css fun.js fun.mjs gpu.mjs helpers.css helpers.js index.html library.css library.js menus.css menus.js profiles.js library.mjs local-agent.mjs local-chat.mjs local-history.mjs localproxy.mjs mobile.html model-tools.mjs parallel.mjs pc-glow.ps1 pc-helper.ps1 pc-mcp.mjs picker.css picker.js providers.mjs runtime.mjs server.mjs spelling.js spelling.mjs surface.css surface.js tabs.css tabs.js tandem-tools.mjs team-dialog.css team-dialog.js team-view.css team-view.js team.mjs tool-loop.mjs browse.css browse.js profile.css fonts.css guide.js guide.css vault.mjs' -split ' '
 New-Item -ItemType Directory -Force -Path "$d\board\skills" | Out-Null
 Copy-Item -Recurse -LiteralPath "board\skills\ask-user" -Destination "$d\board\skills\ask-user"
 Copy-Item -Recurse -LiteralPath "board\canvas" -Destination "$d\board\canvas"
+Copy-Item -Recurse -LiteralPath "board\fonts" -Destination "$d\board\fonts"
 foreach ($name in $runtime) { Copy-Item -LiteralPath "board\$name" -Destination "$d\board" }
 New-Item -ItemType Directory -Path "$d\core\target\release" | Out-Null
 Copy-Item -LiteralPath 'PrivateSetup\cargo-target\release\tandem-core.exe' -Destination "$d\core\target\release"

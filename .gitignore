@@ -21,4 +21,6 @@ board/connections.json
 board/learned.json
 board/harness/
 board/allow-rules.json
+board/mini-window.txt
 board.cfg
+scene/target/

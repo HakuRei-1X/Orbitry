@@ -49,7 +49,8 @@ const Display = (() => {
   function close(ids) {
     const at = tabs.findIndex(t => t.id === cur), gone = tabs.filter(t => ids.includes(t.id)); if (!gone.length) return;
     tabs = tabs.filter(t => !ids.includes(t.id)); releaseFiles(gone.flatMap(t => t.hist));
-    if (ids.includes(cur)) { hostPage('clear'); cur = (tabs[at] || tabs[tabs.length - 1])?.id || null; save(); render(); } else { save(); renderTabs(); }
+    for (const id of ids) hostPage('drop', { id });
+    if (ids.includes(cur)) { lastPage = ''; cur = (tabs[at] || tabs[tabs.length - 1])?.id || null; save(); render(); } else { save(); renderTabs(); }
   }
   function pickTab(id) { if (id === cur) return; cur = id; save(); render(); }
   function renderTabs() {
@@ -104,7 +105,9 @@ const Display = (() => {
 
   // ---------- websites (a native page above the board) and pictures of them ----------
   let native = null, activeUrl = '', ready = false, taking = null, pendingResize = 0, grab = null;
-  const hostPage = (op, args = {}) => { if (HOST) winCmd('display:' + JSON.stringify({ op, ...args })); };
+  // The same place or the same "hide" is not sent twice: the app would lay out the page again each time.
+  let lastPage = '';
+  const hostPage = (op, args = {}) => { if (!HOST) return; const s = JSON.stringify({ op, ...args }); if (op === 'view' || op === 'hide') { if (s === lastPage) return; lastPage = s; } winCmd('display:' + s); };
   const updateShots = () => { add.disabled = !!taking || !(native ? ready : grab); };
   const added = ok => ok && toast('Added to your message');
   add.onclick = async () => {
@@ -186,7 +189,7 @@ const Display = (() => {
     const box = dv.getBoundingClientRect(), visible = tab === 'display' && dv.getClientRects().length > 0;
     if (taking && (!visible || !box.width || !box.height || document.hidden)) endShot();
     if (taking?.overlay) return;
-    if (!native || !visible || box.width < 40 || box.height < 40 || document.hidden || document.querySelector('dialog[open], #pop:not([hidden]),.pickMenu,.cmenu,.dsMenu')) return hostPage('hide');
+    if (!native || !visible || box.width < 40 || box.height < 40 || document.hidden || document.querySelector('dialog[open], #pop:not([hidden]),.pickMenu,.cmenu,.dsMenu,.pgMenu')) return hostPage('hide');
     hostPage('view', { id: native.id, url: native.src, x: box.left, y: box.top, width: box.width, height: box.height, scale: devicePixelRatio });
   }
   function schedule() { if (!pendingResize) pendingResize = requestAnimationFrame(position); }
@@ -197,11 +200,12 @@ const Display = (() => {
   addEventListener('resize', schedule); document.addEventListener('visibilitychange', schedule);
   if (HOST) window.chrome.webview.addEventListener('message', e => {
     const d = e.data;
+    if (d.type === 'pageGone') { lastPage = ''; return render(); }
     if (d.type === 'openSite') return open(d.url, { focus: true });
     if (d.type === 'pageError') { endShot(); toast(d.error); return; }
     if (!native || d.id !== native.id) return;
     if (d.type === 'pageReady') {
-      activeUrl = d.url; ready = true; pane.classList.remove('dsLoading'); showAddr();
+      activeUrl = d.url; ready = true; clearTimeout(slowNote); pane.classList.remove('dsLoading'); msg(dv, ''); showAddr();
       native.hasBack = d.back; native.hasForward = d.forward; paintNav();
     }
     if (d.type === 'pageLoading') { ready = false; pane.classList.add('dsLoading'); endShot(); }
@@ -242,15 +246,16 @@ const Display = (() => {
     for (const [label, fn, o = {}] of btns.filter(Boolean)) { const b = document.createElement('button'); b.type = 'button'; if (o.icon) { b.innerHTML = o.icon; b.setAttribute('aria-label', label); } else b.textContent = label; b.title = o.title || label; if (o.on != null) b.setAttribute('aria-pressed', o.on); if (o.id) b.dataset.f = o.id; b.onclick = () => fn(b); foot.append(b); }
   }
   const msg = (v, text, btn, fn) => { v.innerHTML = '<div class="dmsg"><p></p></div>'; $('p', v).textContent = text; if (btn) { const b = document.createElement('button'); b.type = 'button'; b.className = 'dsAdd'; b.textContent = btn; b.onclick = fn; $('.dmsg', v).append(b); } };
+  let slowNote = 0;
   function dispose() { const f = dead; dead = null; try { f?.(); } catch {} }
   async function render(keep) {
     const id = ++draw, live = () => id === draw, v = dv, top = keep ? (v.firstElementChild?.scrollTop || v.scrollTop) : 0;
-    renderTabs(); dispose(); endShot(); native = null; ready = false; activeUrl = ''; grab = null; pane.classList.remove('dsLoading'); hostPage('hide');
-    const t = current(); footer(); showAddr(); paintNav(); updateShots(); watch.stamp = null;
+    renderTabs(); dispose(); endShot(); native = null; ready = false; activeUrl = ''; grab = null; clearTimeout(slowNote); pane.classList.remove('dsLoading');
+    const t = current(); if (!t || !isWeb(t.src) || !HOST) hostPage('hide'); footer(); showAddr(); paintNav(); updateShots(); watch.stamp = null;
     if (!t) return start(v);
     if (!isUrl(t.src) && !FILE_BASE) return msg(v, 'Connecting…');
     const src = t.src, url = isUrl(src) ? src : fileSrc(src), kind = kindOf(t.name || src);
-    if (isWeb(src) && HOST) { native = t; pane.classList.add('dsLoading'); msg(v, 'Opening the page…'); return schedule(); }
+    if (isWeb(src) && HOST) { native = t; msg(v, ''); slowNote = setTimeout(() => { if (live() && !ready) { pane.classList.add('dsLoading'); msg(v, 'Opening ' + titleOf(src) + '…'); } }, 150); return position(); }
     if (isWeb(src) && !kind) { v.innerHTML = '<iframe referrerpolicy="no-referrer"></iframe>'; $('iframe', v).src = src; return footer('A blank page means the site does not allow this.', [['Open in your browser', outside]]); }
     const attachable = isBlob(src) || isUrl(src) ? null : 'file';
     if (kind === 'image') return picture(v, t, url, live);
@@ -386,6 +391,10 @@ const Display = (() => {
     const loop = () => { if (!alive) return; requestAnimationFrame(loop); controls.update(); renderer.render(scene, cam); }; loop();
     
   }
+  // The browser needs a moment to start. Start it before it is needed: when you point at Display, or soon after opening if a site was left open.
+  let warm = 0; const warmUp = () => { if (HOST && Date.now() - warm > 60000) { warm = Date.now(); hostPage('warm'); } };
+  $('[data-tab="display"]')?.addEventListener('pointerenter', warmUp); addr.addEventListener('pointerenter', warmUp);
+  if (tabs.some(t => isWeb(t.src))) setTimeout(warmUp, 6000);
   let shown = false;
   renderTabs(); showAddr(); paintNav(); updateShots();
   return { open, render, position: schedule, ensure() { if (!shown) { shown = true; render(); } else schedule(); } };

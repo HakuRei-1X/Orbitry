@@ -11,7 +11,7 @@ export const PROVIDERS=[
   {id:'grok',name:'Grok',maker:'xAI',base:'https://api.grok.com/v1',keys:'https://console.x.ai/team/default/api-keys',responses:true},
   {id:'sonar',name:'Sonar',maker:'Perplexity',base:'https://api.perplexity.ai',keys:'https://www.perplexity.ai/account/api/keys',fixed:['sonar','sonar-pro','sonar-reasoning-pro','sonar-deep-research']},
   {id:'nova',name:'Nova',maker:'Amazon',base:'https://api.nova.amazon.com/v1',keys:'https://nova.amazon.com/dev/api'},
-  {id:'deepseek',name:'DeepSeek',maker:'DeepSeek',base:'https://api.deepseek.com',keys:'https://platform.deepseek.com/api_keys'},
+  {id:'deepseek',name:'DeepSeek',maker:'DeepSeek',base:'https://api.deepseek.com',credit:'/user/balance',keys:'https://platform.deepseek.com/api_keys'},
   {id:'qwen',name:'Qwen',maker:'Alibaba',keys:'https://modelstudio.console.alibabacloud.com/',regions:[
     ['intl','International (Singapore)','https://dashscope-intl.aliyuncs.com/compatible-mode/v1'],['us','US (Virginia)','https://dashscope-us.aliyuncs.com/compatible-mode/v1'],['cn','China (Beijing)','https://dashscope.aliyuncs.com/compatible-mode/v1']]},
   {id:'kimi',name:'Kimi',maker:'Moonshot AI',keys:'https://platform.moonshot.ai/console/api-keys',regions:[['intl','International','https://api.moonshot.ai/v1'],['cn','China','https://api.moonshot.cn/v1']]},
@@ -20,7 +20,10 @@ export const PROVIDERS=[
   {id:'openrouter',name:'OpenRouter',maker:'Llama, Gemma and hundreds more with one key',base:'https://openrouter.ai/api/v1',keys:'https://openrouter.ai/settings/keys',list:'/models/user'}
 ];
 const NOT_CHAT=/embed|rerank|tts|whisper|speech|audio|transcri|image|imagen|veo|video|moderation|ocr|realtime|native-audio|-live\b|\baqa\b/i;
-const LEVELS=['none','minimal','low','medium','high','xhigh','max'],MAX_CTX=10000000;
+const LEVELS=['none','minimal','low','medium','high','xhigh','max','ultra'],MAX_CTX=10000000;
+// DeepSeek takes every level and runs the nearest of its own three: https://api-docs.deepseek.com/guides/thinking_mode
+const AS={deepseek:{minimal:'low',low:'low',medium:'high',high:'high',xhigh:'high',max:'max',ultra:'max'}};
+const thinkBody=(p,effort)=>!effort?{}:!AS[p.id]?{reasoning_effort:effort}:effort==='none'?{thinking:{type:'disabled'}}:{thinking:{type:'enabled'},reasoning_effort:AS[p.id][effort]||'high'};
 // What a server says about one model. Servers name the context size differently; thinking levels are rarer.
 function describe(m){
   const ctx=[m.loaded_context_length,m.context_length,m.max_model_len,m.meta?.n_ctx,m.max_context_length].map(Number).find(n=>Number.isInteger(n)&&n>=512&&n<=MAX_CTX)||0;
@@ -72,7 +75,7 @@ export function createConnect(file,dpapi){
         .sort((a,b)=>b.at-a.at||(p.id==='gemini'?b.i-a.i:a.i-b.i)).map(m=>m.id);
       const ids=[...new Set(list)].slice(0,500);
       const info={};
-      for(const m of p.custom?[]:rows){const id=String(m?.id||'').replace(/^models\//,''),x=describe(m||{});if(x.ctx&&ids.includes(id))info[id]={ctx:x.ctx}}
+      for(const m of p.custom?[]:rows){const id=String(m?.id||'').replace(/^models\//,''),x=describe(m||{});if((x.ctx||x.efforts.length)&&ids.includes(id))info[id]=x}
       if(p.custom){
         for(const m of rows)if(ids.includes(m?.id))info[m.id]=describe(m);
         // llama.cpp reports the context it really runs with on /props, next to /v1. It describes the one loaded model.
@@ -84,11 +87,27 @@ export function createConnect(file,dpapi){
       return ids.length?{models:ids,info}:{error:p.name+' accepted the key but listed no chat models for it.',noList:true};
     }catch(e){return {error:e instanceof SyntaxError?p.name+' sent an unexpected reply.':offline(p,e)}}
   }
-  const view=()=>[...PROVIDERS.map(p=>({id:p.id,name:p.name,maker:p.maker,keys:p.keys,regions:p.regions?.map(r=>r.slice(0,2)),connected:!!saved[p.id],region:saved[p.id]?.region||'',models:saved[p.id]?.models||[],info:saved[p.id]?.info||{}})),
+  const view=()=>[...PROVIDERS.map(p=>({id:p.id,as:AS[p.id],name:p.name,maker:p.maker,keys:p.keys,regions:p.regions?.map(r=>r.slice(0,2)),connected:!!saved[p.id],region:saved[p.id]?.region||'',models:saved[p.id]?.models||[],info:saved[p.id]?.info||{},set:saved[p.id]?.set||{}})),
     ...Object.keys(saved).filter(isCustom).sort((a,b)=>+a.slice(6)-+b.slice(6)).map(id=>({id,name:saved[id].name||'Custom endpoint',maker:saved[id].base,custom:true,connected:true,hasKey:!!saved[id].enc,models:saved[id].models||[],info:saved[id].info||{},set:saved[id].set||{}}))];
 
+  // What is left on the account, for services that tell: https://api-docs.deepseek.com/api/get-user-balance
+  const credits=new Map();
+  async function credit(id){
+    const p=find(id),had=credits.get(id);if(!p?.credit||!saved[id])return {credit:null};
+    if(had&&Date.now()-had.at<15000)return had.got;
+    const got=(async()=>{
+      const key=keyOf(id);if(!key)return {credit:null};
+      try{
+        const r=await call(p,saved[id].region,key,p.credit,{signal:AbortSignal.timeout(10000)});if(!r.ok){await r.body?.cancel();return {credit:null}}
+        const d=await r.json(),rows=(Array.isArray(d?.balance_infos)?d.balance_infos:[]).map(x=>({currency:/^[A-Z]{3}$/.test(x?.currency)?x.currency:'USD',total:+x?.total_balance,granted:+x?.granted_balance||0})).filter(x=>Number.isFinite(x.total));
+        return {credit:rows.length?{ok:d.is_available!==false,rows:rows.some(x=>x.total)?rows.filter(x=>x.total):rows.slice(0,1)}:null};
+      }catch{return {credit:null}}
+    })();
+    credits.set(id,{at:Date.now(),got});return got;
+  }
   async function manage(b){
     if(b.action==='list')return {providers:view()};
+    if(b.action==='credit')return credit(String(b.id||''));
     // A custom OpenAI-compatible endpoint: any http(s) address, key optional. The address is tested by listing models;
     // when the server lists none, a model name typed here is used instead. Handled before the fixed-provider lookup,
     // because a new endpoint has no id yet.
@@ -126,7 +145,7 @@ export function createConnect(file,dpapi){
     const p=find(b.id);if(!p)return {error:'Unknown provider.'};
     // Context size and thinking for one model of a custom endpoint. 0 and '' mean automatic.
     if(b.action==='tune'){
-      const s=saved[p.id];if(!p.custom||!s.models?.includes(b.model))return {error:'Unknown model.'};
+      const s=saved[p.id];if(!s?.models?.includes(b.model))return {error:'Unknown model.'};
       const ctx=Number(b.ctx)||0,effort=String(b.effort||'');
       if(ctx&&(!Number.isInteger(ctx)||ctx<2048||ctx>(s.info?.[b.model]?.ctx||MAX_CTX)))return {error:'Choose a context size this model supports.'};
       if(effort&&!LEVELS.includes(effort))return {error:'Unknown thinking level.'};
@@ -141,7 +160,7 @@ export function createConnect(file,dpapi){
       const region=p.regions?(p.regions.find(r=>r[0]===b.region)||p.regions[0])[0]:'';
       const got=await models(p,region,key);if(got.error)return got;
       const enc=typed?dpapi('protect',key):saved[p.id].enc;if(!enc)return {error:'Windows could not encrypt the key, so it was not saved.'};
-      saved[p.id]={enc,region,models:got.models,info:got.info||{}};if(typed)cache.set(p.id,{enc,key});write();
+      saved[p.id]={enc,region,models:got.models,info:got.info||{},set:saved[p.id]?.set||{}};if(typed)cache.set(p.id,{enc,key});write();
       return {ok:true,providers:view()};
     }
     return {error:'Unknown action.'};
@@ -155,6 +174,8 @@ export function createConnect(file,dpapi){
       for(const line of lines){
         if(!line.startsWith('data:'))continue;let e;try{e=JSON.parse(line.slice(5))}catch{continue}
         if(e.type==='response.output_text.delta'&&typeof e.delta==='string')yield 'data: '+JSON.stringify({choices:[{delta:{content:e.delta}}]})+'\n\n';
+        else if(/^response\.reasoning(_summary)?_text\.delta$/.test(e.type)&&typeof e.delta==='string')yield 'data: '+JSON.stringify({choices:[{delta:{reasoning_content:e.delta}}]})+'\n\n';
+        else if(e.type==='response.completed'&&e.response?.usage){const u=e.response.usage;yield 'data: '+JSON.stringify({choices:[],usage:{prompt_tokens:u.input_tokens||0,completion_tokens:u.output_tokens||0,total_tokens:(u.input_tokens||0)+(u.output_tokens||0)}})+'\n\n'}
         else if(e.type==='response.failed'||e.type==='error'){yield 'data: '+JSON.stringify({error:{message:safe(e.response?.error?.message||e.message||'The model stopped with an error.')}})+'\n\n';return}
       }
     }
@@ -163,15 +184,18 @@ export function createConnect(file,dpapi){
   async function chat(b,res,json,nameHint=''){
     const p=find(b.id);if(!p||!saved[p.id])return json({error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'},409);
     if(typeof b.model!=='string'||!b.model||b.model.length>200)return json({error:'Choose a model.'},400);
-    if(!Array.isArray(b.messages)||!b.messages.length||b.messages.length>(p.custom?1000:20)||b.messages.some(m=>!['user','assistant'].includes(m?.role)||typeof m.content!=='string')||JSON.stringify(b.messages).length>(p.custom?12000000:200000))return json({error:'Shorten the message or start a new chat.'},400);
+    if(!Array.isArray(b.messages)||!b.messages.length||b.messages.length>1000||b.messages.some(m=>!['user','assistant'].includes(m?.role)||typeof m.content!=='string')||JSON.stringify(b.messages).length>12000000)return json({error:'Shorten the message or start a new chat.'},400);
     const key=keyOf(p.id);if(!key&&!p.custom)return json({error:'Windows could not read the saved '+p.name+' key. Add it again in Connect an AI.'},409);
-    const effort=p.custom&&saved[p.id].set?.[b.model]?.effort;
+    const pics=b.images===undefined?[]:b.images;if(!Array.isArray(pics)||pics.length>3||pics.some(x=>typeof x!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+=*$/.test(x)))return json({error:'Those pictures cannot be sent.'},400);
+    const effort=saved[p.id].set?.[b.model]?.effort;
     const stop=new AbortController();res.once('close',()=>stop.abort());
     const messages=[{role:'system',content:nameHint+'You are '+b.model+' by way of '+p.name+', in Tandem. '+ABOUT+' Text only: you cannot open files, run commands or see the screen, so do not claim to.'},...b.messages.map(({role,content})=>({role,content}))];
+    // Pictures go with the newest message, in the form each service expects.
+    if(pics.length){const last=messages.at(-1);last.content=p.responses?[{type:'input_text',text:last.content},...pics.map(x=>({type:'input_image',image_url:x}))]:[{type:'text',text:last.content},...pics.map(url=>({type:'image_url',image_url:{url}}))]}
     try{
       const r=await call(p,saved[p.id].region,key,p.responses?'/responses':'/chat/completions',{method:'POST',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(600000)]),
-        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages,...(effort?{reasoning_effort:effort}:{})})});
-      if(!r.ok)return json({error:await problem(p,r,key)},502);
+        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages,...(AS[p.id]?{stream_options:{include_usage:true}}:{}),...thinkBody(p,effort)})});
+      if(!r.ok)return json({error:await problem(p,r,key)+(pics.length&&[400,404,415,422].includes(r.status)?' This model may not be able to see pictures.':'')},502);
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
       await pipeline(p.responses?Readable.from(fromResponses(r.body)):Readable.fromWeb(r.body),res);
     }catch(e){
@@ -191,11 +215,22 @@ export function createConnect(file,dpapi){
     const p=find(id);if(!p||!saved[p.id])return {error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'};
     if(route!==(p.responses?'/responses':'/chat/completions'))return {error:p.name+' cannot be used this way.'};
     const key=keyOf(p.id);if(!key&&!p.custom)return {error:'Windows could not read the saved '+p.name+' key. Add it again in Connect an AI.'};
-    const effort=p.custom&&saved[p.id].set?.[model]?.effort;
+    const effort=!p.responses&&saved[p.id].set?.[model]?.effort;
     try{
-      const r=await call(p,saved[p.id].region,key,route,{method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(900000)]),body:JSON.stringify({...body,model,...(p.responses?{store:false}:{}),...(effort?{reasoning_effort:effort}:{})})});
+      const r=await call(p,saved[p.id].region,key,route,{method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(900000)]),body:JSON.stringify({...body,model,...(p.responses?{store:false}:thinkBody(p,effort)),...(AS[p.id]&&effort!=='none'&&body.max_tokens?{max_tokens:Math.max(body.max_tokens,32768)}:{})})}); // Thinking counts toward the answer's length there.
       return r.ok?{response:r}:{error:await problem(p,r,key)};
     }catch(e){return {error:offline(p,e)}}
   }
-  return {manage,chat,limits,forward};
+  // Asks every connected service for its models again, so new ones appear without connecting again. An unreachable one keeps its list.
+  async function refresh(){
+    let changed=false;
+    await Promise.all(Object.keys(saved).map(async id=>{
+      const p=find(id);if(!p||p.fixed)return;const key=keyOf(id);if(!key&&!p.custom)return;
+      const got=await models(p,saved[id]?.region,key).catch(()=>({}));if(!got.models?.length||!saved[id])return;
+      const info={...saved[id].info,...got.info};if(JSON.stringify([saved[id].models,saved[id].info||{}])===JSON.stringify([got.models,info]))return;
+      saved[id].models=got.models;saved[id].info=info;changed=true;
+    }));
+    if(changed)write();return changed;
+  }
+  return {manage,chat,limits,forward,refresh};
 }

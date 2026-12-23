@@ -43,7 +43,7 @@
  #funAI aside header{grid-column:1/-1}
  #funAI section{display:flex;gap:6px;min-width:0}
  #funAI section button{width:auto;max-width:150px;flex:none;margin:0}
- #funAI i{width:25px;height:25px;font-size:15px}
+ #funAI i{width:25px;height:26px;font-size:15px}
  #funAI strong{font-size:17px}
  #funAI button{padding:6px 8px}
  #funAI [data-add]{font-size:0}

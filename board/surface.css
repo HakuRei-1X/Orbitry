@@ -8,7 +8,7 @@
 .panel.agent>.meta,.panel.agent>.meters {min-width:0}
 #app {grid-template-rows:56px minmax(0,1fr);row-gap:6px;}
 #app .top {margin:8px 0 0;padding-inline:10px;border:1px solid transparent;border-radius:var(--panel-radius);min-width:0}
-#app .top .clock {color:#bbde85}
+#app .top .clock {color:rgb(var(--acc))}
 #app .top .status {min-width:0}
 .panel .tab{font-weight:500}
 .panel .tab.on{font-weight:600}
@@ -26,8 +26,8 @@
 
 
 #app .top,#app .panel:not(.busy),#app :is(.pk,.send,.clock){box-shadow:none}
-#app .top .clock{background:#bbde8511;border-color:#bbde8536}
-#app .top .clock:hover{background:#bbde851b}
+#app .top .clock{background:rgba(var(--acc),.07);border-color:rgba(var(--acc),.22)}
+#app .top .clock:hover{background:rgba(var(--acc),.12)}
 .themes button{border-radius:var(--r,4px)}
 .themes button svg{border-radius:3px}
 @supports (backdrop-filter:blur(10px)){
@@ -44,7 +44,7 @@
   .liquid .side{--material:rgba(20,20,23,.83)}
   .liquid #app .top{--material:rgba(21,21,24,.78)}
   .liquid .pop,.liquid .pmenu,.liquid .cmenu,.liquid .appmenu,.liquid dialog:not(:has(.archMessages)){
-    --material:rgba(30,30,33,.95);box-shadow:0 8px 24px #0003;border-color:#ffffff1c;backdrop-filter:blur(24px)
+    --material:rgb(30,30,33);box-shadow:0 8px 24px #0003;border-color:#ffffff1c;backdrop-filter:none
   }
   .liquid .ahead .folder{background:#ffffff08;flex-basis:auto}
   .liquid .panel .tabHint{background:rgba(26,26,29,.72)}
@@ -97,7 +97,7 @@
 .resizable .resizeEdge:is(.e,.ne,.se){left:auto}
 
 .agent .garnish{top:-26px;height:32px}
-.cxComposer .garnish{top:-21px;height:27px}
+.cxComposer .garnish{top:-21px;height:28px}
 .pane.disp.on{min-width:0;grid-template-columns:minmax(0,1fr)}
 .pane.disp :is(.dbar,.dactions,.dview){min-width:0}
 @media(max-height:680px){
@@ -108,6 +108,11 @@
 @media(prefers-reduced-motion:reduce){#wave,.clock i{animation:none}}
 #wall{position:fixed;inset:0;pointer-events:none;overflow:hidden;opacity:0}
 #wall img,#wall video,#wall canvas{width:100%;height:100%;object-fit:cover}
+/* The desktop app shows the scene underneath the page: everything behind the panels is see-through. */
+html.nativeWall:not(.atHome),html.nativeWall:not(.atHome) body{background:transparent!important}
+html.nativeWall #sky{display:none}
+html.nativeWall #wall{opacity:1!important;filter:none!important;transform:none!important;background:rgba(13,14,16,calc(1 - var(--wall-on,1)))}
+html.nativeWall.liquid #app :is(.top){backdrop-filter:none!important}
 .live #wave{visibility:hidden;animation-play-state:paused}
 /* Keep scene detail in the big reading areas. No second dark sheet over a panel. */
 .live #app .panel.agent,.live #app .panel.side{
@@ -165,7 +170,7 @@
 
 @container(max-width:435px){
   #app .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 21px;padding-block:5px}
-  #app .tabs .tab{justify-content:center;padding-inline:2px;font-size:11.5px!important;height:26px}
+  #app .tabs .tab{justify-content:center;padding-inline:2px;font-size:12px!important;height:26px}
   #foldLog{grid-column:5;grid-row:1/span 4;align-self:start}
 }
 @container(max-width:350px){
@@ -180,7 +185,7 @@
   #app .top{gap:4px}
   #app .top :is(#dcName,#ghName,#phName,.kbd,.sub){display:none}
 }
-#wallpaperBtn{margin-top:13px;padding:0 11px;height:35px;width:100%;justify-content:space-between;background:#ffffff07;font-size:13px}
+#wallpaperBtn{margin-top:13px;padding:0 11px;height:34px;width:100%;justify-content:space-between;background:#ffffff07;font-size:13px}
 #wallpaperBtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:55%;color:var(--dim);font-weight:400}
 #pop:has(.themes){scrollbar-gutter:stable}
 #pop:has(.themes) .motionSetting{cursor:pointer;color:#ced0d7;font-size:13px;margin-top:10px}
@@ -196,8 +201,13 @@
 #wallPicker .wlist button[aria-pressed=true]{border-color:#e9edf3;box-shadow:0 0 0 1px #e9edf3}
 #wallPicker .wlist canvas{display:block;width:100%;background:#2a2b30;border-radius:4px;aspect-ratio:16/9}
 #wallPicker .wlist small{position:absolute;top:9px;right:10px;font:500 10px var(--sans);color:white;background:#151619be;border-radius:var(--r,4px);padding:2px 5px}
-#wallPicker .wlist span{font-size:12.5px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 5px 3px}
-#wallPicker .wfoot{font-size:12.5px;color:#bfc1c9}
+#wallPicker .wlist[hidden],#wallPicker [hidden]{display:none}
+#wallPicker .wshop i{position:absolute;left:4px;right:4px;bottom:0;height:3px;background:rgb(var(--acc));transform:scaleX(0);transform-origin:0 50%;transition:transform .25s ease-out;opacity:0}
+#wallPicker .wshop .getting i{opacity:1}
+#wallPicker .wshop .owned small::before{content:'✓ '}
+#wallCount{margin-right:auto}
+#wallPicker .wlist span{font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 5px 3px}
+#wallPicker .wfoot{font-size:13px;color:#bfc1c9}
 #wallPicker .wfoot output{display:inline-block;min-width:32px;font-variant-numeric:tabular-nums}
 #wallPicker input[type=range]{width:100px;accent-color:#d4d6da}
 #wallPicker .btn{color:var(--fg)}
@@ -237,14 +247,14 @@
 #goHome:hover{color:rgb(var(--acc))}
 #tHome[hidden]{display:none}
 
-#tHome{position:fixed;inset:52px 0 0;z-index:10;overflow:auto;background:#131311;color:#f6f4ee;font:15px "Segoe UI",sans-serif;--ember:#ff8248}
+#tHome{position:fixed;inset:52px 0 0;z-index:10;overflow:auto;background:#131311;color:#f6f4ee;font:15px var(--sans);--ember:#ff8248}
 
 .homeCore{box-sizing:border-box;width:min(84%,1220px);min-height:100%;margin:auto;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(26px,6vh,74px) 0 24px;gap:30px}
 .homeMain{flex:1;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:center;gap:7vw}
 .homeMain h1{display:flex;align-items:center;gap:.22em;color:inherit;margin:0;font:650 min(9.6vw,138px)/1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.052em}
 .homeMain h1 svg{width:.77em;fill:var(--ember);flex:none;transform:translateY(.05em)}
 .homeMain nav{display:grid;border-top:1px solid #403f3b}
-#tHome button{display:flex;align-items:center;gap:16px;text-align:left;font:500 clamp(16px,1.35vw,21px) "Segoe UI",sans-serif;color:#e5e3dc;padding:0 5px;height:clamp(54px,8vh,78px);border:0;border-bottom:1px solid #403f3b;border-radius:0;background:none;box-shadow:none;cursor:pointer}
+#tHome button{display:flex;align-items:center;gap:16px;text-align:left;font:500 clamp(16px,1.35vw,21px) var(--sans);color:#e5e3dc;padding:0 5px;height:clamp(54px,8vh,78px);border:0;border-bottom:1px solid #403f3b;border-radius:0;background:none;box-shadow:none;cursor:pointer}
 #tHome button svg{width:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 #tHome button:first-child,#tHome button:hover,#tHome button:focus-visible{color:var(--ember)}
 #tHome button:focus-visible{outline:1px solid var(--ember);outline-offset:4px}
@@ -316,7 +326,7 @@
 @keyframes lcPulse{0%,50%{opacity:1}51%,100%{opacity:.2}}
 
 #localChat [data-family=qwen]{--modelColor:#b4a1ff}
-#localChat [data-family=deepseek]{--modelColor:#80baff}
+#localChat [data-family=deepseek]{--modelColor:rgb(var(--acc))}
 #localChat [data-family] b{color:var(--modelColor,rgb(var(--acc)))}
 #localChat article b span{display:inline-block;margin-right:7px;font:18px/1 system-ui;vertical-align:middle}
 @media(prefers-reduced-motion:no-preference){
@@ -372,13 +382,25 @@ html.tandemIdle .garnish *,html.tandemIdle .mark *,html.tandemIdle .clock i,html
 #wallPicker .wlist button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
 #wallPicker .wlist button[aria-pressed=true]::after{content:'✓';position:absolute;top:8px;left:8px;border-radius:var(--r,4px);background:var(--fg);color:var(--page);width:21px;height:21px;display:grid;place-items:center}
 #wallPicker .wlist canvas{height:auto;min-width:0}
-.wallMixer>div:first-of-type,.tandemKeys div{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:14px 0}
-.wallMixer input{min-width:0;flex:1;accent-color:rgb(var(--acc));cursor:pointer}
-.wallMixer button{min-width:74px}
-.wallMixer output{width:4ch;text-align:right;font:13px var(--mono)}
-.wallMixer strong{font:500 13px var(--sans)}
-.wallMixer .acnote{margin-top:6px}
-#boardKeys{width:100%;height:35px;margin:10px 0;justify-content:space-between}
+.tandemKeys div{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:14px 0}
+.pop:has(.wallMixer){width:276px!important;min-width:0!important}
+.pop .wallMixer h4{margin:0}
+.wallMixer>div{display:flex;align-items:center;gap:12px;margin-top:12px}
+.wallMixer label{flex:1;min-width:0;cursor:pointer}
+.wallMixer span{display:flex;flex:1;align-items:center;justify-content:space-between;color:var(--mn-text);font:500 13px var(--sans)}
+.wallMixer :is(output,small){width:auto;color:var(--mn-dim);font:500 12px var(--sans);font-variant-numeric:tabular-nums}
+.wallMixer button{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--r,4px);background:var(--mn-hover);color:var(--mn-dim);cursor:pointer}
+.wallMixer button:hover:not(:disabled){background:#ffffff22}
+.wallMixer button[data-muted=false]{color:rgb(var(--acc))}
+.wallMixer button[data-muted=false] .soundOff,.wallMixer button[data-muted=true] .soundOn{display:none}
+.wallMixer :is(button,input):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}
+.wallMixer input{appearance:none;display:block;width:100%;height:18px;margin:2px 0 0;background:none;border-radius:var(--r,4px);cursor:pointer}
+.wallMixer input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgb(var(--acc)) var(--at,0%),#ffffff24 0)}
+.wallMixer input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff}
+.wallMixer :disabled{opacity:.45;cursor:default}
+.wallMixer p{margin:12px 0 0;color:var(--mn-dim);font:12px/1.4 var(--sans)}
+.wallMixer p:empty{display:none}
+#boardKeys{width:100%;height:34px;margin:10px 0;justify-content:space-between}
 dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 .tandemKeys div{font-size:13px}
 .tandemKeys kbd{font:12px var(--mono);color:var(--dim)}
@@ -418,12 +440,12 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 
 .msgBadge{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font:600 11px/1.45 system-ui,sans-serif;padding:2px 8px;border-radius:var(--r-lg,6px);color:#d9dae1;background:#303139}
 .msgBadge:before{content:"";box-sizing:border-box;width:8px;height:8px;border-radius:50%;background:currentColor}
-.msgBadge.current{background:#123d36;color:#85f2ce}
+.msgBadge.current{background:rgba(var(--acc),.16);color:rgb(var(--acc))}
 .msgBadge.queued{background:#443318;color:#ffcf78}
 .msgBadge.queued:before{background:transparent;border:1.5px solid currentColor;border-radius:2px;transform:rotate(45deg);width:7px;height:7px;margin-right:1px}
 .msgBadge:is(.cancelled,.stopped){background:#42272f;color:#ffa7ad}
 .msgBadge:is(.cancelled,.stopped):before{content:"×";font:600 15px/10px system-ui;background:none;height:12px;width:10px}
-#app .chat .m.user.current .bub{background:#143630f5;border:1px solid #438c79;border-inline-end:3px solid #70dfb9;color:#ebfff8}
+#app .chat .m.user.current .bub{background:color-mix(in srgb,rgb(var(--acc)) 18%,#15161a);border:1px solid rgba(var(--acc),.45);border-inline-end:3px solid rgb(var(--acc));color:var(--fg)}
 #app .chat .m.user.queued .bub{background:#372c1ef5;border:1px dashed #ce994d;color:#fff0d2}
 #app .chat .m.user:is(.cancelled,.stopped) .bub{color:#c6c3cb;background:#24242bee;border:1px solid #524750}
 .m.user:is(.cancelled,.stopped) .shots img{filter:grayscale(.85);opacity:.7}
@@ -449,7 +471,7 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 #spaces svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
 #spaces button:hover{color:var(--fg);background:#ffffff0a}
 #spaces button[aria-pressed=true]{color:#ffb599;background:#ea83521e}
-#spaces [data-space=local][aria-pressed=true]{color:#8cdecf;background:#62ceb41c}
+#spaces [data-space=local][aria-pressed=true]{color:rgb(var(--acc));background:rgba(var(--acc),.12)}
 #spaces button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 #app .top{gap:8px;padding:0 5px}
 #app .top #viewTabs{background:none;border:0;border-left:1px solid var(--line2);border-radius:0;padding-left:9px}
@@ -505,7 +527,7 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 #tHome .homeMain nav{border-color:#ffffff22}
 #tHome .homeMain nav>button{height:auto;padding:clamp(14px,3vh,32px) 10px;letter-spacing:-.02em;border-color:#ffffff22;font-size:clamp(21px,2vw,30px);color:#f3f3f5}
 #tHome .homeMain nav>button svg{width:32px;color:#ffa47f}
-#tHome .homeMain nav>[data-go=local] svg{color:#87dfcd}
+#tHome .homeMain nav>[data-go=local] svg{color:rgb(var(--acc))}
 #tHome .homeMain nav>button small{display:block;font:14px var(--sans);color:#b6b5be;letter-spacing:0;margin-top:4px}
 #tHome .homeMain nav>button:is(:hover,:focus-visible){background:#ffffff08}
 #tHome .homeExtras{display:flex;gap:18px;flex-wrap:wrap;padding-top:14px}
@@ -531,18 +553,18 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 #tHome .homeCore{width:min(88%,1080px);padding:clamp(24px,6vh,65px) 0 20px;gap:26px}
 #tHome .homeMain{display:flex;flex-direction:column;align-items:stretch;gap:24px;flex:0 1 auto}
 #tHome .homeMain h1{font-size:clamp(30px,3vw,44px);letter-spacing:-.035em;justify-content:space-between}
-#tHome time{font:14px "Segoe UI";color:#aaaeb5;letter-spacing:0}
+#tHome time{font:14px var(--sans);color:#aaaeb5;letter-spacing:0}
 #tHome .homeMain nav{grid-template-columns:1fr 1fr;gap:18px;border:0}
 #tHome .homeMain nav>button{border:1px solid #36383e;background:#202226;border-radius:var(--r-lg,6px);padding:26px;font-size:24px}
 #tHome .homeMain nav>button:hover{background:#292c31;border-color:#585b63}
 #tHome .homeMain nav>button svg{width:44px;padding:9px;background:#382c27;border-radius:var(--r-lg,6px)}
 #tHome .homeMain nav>[data-go=local] svg{background:#203632}
 #tHome .homeShelf{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:6%;margin-top:12px}
-#tHome h2{font:600 17px "Segoe UI";margin:0 0 10px}
+#tHome h2{font:600 17px var(--sans);margin:0 0 10px}
 #tHome .homeExtras{display:grid;gap:0;padding:0}
 #tHome .homeShelf button{width:100%;height:clamp(44px,6.7vh,60px);font-size:15px;color:#e0e1e4;border:0;border-bottom:1px solid #303237;gap:14px}
 #tHome .homeShelf button:hover{background:#ffffff08;color:white}
-#tHome .homeShelf b{font:500 13px "Segoe UI";color:#9dc5ff;width:54px;flex:none}
+#tHome .homeShelf b{font:500 13px var(--sans);color:rgb(var(--acc));width:54px;flex:none}
 #tHome .homeShelf [data-agent=claude] b{color:#ffa57e}
 #tHome .homeShelf span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #tHome .homeShelf small,#tHome .homeExtras button:after{margin-left:auto;color:#9ca0a8;white-space:nowrap}
@@ -588,8 +610,8 @@ html:is(.still,.tandemIdle,.paused) .homeWord>div{animation-play-state:paused}
 
 
 
-@keyframes localFloat{0%,55%{opacity:1;animation-timing-function:steps(3)}75%,90%{opacity:.35;animation-timing-function:steps(3)}100%{opacity:1}}
-@keyframes localSignal{0%,55%{opacity:1;animation-timing-function:steps(3)}75%,90%{opacity:.35;animation-timing-function:steps(3)}100%{opacity:1}}
+@keyframes localFloat{0%,50%,100%{opacity:1}80%{opacity:.35}}
+@keyframes localSignal{0%,50%,100%{opacity:1}80%{opacity:.35}}
 
 ﻿/* Home shares the sidebar's flat surface. */
 html body #tHome{background:var(--rail);color:#ededf0;--homeInk:var(--wall-acc,225,225,230);--ember:rgb(var(--homeInk))}

@@ -9,9 +9,11 @@ import {createLocalHistory} from './local-history.mjs';
 import {createChatLog} from './chat-log.mjs';
 import {createLearned} from './learn.mjs';
 import {createHarness,findOmp} from './harness.mjs';
+import {closedCommand,codexLock,named} from './private.mjs';
+import {RISKY,createAllow} from './allow.mjs';
 import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
-import {extraTurn,extraPrompt,extrasBusy} from './extras.mjs';
+import {extraTurn,extraPrompt,extrasBusy,editDiff} from './extras.mjs';
 import {createJobs} from './jobs.mjs';
 import {createOpencode} from './opencode.mjs';
 const jobs=createJobs();
@@ -79,6 +81,8 @@ function readCfg() {
   } catch {}
   return cfg;
 }
+// A chat without a project folder works in an empty folder of its own, never in whichever project was used last.
+const noFolder = () => { const d = path.join(process.env.LOCALAPPDATA || HOME, 'Tandem', 'no-folder'); fs.mkdirSync(d, { recursive: true }); return d; };
 const splitArgs = s => (s.match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/^"|"$/g, ''));
 const readText = f => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, ''); } catch { return ''; } };
 const writeText = (f, s) => { try { fs.writeFileSync(path.join(ROOT, f), s); } catch {} };
@@ -108,15 +112,39 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Local llama.cpp models that can drive Claude Code / Codex, through the gateway in localproxy.mjs.
 const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
-const harness=createHarness({dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
+const harness=createHarness({allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const opencode=createOpencode({exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
-const CLAUDE_MODELS = [
-  { id: '', label: 'Default' }, { id: 'claude-opus-5-6', label: 'Opus 5.6' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }, { id: 'claude-fable-5-2', label: 'Fable 5.2' },
-];
+// Claude Code saves the models it knows in ~/.claude.json, so new ones appear here by themselves. These are only the ones to start from.
+const CLAUDE_KNOWN = ['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
+let claudeSeen = { at: -1, list: [] };
+function claudeModels() {
+  const file = path.join(process.env.CLAUDE_CONFIG_DIR || HOME, '.claude.json');
+  let at = 0; try { at = fs.statSync(file).mtimeMs; } catch {}
+  if (at === claudeSeen.at) return claudeSeen.list;
+  let saved = {}; try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { if (claudeSeen.list.length) return claudeSeen.list; }
+  const offers = Array.isArray(saved.additionalModelOptionsCache) ? saved.additionalModelOptionsCache : [], byName = new Map();
+  for (const id of new Set([...CLAUDE_KNOWN, ...Object.keys(saved.additionalModelCostsCache || {}), ...offers.map(o => o?.value)])) {
+    const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(String(id)); if (!m) continue;
+    if (!byName.has(m[1])) byName.set(m[1], []);
+    byName.get(m[1]).push({ id, big: +m[2], small: +(m[3] || 0), label: m[1][0].toUpperCase() + m[1].slice(1) + ' ' + m[2] + (m[3] ? '.' + m[3] : '') });
+  }
+  const order = ['opus', 'sonnet', 'haiku', 'fable'], rank = n => (order.indexOf(n) + 1) || 99, list = [{ id: '', label: 'Default' }];
+  // The newest of each family and the one before it.
+  for (const n of [...byName.keys()].sort((x, y) => rank(x) - rank(y))) {
+    const all = byName.get(n).sort((x, y) => y.big - x.big || y.small - x.small);
+    for (const { id, label, big } of all.slice(0, 2)) {
+      if (big !== all[0].big) continue;
+      // Claude Code says so itself when it is too old for a model.
+      const old = offers.find(o => o?.disabled && String(o.label).startsWith(label + ' ')), needs = /(\d+\.\d+\.\d+)/.exec(old?.description || '')?.[1];
+      list.push({ id, label, ...(needs ? { needs } : {}) });
+    }
+  }
+  claudeSeen = { at, list }; return list;
+}
+const modelLists = () => ({ codex: [...codexModels().list, ...localModelList()], claude: [...claudeModels().map(m => ({ efforts: CLAUDE_EFFORTS, ...m })), ...localModelList()] });
 
 // ---------- state ----------
 const STATE_FILE = path.join(HERE, 'state.json');
@@ -651,7 +679,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
     policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key };
-  const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,kind,extra:splitArgs(cfg.claude_args)};
+  const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
   if (!isolated && memDir===path.join(HERE,'memory')) {
     options.memDir=memDir;
@@ -712,11 +740,8 @@ const RULES_FILE=path.join(HERE,'allow-rules.json');
 let allowRules={}; try{allowRules=JSON.parse(fs.readFileSync(RULES_FILE,'utf8'))||{};}catch{}
 // Always allow covers every command of that agent in that project, except risky ones,
 // which keep asking: deleting files, git push/reset/clean, disk, registry, permissions and shutdown.
-const RISKY_WORDS=/(^|[\s;&|("'\/])(rm|del|erase|rmdir|rd|remove-item|ri|format|format-volume|diskpart|shutdown|restart-computer|stop-computer|reg|takeown|icacls|cacls|sudo|runas|clear-content|bcdedit|vssadmin|wbadmin|cipher|schtasks|sc|net|netsh|wmic|taskkill|stop-process|kill|iex|invoke-expression|set-executionpolicy|set-mppreference|add-mppreference|start-process|new-service|set-service|set-itemproperty|new-itemproperty|remove-itemproperty|disable-computerrestore|mshta|rundll32|regsvr32|certutil|bitsadmin)(\.exe)?(?=$|[\s;&|)"'])/i;
 // Also: git push/reset/clean/checkout -- / rebase (even with -C dir), publishing, encoded or downloaded-and-run scripts,
 // registry hives, Defender/firewall, and overwriting files with > or Set-Content outside a pipe to a log.
-const RISKY_MORE=/\bgit\b(\s+-C\s+\S+)?(\s+-c\s+\S+)*\s+(push|reset|clean|rebase|checkout\s+--|restore|branch\s+-D|filter-branch|gc\s+--prune)|\b(npm|pnpm|yarn)\s+publish|\bgh\s+(release|repo\s+delete|pr\s+merge)|-(e|en|enc|encodedcommand)\s+[A-Za-z0-9+\/=]{20,}|\b(iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(iex|sh|bash|powershell|pwsh|cmd)|\b(HKLM|HKCU|HKEY_)|Defender|MpPreference|firewall|\b(set-content|out-file|move-item|mv)\b/i;
-const RISKY={test:c=>RISKY_WORDS.test(c)||RISKY_MORE.test(c)};
 // File paths an edit request touches (Claude JSON input or Codex change list).
 function editPaths(details){
   const out=[],re=/"(?:file_path|notebook_path|path)"\s*:\s*"((?:[^"\\]|\\.)+)"/g;let m;
@@ -758,6 +783,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
     return;
   }
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
+  if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
   const rule=ruleFor(title,cmd,details,agentCwd(a));
   if (a.run.policy.source!=='discord' && ruleAllowed(allowRules[ruleKey(a)]||[],rule)) { autoNote(a,rule.label); return answer(true); }
   const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label};
@@ -792,6 +818,17 @@ function saveSession(a, id) {
   a.sessionId=id; writeText(a.sessFile,id); emitAgent(a); emit({t:'sessions'});
 }
 
+// The changed lines of an edit, kept with its step so the chat can show them.
+const codeOf = d => d ? { add: d.add, del: d.del, diff: clean(d.diff, 12000) } : {};
+function codexDiff(changes) {
+  const text = (changes || []).map(ch => {
+    const kind = ch.kind?.type || ch.kind, d = String(ch.diff || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
+    const body = d.includes('@@ ') ? d.slice(d.indexOf('@@ ')) : kind === 'add' || kind === 'delete' ? '@@ -' + (kind === 'add' ? '0,0 +1 @@\n' : '1 +0,0 @@\n') + d.split('\n').map(l => (kind === 'add' ? '+' : '-') + l).join('\n') : '';
+    return body && ((changes.length > 1 ? 'diff --git a/' + ch.path + ' b/' + ch.path + '\n' : '') + body);
+  }).filter(Boolean).join('\n');
+  const n = c => text.split('\n').filter(l => l[0] === c).length;
+  return text ? { add: n('+'), del: n('-'), diff: text } : null;
+}
 function claudeEvent(a, o) {
   const r = a.run;
   switch (o.type) {
@@ -814,7 +851,7 @@ function claudeEvent(a, o) {
           const inp = c.input || {}; let arg = inp.file_path || inp.command || inp.pattern || inp.description || inp.url || inp.query || '';
           if (typeof arg === 'string') arg = arg.split(ROOT + path.sep).join('').split(ROOT).join('');
           const files = inp.file_path && /^(Edit|Write|NotebookEdit)$/.test(c.name) ? [inp.file_path] : [];
-          r.cmds.set(c.id, addCmd(a, { kind:c.name, files, text:c.name+(arg?'  '+arg:'') }));
+          r.cmds.set(c.id, addCmd(a, { kind:c.name, files, text:c.name+(arg?'  '+arg:''), ...codeOf(editDiff(c.name, inp, agentCwd(a))) }));
         }
       }
       if(m.usage&&m.id){
@@ -918,7 +955,7 @@ function codexNotification(a, method, data) {
     Object.defineProperties(c,{live:{value:'',writable:true},ticker:{value:null,writable:true}});
   }
   if(!completed)return;
-  c.text=clean(tool.text); if(tool.files)c.files=tool.files;
+  c.text=clean(tool.text); if(tool.files)c.files=tool.files; if(item.type==='fileChange')Object.assign(c,codeOf(codexDiff(item.changes)));
   const problem=['failed','declined','denied','cancelled'].includes(item.status)||item.success===false||item.exitCode!=null&&item.exitCode!==0;
   const detail=item.aggregatedOutput || item.error?.message || item.failure ||
     (item.type==='fileChange'?item.changes?.map(ch=>ch.path+'\n'+(ch.diff||'')).join('\n'):null) ||
@@ -1135,7 +1172,7 @@ function claudeUsageCheck() {
   const kill = setTimeout(() => { try { spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }); } catch {} }, 60000);
   p.on('close', () => { a.checking = false; clearTimeout(kill); });
 }
-let lastMiniPoll = 0;
+let lastMiniPoll = 0, miniState = null; // What the small window shows, as the page last described it.
 setInterval(() => {
   const now = Date.now();
   // windows that have reset since the last reading drop to 0 without waiting for a new reading
@@ -1415,18 +1452,29 @@ function newChat(a,cwd,name,branch) {
 
 // ---------- GitHub: status, and publishing only with the user's approval ----------
 const run = (cmd, args, cwd) => new Promise(res => { let p; try { p = spawn(cmd, args, { cwd, windowsHide: true }); } catch (e) { return res({ code: -1, out: '', err: e.message }); } let out = '', err = ''; p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d); p.on('error', e => res({ code: -1, out: '', err: e.message })); p.on('close', code => res({ code, out: out.trim(), err: err.trim() })); });
+// A question to git or gh that gives up instead of waiting forever. A stuck one used to hold a connection open until the page had none left.
+const brief = (cmd, args, cwd, ms = 8000) => new Promise(res => { try { cp.execFile(cmd, args, { cwd, windowsHide: true, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 16 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GH_PROMPT_DISABLED: '1' } }, (e, out) => res({ code: !e ? 0 : e.code === 'ENOENT' ? -1 : 1, late: !!e?.killed, out: String(out || '').trim() })); } catch { res({ code: -1, out: '' }); } });
 async function repoInfo(cwd) {
   if (!cwd || !fs.existsSync(cwd)) return { cwd, repo: false };
-  const top = await run('git', ['rev-parse', '--show-toplevel'], cwd); if (top.code) return { cwd, repo: false };
-  const [br, remote, st, ab, last] = await Promise.all([run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], cwd), run('git', ['remote', 'get-url', 'origin'], cwd), run('git', ['status', '--porcelain'], cwd), run('git', ['rev-list', '--left-right', '--count', '@{u}...HEAD'], cwd), run('git', ['log', '-1', '--format=%s'], cwd)]);
-  const parts = ab.code ? [0, 0] : ab.out.split(/\s+/).map(Number);
-  let ahead = parts[1]; if (ab.code) { const c = await run('git', ['rev-list', '--count', 'HEAD'], cwd); ahead = c.code ? 0 : +c.out; }
-  return { cwd, repo: true, top: top.out.replace(/\//g, path.sep), branch: br.out, remote: remote.code ? '' : remote.out, dirty: st.out ? st.out.split('\n').length : 0, ahead, behind: parts[0], upstream: !ab.code, last: last.out };
+  const top = await brief('git', ['rev-parse', '--show-toplevel'], cwd); if (top.code) return { cwd, repo: false, late: top.late };
+  // One status call says what used to take four.
+  const [st, remote, last] = await Promise.all([brief('git', ['status', '--porcelain=v2', '--branch'], cwd, 12000), brief('git', ['remote', 'get-url', 'origin'], cwd), brief('git', ['log', '-1', '--format=%s'], cwd)]);
+  const lines = st.out.split('\n'), head = k => lines.find(l => l.startsWith('# branch.' + k + ' '))?.slice(k.length + 10) || '', ab = head('ab').match(/\+(\d+) -(\d+)/);
+  let ahead = ab ? +ab[1] : 0; if (!ab) { const c = await brief('git', ['rev-list', '--count', 'HEAD'], cwd); ahead = c.code ? 0 : +c.out; }
+  return { cwd, repo: true, top: top.out.replace(/\//g, path.sep), branch: head('head'), remote: remote.code ? '' : remote.out, dirty: lines.filter(l => l && !l.startsWith('#')).length, ahead, behind: ab ? +ab[2] : 0, upstream: !!ab, last: last.out, late: st.late };
 }
-let ghLogin = null, ghChecked = 0;
-async function ghStatus(force) {
-  if (!force && Date.now() - ghChecked < 60000) return ghLogin;
-  const r = await run('gh', ['api', 'user', '--jq', '.login']); ghChecked = Date.now(); ghLogin = r.code === 0 && r.out ? r.out : (r.code === -1 ? undefined : null); return ghLogin;
+let ghLogin = null, ghChecked = 0, ghAsking = null;
+function ghStatus(force) {
+  if (!force && ghChecked && Date.now() - ghChecked < 300000) return Promise.resolve(ghLogin);
+  return ghAsking ||= brief('gh', ['api', 'user', '--jq', '.login'], undefined, 10000).then(r => { if (!r.late) ghLogin = r.code === 0 && r.out ? r.out : r.code === -1 ? undefined : null; ghChecked = Date.now(); ghLate = !!r.late; return ghLogin; }).finally(() => { ghAsking = null; });
+}
+// The GitHub menu opens with what is already known. Looking again happens on its own, one at a time, and the page is told when it is done.
+let ghLate = false, ghKnown = null, ghLook = null;
+function ghRefresh(force) {
+  return ghLook ||= (async () => {
+    const cwds = [...new Set([agentCwd(agents.codex), agentCwd(agents.claude)])], [login, ...repos] = await Promise.all([ghStatus(force), ...cwds.map(repoInfo)]);
+    ghKnown = { gh: login !== undefined, login, repos, late: ghLate, at: Date.now() };emitLocal({ t: 'github', ...ghKnown });
+  })().catch(() => {}).finally(() => { ghLook = null; });
 }
 const versions = createVersions({ run });
 const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
@@ -1646,7 +1694,7 @@ function discordModelCommand(text) {
   const [,k,id,extra] = text.toLowerCase().trim().split(/\s+/);
   const models = {
     codex: [...new Set([DISCORD_MODELS.codex, ...codexModels().list.filter(x=>x.id && (!x.efforts?.length || x.efforts.includes('low'))).map(x=>x.id)])],
-    claude: ['haiku','sonnet','opus',...CLAUDE_MODELS.map(x=>x.id).filter(Boolean)]
+    claude: ['haiku','sonnet','opus',...claudeModels().map(x=>x.id).filter(Boolean)]
   };
   const display = key => AG[key] + ' · ' + discordModel(key) + ' / low\n' + models[key].join(', ');
   if (!k) return display('codex') + '\n' + display('claude') + '\n`!model <codex|claude> <model|default>` or `!model reset`';
@@ -1824,7 +1872,15 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'})[path.extname(file)]);
     return fs.createReadStream(file).pipe(res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if(req.method==='GET'&&url.pathname.startsWith('/plugin-art/')){
+    const p=await (await import('./library.mjs')).picture(url.pathname.slice(12));if(!p)return json({},404);
+    res.writeHead(200,{'content-type':p.type,'cache-control':'private, max-age=604800','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; sandbox"});return res.end(p.data);
+  }
+  if(req.method==='GET'&&/^\/fonts\/[a-z0-9-]+\.woff2$/.test(url.pathname)){
+    const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
+    res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).pipe(res);
+  }
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -1834,22 +1890,21 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/history') return json({ items: histMetaApply(scanHistory()), agents: { codex: agentCwd(agents.codex), claude: agentCwd(agents.claude) }, sessions: { codex: agents.codex.sessionId, claude: agents.claude.sessionId } });
   if (url.pathname === '/github') {
-    const cwds = [...new Set([agentCwd(agents.codex), agentCwd(agents.claude)])];
-    const [login, ...repos] = await Promise.all([ghStatus(url.searchParams.has('force')), ...cwds.map(repoInfo)]);
-    return json({ gh: login !== undefined, login, repos, requests: pubReqs.slice(-20) });
+    const force = url.searchParams.has('force');if (force || !ghKnown || Date.now() - ghKnown.at > 20000) ghRefresh(force);
+    return json({ ...(ghKnown || { gh: true, login: ghLogin, repos: [] }), checking: !!ghLook, requests: pubReqs.slice(-20) });
   }
   if (url.pathname === '/ping') return json({ ok: true, root: ROOT });
   // window commands for the launcher (it holds this request open until there is one)
   if (url.pathname === '/wincmd') { const w = { res, t: setTimeout(() => { winWaiters.delete(w); res.writeHead(200); res.end(''); }, 30000) }; winWaiters.add(w); req.on('close', () => { clearTimeout(w.t); winWaiters.delete(w); }); return; }
   if (url.pathname === '/mini') { lastMiniPoll = Date.now(); scanPcIfStale(); if (!boardVisible()) scanLocal();
-    const label = k => { const a = agents[k]; const list = k === 'codex' ? codexModels().list : CLAUDE_MODELS; const m = list.find(x => x.id === a.model); return a.liveModel || (m && m.id ? m.label : (k === 'codex' ? (codexModels().def || 'default') : 'default')); };
+    const label = k => { const a = agents[k]; const list = k === 'codex' ? codexModels().list : claudeModels(); const m = list.find(x => x.id === a.model); return a.liveModel || (m && m.id ? m.label : (k === 'codex' ? (codexModels().def || 'default') : 'default')); };
     const one = k => { const a = agents[k]; return { busy: !!a.proc, compacting: !!a.proc && a.kind !== 'chat', started: a.started, activity: a.activity, state: a.stateText, model: label(k), usage: a.usage, ctx: a.ctx ? { pct: a.ctx.pct } : null, pc: pc[k] }; };
-    return json({ visible: boardVisible(), wallpaper:phone?undefined:[...views.values()].find(v=>v.visible&&v.wallpaper)?.wallpaper, clients: views.size, now: Date.now(), codex: one('codex'), claude: one('claude'), local: { rows: localRows.slice(0, 3), more: Math.max(0, localRows.length - 3) } });
+    return json({ mini:phone?undefined:miniState, visible: boardVisible(), wallpaper:phone?undefined:[...views.values()].find(v=>v.visible&&v.wallpaper)?.wallpaper, clients: views.size, now: Date.now(), codex: one('codex'), claude: one('claude'), local: { rows: localRows.slice(0, 3), more: Math.max(0, localRows.length - 3) } });
   }
   if (url.pathname === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.phone=phone; clients.add(res); req.on('close', () => clients.delete(res));
-    res.write('data: ' + JSON.stringify({ t: 'snapshot', style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: { codex: [...codexModels().list, ...localModelList()], claude: [...CLAUDE_MODELS.map(m => Object.assign({ efforts: CLAUDE_EFFORTS }, m)), ...localModelList()] }, defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
+    res.write('data: ' + JSON.stringify({ t: 'snapshot', style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
     return;
   }
   // Calls from tandem-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
@@ -1926,10 +1981,11 @@ const server = http.createServer(async (req, res) => {
     }
     case '/library': {
       if(!local)return json({error:'Desktop only'},403);
-      const {catalog}=await import('./library.mjs');
+      const {catalog,mentions,chatMentions}=await import('./library.mjs'),list=await catalog(undefined,b.fresh===true);
+      if(b.reveal!==undefined){const hit=list.find(i=>i.kind+':'+i.name===b.reveal);if(hit?.folder)spawn('explorer.exe',[hit.folder],{detached:true,stdio:'ignore',windowsHide:false}).unref();return json({ok:!!hit?.folder})}
       // How often each one was named or run, so the list can be sorted by what you use.
-      const list=catalog(),said=[...hist.commands.filter(c=>/skill/i.test(c.kind||'')).map(c=>[c.text,c.start]),...['codex','claude'].flatMap(k=>hist[k]).filter(m=>m.role==='user').map(m=>[m.text,m.time]),...chatLog.list().flatMap(c=>c.msgs).flatMap(m=>m.who==='you'?[[m.text,m.time]]:(m.steps||[]).filter(s=>/skill/i.test(s.tool||'')).map(s=>[s.text,m.time]))].map(([t,at])=>[' '+String(t||'').slice(0,4000).toLowerCase()+' ',at||0]);
-      return json(list.map(i=>{const n=i.name.toLowerCase(),re=new RegExp('(?:use the |/|["\'`:(]|skill )'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\w-])');let uses=0,last=0;for(const [t,at] of said)if(t.includes(n)&&re.test(t)){uses++;last=Math.max(last,at)}return {...i,uses,last}}));
+      const maps=[mentions([...hist.commands.filter(c=>/skill/i.test(c.kind||'')).map(c=>['skill '+c.text,c.start]),...['codex','claude'].flatMap(k=>hist[k]).filter(m=>m.role==='user').map(m=>[m.text,m.time])]),...await chatMentions(path.join(HERE,'chats'))];
+      return json(list.map(i=>{let uses=0,last=0;for(const m of maps){const h=m.get(i.name.toLowerCase());if(h){uses+=h[0];last=Math.max(last,h[1])}}return {...i,uses,last}}));
     }
     case '/asks': {
       if(!local)return json({error:'Desktop only'},403);
@@ -1998,10 +2054,10 @@ const server = http.createServer(async (req, res) => {
       const ls=localSpec(b.model),env=cliEnv();
       if(String(b.model||'').startsWith(LOCAL_PREFIX)){
         if(!ls)return json({error:String(b.model).slice(LOCAL_PREFIX.length)+' is not installed.'},400);
-        delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:'http://127.0.0.1:'+LOCAL_PORT,ANTHROPIC_AUTH_TOKEN:LOCAL_KEY+QUICK,ANTHROPIC_MODEL:ls.id,ANTHROPIC_DEFAULT_HAIKU_MODEL:ls.id,ANTHROPIC_DEFAULT_SONNET_MODEL:ls.id,ANTHROPIC_DEFAULT_OPUS_MODEL:ls.id,
+        delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:'http://127.0.0.1:'+LOCAL_PORT,ANTHROPIC_AUTH_TOKEN:LOCAL_KEY+QUICK+(/^[a-z]{3,8}$/.test(b.effort||'')?'-'+b.effort:''),ANTHROPIC_MODEL:ls.id,ANTHROPIC_DEFAULT_HAIKU_MODEL:ls.id,ANTHROPIC_DEFAULT_SONNET_MODEL:ls.id,ANTHROPIC_DEFAULT_OPUS_MODEL:ls.id,
           CLAUDE_CODE_SUBAGENT_MODEL:ls.id,CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(ls.ctx),CLAUDE_CODE_MAX_OUTPUT_TOKENS:'8192',ENABLE_CLAUDEAI_MCP_SERVERS:'false',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'});
       }
-      const folder=chatFolder(b.cwd,agentCwd(agents.claude)||HOME);
+      const folder=b.cwd?chatFolder(b.cwd,''):noFolder();
       if(!folder)return json({error:"This chat's project folder is not available."},400);
       // Builders change files, so they only run after a checkpoint that can undo them.
       if(b.role==='builder'&&!validHash(b.before))return json({error:'No checkpoint, so nothing was built.'},409);
@@ -2010,7 +2066,10 @@ const server = http.createServer(async (req, res) => {
       const pictures=b.images?.length?cacheImages(b.images).filter(Boolean):[];
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
       b.notes=b.aside===true?'':learned.note(folder);
-      return extraTurn(b,res,json,{spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
+      // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
+      if(b.role||ls||!b.cwd||b.aside===true)b.tools=undefined;
+      if(!b.role)b.before=['edit','ask'].includes(b.tools)?await Promise.race([ckpt.snapshot(folder,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):undefined;
+      return extraTurn(b,res,json,{share:harness.share,spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
     }
     // Team roles in Chats: role instructions, and checkpoints around each builder's turn.
     case '/team': {
@@ -2031,7 +2090,7 @@ const server = http.createServer(async (req, res) => {
         const r=await ckpt.changes(cwd,b.before,after);return json({...r,after},r.error?409:200);
       }
       if(b.action==='undo'){
-        if(extrasBusy()||Object.values(agents).some(a=>a.proc))return json({error:'Wait for running agents to finish.'},409);
+        if(extrasBusy()||harness.busy()||Object.values(agents).some(a=>a.proc))return json({error:'Wait for running agents to finish.'},409);
         const r=await ckpt.restore(cwd,b.before);return json(r,r.ok?200:409);
       }
       return json({error:'Unknown action.'},400);
@@ -2055,7 +2114,7 @@ const server = http.createServer(async (req, res) => {
     case '/harness': {
       if(!local)return json({error:'Desktop only'},403);
       if(b.action==='status')return json({ready:harness.ready(),sizes:Object.fromEntries(installedModels().filter(m=>m.ctx).map(m=>[m.id,m.ctx]))});
-      if(b.action==='allowed')return json({commands:harness.allowed(String(b.chat||''),b.remove)});
+      if(b.action==='allowed')return json({commands:harness.allowed(b.cwd?chatFolder(b.cwd,''):'',b.remove)});
       if(b.action==='answer'){const r=harness.answer(b);return json(r,r.error?409:200)}
       if(typeof b.text!=='string'||!b.text.trim())return json({error:'Empty message.'},400);
       const cwd=chatFolder(b.cwd,'');if(!b.cwd||!cwd)return json({error:'Choose a project folder first, then this model can work in it.'},400);
@@ -2065,7 +2124,7 @@ const server = http.createServer(async (req, res) => {
       const prompt=nameHint()+extraPrompt({...b,transcript:b.all},b.model),again=extraPrompt({...b,transcript:b.transcript},b.model);
       if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
       // A checkpoint first, so Versions can bring the folder back.
-      if(b.mode!=='read')await Promise.race([ckpt.snapshot(cwd,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]);
+      b.before=b.mode!=='read'?await Promise.race([ckpt.snapshot(cwd,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):null;
       if(b.provider==='cloud'&&String(b.model).startsWith('opencode:'))return opencode.turn(b,res,json,{cwd,prompt,again,mode:['read','edit','ask'].includes(b.mode)?b.mode:'read'});
       return harness.turn(b,res,json,{cwd,prompt,again,localSpec:spec});
     }
@@ -2335,6 +2394,13 @@ const server = http.createServer(async (req, res) => {
         emitAgent(a); }
       persist();return json({ ok: true });
     }
+    case '/mini-state': {
+      if(!local)return json({error:'Desktop only'},403);
+      const str=(v,n)=>typeof v==='string'?v.replace(/\s+/g,' ').slice(0,n):'';
+      miniState={at:Date.now(),accent:/^#[0-9a-f]{6}$/i.test(b.accent||'')?b.accent:'',off:b.off===true,limits:b.limits!==false,see:Math.min(100,Math.max(40,+b.see||100)),more:Math.max(0,+b.more||0),
+        rows:(Array.isArray(b.rows)?b.rows:[]).slice(0,5).map(r=>({id:str(r.id,40),name:str(r.name,80),who:str(r.who,80),doing:str(r.doing,120),state:['work','ask','done','failed'].includes(r.state)?r.state:'work',since:+r.since||0}))};
+      return json({ok:true});
+    }
     case '/wallacc': { const c = String(b.rgb || ''); if (/^\d{1,3},\d{1,3},\d{1,3}$/.test(c)) try { fs.writeFileSync(path.join(HERE, 'pc-glow-color.txt'), c); } catch {} return json({ ok: true }); }
     case '/stop': for (const k of b.target === 'both' ? ['codex', 'claude'] : [b.target]) if (pick(k)) stop(pick(k)); persist();return json({ ok: true });
 case '/turn-changes': {
@@ -2470,7 +2536,7 @@ case '/turn-changes': {
       const name=String(b.name||'').trim().slice(0,120);
       const ks=[...new Set(Array.isArray(b.agents)?b.agents:[])];
       if(!ks.length||ks.some(k=>!pick(k)||pick(k).proc))return json({error:'Choose an idle agent first.'},409);
-      const cwd=String(b.cwd||agentCwd(pick(ks[0]))).trim().replace(/^"|"$/g,'');
+      const cwd=b.none===true?noFolder():String(b.cwd||agentCwd(pick(ks[0]))).trim().replace(/^"|"$/g,'');
       if(!path.isAbsolute(cwd)||!fs.statSync(cwd,{throwIfNoEntry:false})?.isDirectory())return json({error:'Select an existing project folder.'},400);
       for(const k of ks)newChat(pick(k),path.resolve(cwd),name);
       return json({ok:true});
@@ -2562,7 +2628,7 @@ case '/turn-changes': {
       if (b.forget) { dcPair = null; dcErr = ''; dcStop('off'); dc = {}; tokCache = null; dcBot = null; saveDc(); }
       emitDc(); return json(dcPub());
     }
-    case '/open': openWindow(); return json({ ok: true });
+    case '/open': if(typeof b.chat==='string'&&/^[a-z0-9]{4,40}$/.test(b.chat))emitLocal({t:'goto',chat:b.chat}); openWindow(); return json({ ok: true });
     case '/open-edge': forceEdge = true; openWindow(); return json({ ok: true });
     case '/openext': {
       const t = String(b.target || '').trim(); if (!t) return json({ ok: false });
@@ -2622,13 +2688,15 @@ const fileServer = http.createServer((req, res) => {
 });
 fileServer.on('error', () => {});
 fileServer.listen(FILE_PORT, '127.0.0.1');
+// Once per list of private folders: Windows then refuses them to the accounts Codex runs its commands under.
+if(PORT===47821)setTimeout(()=>{const x=readCfg().codex_exe;if(x&&fs.existsSync(x))codexLock(spawn,x,path.join(process.env.LOCALAPPDATA||HOME,'Tandem','private-lock.json')).then(r=>{if(r==='failed')console.warn('Codex could not lock the private folders.')})},8000);
 server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) openWindow(); });
 
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {
@@ -2648,6 +2716,11 @@ setInterval(() => { for (const a of Object.values(agents)) {
 } }, 700);
 // After a restart, carry on with messages that were waiting.
 setTimeout(() => { for (const a of Object.values(agents)) if (!a.proc && !a.paused && a.queue) { const q = nextJob(a); emitAgent(a); if (q) start(a, q); } }, 2500);
+// New models show up while Tandem is open: Claude Code's and Codex's own lists every minute, connected services twice a day.
+let modelStamp = JSON.stringify(modelLists());
+setInterval(() => { try { const m = modelLists(), now = JSON.stringify(m); if (now !== modelStamp) { modelStamp = now; emit({ t: 'models', models: m }); } } catch {} }, 60000).unref();
+const freshModels = () => connect.refresh().then(changed => { if (changed) emit({ t: 'models', connected: true }); }).catch(() => {});
+setTimeout(freshModels, 15000).unref(); setInterval(freshModels, 12 * 3600000).unref();
 let uiStamp=uiVersion(),styleStamp=mtime('surface.css'),srvStamp=serverVersion(),restartPending=false;
 setInterval(() => {
   const style=mtime('surface.css');if(style && style!==styleStamp){styleStamp=style;emitLocal({t:'style',version:style});}

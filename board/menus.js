@@ -10,25 +10,36 @@
     window.tandemTabs?.paint();
   };
   const handle=()=>{try{return JSON.parse(localStorage.personalStyle||'{}').handle||''}catch{return ''}};
+  const ICON={
+    name:'<circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/>',photo:'<rect x="3" y="4" width="14" height="12" rx="1"/><circle cx="7.500" cy="8" r="1.200"/><path d="m3.500 14.500 4-3.500 2.500 2 3-3 3.500 3.500"/>',
+    github:'<circle cx="6" cy="5" r="1.800"/><circle cx="6" cy="15" r="1.800"/><circle cx="14" cy="7" r="1.800"/><path d="M6 6.800v6.400M14 8.800c0 3-5 2-7.500 4.500"/>',
+    colors:'<path d="M10 3s5 5 5 8.500a5 5 0 0 1-10 0C5 8 10 3 10 3z"/><path d="M10 14a2.500 2.500 0 0 1-2.500-2.500"/>',fonts:'<path d="M4 16 8.500 4.500h1L14 16M5.600 12h6.800M15 16h2"/>',style:'<rect x="3" y="4" width="14" height="10" rx="1"/><path d="M7 17h6M10 14v3"/>',
+    stats:'<path d="M3.500 16.500h13M6 13.500v-3M10 13.500v-8M14 13.500V8"/>',projects:'<path d="M3 6v9.500h14V7.500h-7L8.500 5H3z"/>',memory:'<path d="M5 3.500h10v13l-5-3-5 3z"/>',
+    browser:'<circle cx="10" cy="10" r="6.500"/><path d="M3.500 10h13M10 3.500c4 4 4 9 0 13M10 3.500c-4 4-4 9 0 13"/>',mini:'<rect x="3" y="4" width="14" height="12" rx="1"/><path d="M10.500 10.500H17V16h-6.500z"/>',
+    setup:'<path d="M3.500 6.500h7M14.500 6.500h2M3.500 13.500h2M9.500 13.500h7"/><circle cx="12.500" cy="6.500" r="1.800"/><circle cx="7.500" cy="13.500" r="1.800"/>',update:'<path d="M10 3.500V12M6.500 9l3.500 3.500L13.500 9M4 16.500h12"/>'};
   btn.setAttribute('aria-haspopup','menu');
   btn.onclick=e=>{
     e.stopPropagation();if(popFor==='me')return closeCtx();
     closeCtx();popFor='me';const pop=$('#pop');anchorPop(btn);
-    pop.innerHTML='<div class="meMenu" role="menu"><header><span class="meFace" aria-hidden="true"></span><span><strong></strong><small></small></span></header>'+
-      [['setup','Set up Tandem'],['stats','Activity and usage'],['name','Your name'],['photo','Picture and banner'],['projects','Projects'],['memory','What your AIs remember'],['fonts','Fonts and spacing'],['style','Wallpaper and cursor'],['colors','Colors'],['browser','Browser'],['github','GitHub picture'],['update','Check for updates']]
-        .map(([k,l])=>'<button type="button" role="menuitem" data-me="'+k+'">'+l+(k==='name'?'<small></small>':'')+'</button>').join('')+'</div>';
+    const item=([k,l])=>'<button type="button" role="menuitem" data-me="'+k+'"><svg viewBox="0 0 20 20" aria-hidden="true">'+ICON[k]+'</svg><span>'+l+'</span></button>';
+    const part=(cls,name,list)=>'<div class="'+cls+'" role="group" aria-label="'+name+'">'+list.map(item).join('')+'</div>';
+    pop.innerHTML='<div class="meMenu" role="menu" tabindex="-1" aria-label="Profile and settings"><section class="meCard"><header><span class="meFace" aria-hidden="true"></span><span><strong></strong><small></small></span></header>'+
+      part('meTiles','Profile',[['name','Name'],['photo','Picture'],['github','GitHub']])+'</section><h4>Appearance</h4>'+
+      part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Wallpaper']])+'<h4>Tandem</h4>'+
+      part('meRows','Tandem',[['stats','Activity'],['projects','Projects'],['memory','Memory'],['browser','Browser'],['mini','Small window']])+
+      part('meFoot','Setup',[['setup','Set up'],['update','Updates']])+'</div>';
     $('.meFace',pop).textContent=initials();$('strong',pop).textContent=preferredName||'Add your name';
-    const h=handle();$('header small',pop).textContent=h?'@'+h:'Saved on this PC';$('[data-me=name] small',pop).textContent=preferredName||'Not set';
-    const note=(k,v)=>{const s=document.createElement('small');s.textContent=v;$('[data-me='+k+']',pop).append(s)};
-    note('github',window.photoFrom?.()?'In use':GH.login?'@'+GH.login:'Connect');note('update',window.tandemVersion?'v'+window.tandemVersion:'');
+    const h=handle();$('header small',pop).textContent=h?'@'+h:'Saved on this PC';
+    const note=(k,v)=>{const s=document.createElement('small');s.textContent=v;$('[data-me='+k+']',pop).append(s)},tip=(k,v)=>{$('[data-me='+k+']',pop).title=v};
+    tip('github',window.photoFrom?.()?'GitHub picture in use':GH.login?'Use the picture of @'+GH.login:'Connect GitHub');tip('photo','Picture and banner');tip('style','Wallpaper and cursor');tip('stats','Activity and usage');note('update',window.tandemVersion?'v'+window.tandemVersion:'');
     $('.meMenu',pop).onclick=ev=>{const k=ev.target.closest('[data-me]')?.dataset.me;if(!k)return;closeCtx();
       if(k==='github')return GH.login?window.githubPhoto(false):$('#ghBtn').click();if(k==='update')return window.tandemUpdate(true);if(k==='setup')return window.showWelcome();if(k==='memory')return window.tandemLearned.open();
       k==='name'?editProfile():window.showProfile(k)};
     $('.meMenu',pop).onkeydown=ev=>{
-      if(ev.key!=='ArrowDown'&&ev.key!=='ArrowUp')return;ev.preventDefault();
-      const all=$$('[data-me]',pop),i=all.indexOf(document.activeElement);all[(i+(ev.key==='ArrowDown'?1:all.length-1))%all.length].focus();
+      const step={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[ev.key];if(!step)return;ev.preventDefault();
+      const all=$$('[data-me]',pop),i=all.indexOf(document.activeElement);all[i<0?step>0?0:all.length-1:(i+step+all.length)%all.length].focus();
     };
-    $('[data-me]',pop).focus({preventScroll:true});
+    $('.meMenu',pop).focus({preventScroll:true});
   };
   window.paintMe();
 })();
@@ -94,7 +105,7 @@
   const say=id=>id==='all-commands'?['Every command','Risky ones, such as deleting or pushing, still ask']:id.startsWith('tool:')?['The '+id.slice(5)+' tool','']:id.startsWith('dir:edit|')?['Edit files in '+id.slice(9),'Outside the project']:id.startsWith('exact:')?[id.slice(6),'Only exactly this']:[id,''];
   async function load(){
     chat=window.tandemTabs?.permits.chat||'';
-    try{const [a,b]=await Promise.all([post('/allowrules',{}),post('/harness',{action:'allowed',chat})].map(async r=>(await r).json()));rules=a.rules||{};commands=b.commands||[]}catch{}
+    try{const [a,b]=await Promise.all([post('/allowrules',{}),post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||''})].map(async r=>(await r).json()));rules=a.rules||{};commands=b.commands||[]}catch{}
     paint(true);
   }
   function pickMode(modes,now,label,set){
@@ -116,8 +127,8 @@
     else if(!x.can)note='Only talks here. In a team it can work on files.';
     else if(!x.ready){note='Needs the tools add-on before it can use files or commands.';const c=el('button','btn','Set it up');c.type='button';c.onclick=()=>window.showWelcome();h.append(c)}
     else{
-      const modes=Object.fromEntries(Object.entries(window.tandemTabs.permits.modes).filter(([k])=>k!=='off'||!x.local).map(([k,v])=>[k,v[0]]));
-      h.append(pickMode(modes,x.mode,'What '+m.label+' may do',v=>window.tandemTabs.permits.set(m.id,v)));note=window.tandemTabs.permits.modes[x.mode][1]+'. Never leaves the project folder on its own.';
+      const modes=Object.fromEntries(Object.entries(window.tandemTabs.permits.modes).filter(([k])=>(k!=='off'||!x.local)&&(k!=='ask'||!x.sandbox)).map(([k,v])=>[k,v[0]]));
+      h.append(pickMode(modes,x.mode,'What '+m.label+' may do',v=>window.tandemTabs.permits.set(m.id,v)));note=(x.sandbox&&x.mode==='edit'?'Edits files and runs commands inside a sandbox for the project folder':x.peeks&&x.mode==='edit'?'Edits files in the project folder. Asks before every command that can change something':window.tandemTabs.permits.modes[x.mode][1])+'. Never leaves the project folder on its own.';
     }
     r.append(el('p','',note));return r;
   }
@@ -133,7 +144,7 @@
     const top=box.scrollTop,out=[el('h4','','In this chat')];
     out.push(...(list.length?list.map(row):[el('p','pmNone','Open a chat to see what its models may do.')]));
     out.push(el('h4','','Always allowed'));let any=false;
-    if(commands.length){any=true;out.push(el('h5','','Local and connected models, until Tandem restarts'));const ul=el('ul');ul.append(...commands.map(c=>kept(c.text,c.where?'In '+c.where:'',()=>post('/harness',{action:'allowed',chat,remove:c.id}))));out.push(ul)}
+    if(commands.length){any=true;out.push(el('h5','','Local and connected models in this project'));const ul=el('ul');ul.append(...commands.map(c=>kept(c.program?'Any '+c.text+' command':c.text,c.where?'In '+c.where:'',()=>post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||'',remove:c.id}))));out.push(ul)}
     for(const [key,ids] of Object.entries(rules)){if(!ids?.length)continue;any=true;const i=key.indexOf('|');out.push(el('h5','',(NAMES[key.slice(0,i)]||key.slice(0,i))+' in '+key.slice(i+1)));const ul=el('ul');ul.append(...ids.map(id=>kept(...say(id),()=>post('/allowrules',{remove:{key,id}}))));out.push(ul)}
     if(any&&Object.keys(rules).length){const c=el('button','btn pmClear','Remove all for Codex and Claude');c.type='button';c.onclick=async()=>{if(await askUser('Forget everything you always allowed? Codex and Claude will ask again.','Remove all','Remove')){await post('/allowrules',{clear:true}).catch(()=>{});load()}};out.push(c)}
     if(!any)out.push(el('p','pmNone','Nothing. When a model asks and you choose “Always”, it shows here.'));

@@ -100,7 +100,7 @@ sealed class ComputerControl {
       Action execute;string label=Api.S(msg,"label");
       if(op!="run"||ticket==""||Api.S(msg,"ticket")!=ticket||!actions.TryGetValue(label,out execute))throw new InvalidOperationException();
       ticket="";actions.Clear();
-      var approved=MessageBox.Show(board,k+" requests one action in\n"+window+"\n\n"+label+"\n\nAllow once?","Tandem · Computer use",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+      var approved=Notice.Ask(board,"Computer use",k+" requests one action in\n"+window+"\n\n"+label,"Allow once","Don’t allow");
       if(approved&&gen==generation)await Task.Run(execute);
       if(gen==generation)Reply(new{type="pc",agent=k,done=approved});
     }catch{if(gen==generation)Reply(new{type="pc",agent=k,error="The window changed or cannot be controlled. Choose it again."});}

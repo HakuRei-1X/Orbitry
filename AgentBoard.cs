@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.0.4.0")]
+[assembly:System.Reflection.AssemblyVersion("1.0.5.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -29,8 +29,8 @@ static class Api {
       using (var res = req.GetResponse()) using (var r = new StreamReader(res.GetResponseStream(), Encoding.UTF8)) return r.ReadToEnd();
     } catch { return null; }
   }
-  public static void Post(string path) {
-    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Tandem-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes("{}"); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
+  public static void Post(string path, string json = "{}") {
+    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Tandem-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
   }
   public static object Parse(string s) { try { return s == null ? null : js.DeserializeObject(s); } catch { return null; } }
   public static object G(object o, params string[] p) { foreach (var k in p) { var d = o as Dictionary<string, object>; if (d == null || !d.TryGetValue(k, out o)) return null; } return o; }
@@ -100,11 +100,35 @@ static class Win {
 }
 
 // The board's own app window: borderless, but with real Windows behaviour (Snap, resize edges, taskbar, Alt+Tab).
+// Tandem's own message window. With a "yes" button it asks: Enter and Escape both mean no, so nothing is allowed by accident.
+class Notice : Form {
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
+  Notice(string title,string text,string yes,string no){
+    AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
+    Text=title;Font=new Font("Segoe UI",10f);BackColor=Color.FromArgb(27,27,31);ForeColor=Color.FromArgb(230,231,236);
+    FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;ShowInTaskbar=true;AccessibleDescription=text;
+    try{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
+    var words=new Label{Text=text,AutoSize=true,MaximumSize=new Size(400,0),Location=new Point(22,20),UseMnemonic=false};Controls.Add(words);
+    int w=Math.Max(300,words.PreferredWidth+44),y=words.Bottom+22;
+    var stop=Make(no,false);stop.DialogResult=DialogResult.No;Controls.Add(stop);
+    if(yes!=null){var go=Make(yes,true);go.DialogResult=DialogResult.Yes;Controls.Add(go);go.Location=new Point(w-go.Width-18,y);stop.Location=new Point(go.Left-stop.Width-8,y);}
+    else stop.Location=new Point(w-stop.Width-18,y);
+    ClientSize=new Size(w,y+stop.Height+16);AcceptButton=stop;CancelButton=stop;ActiveControl=stop;
+  }
+  static Button Make(string text,bool main){
+    var b=new Button{Text=text,UseMnemonic=false,FlatStyle=FlatStyle.Flat,AutoSize=false,Size=new Size(Math.Max(92,TextRenderer.MeasureText(text,new Font("Segoe UI",10f)).Width+28),34),BackColor=main?Color.FromArgb(230,231,236):Color.FromArgb(38,38,44),ForeColor=main?Color.FromArgb(20,20,24):Color.FromArgb(230,231,236)};
+    b.FlatAppearance.BorderColor=main?Color.FromArgb(230,231,236):Color.FromArgb(70,71,80);b.FlatAppearance.MouseOverBackColor=main?Color.White:Color.FromArgb(54,54,62);return b;
+  }
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int dark=1,bar=0x1F1B1B;try{DwmSetWindowAttribute(Handle,20,ref dark,4);DwmSetWindowAttribute(Handle,35,ref bar,4);}catch{}}
+  public static bool Ask(IWin32Window owner,string title,string text,string yes,string no){using(var f=new Notice(title,text,yes,no)){f.StartPosition=owner==null?FormStartPosition.CenterScreen:FormStartPosition.CenterParent;return f.ShowDialog(owner)==DialogResult.Yes;}}
+  public static void Tell(string text){Ask(null,"Tandem",text,null,"OK");}
+}
 class Host : Form {
   protected override bool ShowWithoutActivation { get {return true;} }
   [DllImport("user32.dll")] static extern bool ReleaseCapture();
   [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
   [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
   protected override void OnHandleCreated(EventArgs e){
     base.OnHandleCreated(e);
@@ -139,7 +163,15 @@ class Host : Form {
     saveT.Tick += (s, e) => { saveT.Stop(); SavePlace(); };
     Resize += (s, e) => { Visible2(WindowState != FormWindowState.Minimized); saveT.Stop(); saveT.Start(); };
     Move += (s, e) => { saveT.Stop(); saveT.Start(); };
-    FormClosing += (s, e) => { SavePlace(); if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Api.Post("/quit"); } };
+    // Every way of closing the window stops the server too, which then answers with "quit". Windows calls a close that
+    // comes from another program TaskManagerClosing. Without an answer, leave anyway: ending also ends the server.
+    FormClosing += (s, e) => {
+      SavePlace();
+      if (e.CloseReason != CloseReason.UserClosing && e.CloseReason != CloseReason.TaskManagerClosing) return;
+      e.Cancel = true;
+      ThreadPool.QueueUserWorkItem(_ => Api.Post("/quit"));
+      var late = new System.Windows.Forms.Timer { Interval = 5000 }; late.Tick += (o, tick) => { late.Stop(); Application.Exit(); }; late.Start();
+    };
     Load += async (s, e) => {
       try {
         await wv.EnsureCoreWebView2Async(null);
@@ -153,7 +185,7 @@ class Host : Form {
         };
         var st = wv.CoreWebView2.Settings;
         st.AreDefaultContextMenusEnabled = false; st.AreDevToolsEnabled = false; st.IsStatusBarEnabled = false; st.IsZoomControlEnabled = false;
-        st.AreBrowserAcceleratorKeysEnabled = false; st.IsGeneralAutofillEnabled = false; st.IsPasswordAutosaveEnabled = false; st.IsNonClientRegionSupportEnabled = true;
+        st.AreBrowserAcceleratorKeysEnabled = false; st.IsGeneralAutofillEnabled = false; st.IsPasswordAutosaveEnabled = false; st.IsNonClientRegionSupportEnabled = false; // With it on, every tiny change in the top bar (a clock digit, a pressed button) stalled the window for 200 ms.
         var page = new PageView(this,wv,Path.Combine(root,"board","display-profile"));
         var wallpaper = new Wallpaper(wv);
         var computer = new ComputerControl(wv);
@@ -187,7 +219,7 @@ class Host : Form {
           try{wv.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="openSite",url=u.AbsoluteUri}));}catch{}
         };
         wv.CoreWebView2.DocumentTitleChanged += (o, m) => { Text = wv.CoreWebView2.DocumentTitle; };
-        wv.CoreWebView2.NavigationCompleted += (o,m)=>Visible2(WindowState!=FormWindowState.Minimized);
+        wv.CoreWebView2.NavigationCompleted += (o,m)=>{Visible2(WindowState!=FormWindowState.Minimized);};
         wv.CoreWebView2.Navigate(Api.Base + "/");
       } catch (Exception ex) { Failed = true; File.WriteAllText(Path.Combine(Path.GetDirectoryName(placeFile), "webview-error.txt"), ex.ToString()); Api.Post("/open-edge"); Hide(); }
     };
@@ -204,16 +236,23 @@ class Host : Form {
   }
   void Visible2(bool v) { try { if (wv.CoreWebView2 != null) wv.CoreWebView2.ExecuteScriptAsync("window.__hostVisible && __hostVisible(" + (v ? "true" : "false") + ","+((WindowState==FormWindowState.Normal&&!full)?"true":"false")+")"); } catch { } }
   void SavePlace() { if (WindowState == FormWindowState.Minimized || full) return; var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; try { File.WriteAllText(placeFile, r.X + "," + r.Y + "," + r.Width + "," + r.Height + (WindowState == FormWindowState.Maximized ? ",max" : "")); } catch { } }
+  // Windows moves or resizes the window itself, so Snap works. It runs after the page's message is finished, and only while the button is still down.
+  void Grab(int part) {
+    BeginInvoke(new Action(() => {
+      if (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 2 : 1) >= 0) return;
+      var p = Cursor.Position; ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)part, (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)));
+    }));
+  }
   public void Command(string c) {
     if (c == "min") WindowState = FormWindowState.Minimized;
     else if (c == "max") { if (full) Command("full"); WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; }
     else if (c.StartsWith("sizing:") && !full && WindowState==FormWindowState.Normal) {
       int border;
       if(int.TryParse(c.Substring(7),out border)&&border>=10&&border<=17){
-        ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)border,IntPtr.Zero);
+        Grab(border);
       }
     }
-    else if (c == "drag") { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
+    else if (c == "drag" && !full) Grab(2);
     else if (c == "full") {
       if (!full) { stateBeforeFull = WindowState; beforeFull = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; full = true; WindowState = FormWindowState.Normal; Bounds = Screen.FromControl(this).Bounds; }
       else { full = false; Bounds = beforeFull; WindowState = stateBeforeFull; }
@@ -248,123 +287,141 @@ class Host : Form {
   }
 }
 
+// The small window in the corner while Tandem is minimized: what each chat is doing, and which one needs you.
 class Mini : Form {
-  object data; Rectangle area; int frame; bool dragging; Point dragFrom; bool moved;
-  System.Windows.Forms.Timer anim = new System.Windows.Forms.Timer();
-  Font fName = new Font("Segoe UI Semibold", 10f), fSmall = new Font("Segoe UI", 8.25f), fBold = new Font("Segoe UI Semibold", 8.25f), fHead = new Font("Segoe UI Semibold", 8.5f);
-  Color bg = Color.FromArgb(22, 22, 26), fg = Color.FromArgb(236, 236, 240), dim = Color.FromArgb(140, 140, 150), coral = Color.FromArgb(217, 119, 87), red = Color.FromArgb(255, 125, 110), green = Color.FromArgb(121, 215, 154), blue = Color.FromArgb(143, 195, 255);
+  sealed class Item { public string Id="",Name="",Who="",Doing="",State="work"; public double Since; public Rectangle Box; }
+  object data; Rectangle area; int frame, hover=-2; bool down, moved, dismissed, placed; Point from; readonly string placeFile; readonly float k;
+  double target=1; string accentHex="";
+  readonly System.Windows.Forms.Timer anim=new System.Windows.Forms.Timer();
+  readonly Font fName,fText,fBold,fHead;
+  readonly List<Item> items=new List<Item>(); readonly List<string> meters=new List<string>();
+  int more; Rectangle closeBox;
+  static readonly Color bg=Color.FromArgb(23,24,28),fg=Color.FromArgb(240,240,244),dim=Color.FromArgb(158,160,171),amber=Color.FromArgb(242,196,109),red=Color.FromArgb(255,125,110),green=Color.FromArgb(121,215,154);
+  Color acc=Color.FromArgb(157,179,212);
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
 
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000 | 0x80; return cp; } } // no-activate, tool window
+  int P(double v) { return (int)Math.Round(v*k); }
 
-  public Mini(Rectangle workArea) {
-    area = workArea; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
-    BackColor = bg; Size = new Size(372, 188); DoubleBuffered = true; Cursor = Cursors.Hand;
-    Location = new Point(area.Right - Width - 18, area.Bottom - Height - 18);
-    using (var p = Round(new RectangleF(0, 0, Width, Height), 16)) Region = new Region(p);
-    anim.Interval = 80; anim.Tick += (s, e) => { frame++; if (Visible) Invalidate(); }; anim.Start();
-    MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { dragging = true; moved = false; dragFrom = e.Location; } };
-    MouseMove += (s, e) => { if (dragging && (Math.Abs(e.X - dragFrom.X) + Math.Abs(e.Y - dragFrom.Y) > 4)) { moved = true; Location = new Point(Location.X + e.X - dragFrom.X, Location.Y + e.Y - dragFrom.Y); } };
-    MouseUp += (s, e) => { dragging = false; if (!moved && e.Button == MouseButtons.Left) { if (!Win.RestoreBoard()) Api.Post("/open"); } };
+  public Mini(Rectangle workArea, string placeFile) {
+    this.placeFile=placeFile; area=workArea;
+    using(var g=Graphics.FromHwnd(IntPtr.Zero))k=Math.Max(1f,g.DpiX/96f);
+    fName=new Font("Segoe UI Semibold",13.5f*k,GraphicsUnit.Pixel); fText=new Font("Segoe UI",12f*k,GraphicsUnit.Pixel); fBold=new Font("Segoe UI Semibold",12f*k,GraphicsUnit.Pixel); fHead=new Font("Segoe UI Semibold",12.5f*k,GraphicsUnit.Pixel);
+    AutoScaleMode=AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
+    BackColor = bg; DoubleBuffered = true; Size = new Size(P(340), P(96)); Text="Tandem status";
+    Location = new Point(area.Right - Width - P(16), area.Bottom - Height - P(16));
+    try { var v=File.ReadAllText(placeFile).Split(','); int x=int.Parse(v[0]), b=int.Parse(v[1]); var at=new Point(x+Width/2,b-P(20)); if(Screen.AllScreens.Any(q=>q.WorkingArea.Contains(at))){ Location=new Point(x,b-Height); placed=true; } } catch { }
+    anim.Interval = 60; anim.Tick += (s, e) => Step();
+    MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { down = true; moved = false; from = e.Location; } };
+    MouseMove += (s, e) => {
+      if (down && (moved || Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) > 4)) { moved = true; Location = Snap(new Point(Location.X + e.X - from.X, Location.Y + e.Y - from.Y)); return; }
+      int h=Hit(e.Location); if(h!=hover){hover=h;Cursor=h==-2?Cursors.Default:Cursors.Hand;Invalidate();}
+    };
+    MouseLeave += (s, e) => { hover=-2; Invalidate(); };
+    MouseUp += (s, e) => {
+      bool drag=moved; down = false; moved = false; if (e.Button != MouseButtons.Left) return;
+      if (drag) { placed=true; try { File.WriteAllText(placeFile, Left+","+Bottom); } catch { } return; }
+      int h=Hit(e.Location);
+      if(h==-1){ dismissed=true; Hide(); return; }
+      string id=h>=0?items[h].Id:"";
+      ThreadPool.QueueUserWorkItem(_=>Api.Post("/open", id.Length>0?"{\"chat\":\""+id+"\"}":"{}"));
+      Win.RestoreBoard();
+    };
   }
-  public void SetData(object d) { data = d; FitHeight(); Invalidate(); }
-
-  const int LocalTop = 184;
-  object[] Locals() { return Api.G(data, "local", "rows") as object[] ?? new object[0]; }
-  static bool HasMeter(object m) { return !double.IsNaN(Api.N(m, "ctx", "pct")) || !double.IsNaN(Api.N(m, "tps")); }
-  // Grow upwards so the bottom edge stays where the user put it.
-  void FitHeight() {
-    int h = 188;
-    if (Api.G(data, "local") != null) {
-      h = LocalTop + 12; var rows = Locals();
-      foreach (var m in rows) h += HasMeter(m) ? 54 : 26;
-      if (rows.Length == 0) h += 26;
-      if (Api.N(data, "local", "more") > 0) h += 18;
+  protected override void OnHandleCreated(EventArgs e) {
+    base.OnHandleCreated(e); int round=2,line=0x3f3a38,rc=-1;
+    try { rc=DwmSetWindowAttribute(Handle,33,ref round,4); DwmSetWindowAttribute(Handle,34,ref line,4); } catch { }
+    if(rc!=0)Clip2(); // Before Windows 11 the corners are cut here instead.
+    rounded=rc==0;
+  }
+  bool rounded;
+  void Clip2() { var old=Region; using(var p=Round(new RectangleF(0,0,Width,Height),P(8)))Region=new Region(p); if(old!=null)old.Dispose(); }
+  // -1 the close button, 0.. a chat, -3 anywhere else (opens Tandem).
+  int Hit(Point p) { if(!ClientRectangle.Contains(p))return -2; if(closeBox.Contains(p))return -1; for(int i=0;i<items.Count;i++)if(items[i].Box.Contains(p))return i; return -3; }
+  Point Snap(Point p) {
+    var a=Screen.FromPoint(new Point(p.X+Width/2,p.Y+Height/2)).WorkingArea; int m=P(16),near=P(14),x=p.X,y=p.Y;
+    if(Math.Abs(x-(a.Left+m))<near)x=a.Left+m; else if(Math.Abs(x+Width-(a.Right-m))<near)x=a.Right-m-Width;
+    if(Math.Abs(y-(a.Top+m))<near)y=a.Top+m; else if(Math.Abs(y+Height-(a.Bottom-m))<near)y=a.Bottom-m-Height;
+    return new Point(x,y);
+  }
+  // Moves only while something works or the window fades in. The rest of the time nothing is drawn.
+  void Step() {
+    if(!Visible){anim.Stop();return;}
+    if(Opacity<target-0.01)Opacity=Math.Min(target,Opacity+0.2); else if(Opacity>target+0.01)Opacity=target;
+    bool live=items.Any(x=>x.State=="work"||x.State=="ask"); if(live){frame++;Invalidate();} else if(Math.Abs(Opacity-target)<0.02)anim.Stop();
+  }
+  public void Appear() { if(dismissed||Visible||Api.B(data,"mini","off"))return; Opacity=0; Show(); anim.Start(); }
+  public void Leave() { dismissed=false; if(Visible)Hide(); }
+  public void SetData(object d) {
+    data = d; items.Clear(); meters.Clear(); more=0;
+    var mini=Api.G(d,"mini"); string hex=Api.S(mini,"accent"); if(hex.Length==7&&hex!=accentHex)try{acc=ColorTranslator.FromHtml(hex);accentHex=hex;}catch{}
+    double see=Api.N(mini,"see"); target=double.IsNaN(see)?1:see/100; if(Api.B(mini,"off")&&Visible)Hide();
+    var rows=Api.G(mini,"rows") as object[] ?? new object[0]; string said="";
+    foreach(var r in rows){ var it=new Item{Id=Api.S(r,"id"),Name=Api.S(r,"name"),Who=Api.S(r,"who"),Doing=Api.S(r,"doing"),State=Api.S(r,"state"),Since=Api.N(r,"since")}; items.Add(it); said+=it.Who+","; }
+    more=double.IsNaN(Api.N(mini,"more"))?0:(int)Api.N(mini,"more");
+    foreach(var a in new[]{"codex","claude"}){
+      string name=a=="codex"?"Codex":"Claude"; bool busy=Api.B(d,a,"busy"), five=!double.IsNaN(Api.N(d,a,"usage","five")), week=!double.IsNaN(Api.N(d,a,"usage","week"));
+      // Working outside a chat, for example for Discord or a schedule.
+      if(busy&&said.IndexOf(name,StringComparison.OrdinalIgnoreCase)<0&&items.Count<5)items.Add(new Item{Name=name,Doing=Api.B(d,a,"compacting")?"Making room in its context":Api.S(d,a,"activity").Length>0?Api.S(d,a,"activity"):"Working",Since=Api.N(d,a,"started")});
+      if((mini==null||Api.B(mini,"limits"))&&(five||week)&&(busy||said.Contains(name)||Api.S(d,a,"usage","limited").Length>0||Api.N(d,a,"usage","five")>=0.8||Api.N(d,a,"usage","week")>=0.8))meters.Add(a);
     }
-    if (h == Height) return;
-    var wa = Screen.FromRectangle(Bounds).WorkingArea;
-    int top = Math.Max(wa.Top, Bottom - h);
-    SetBounds(Left, top, Width, h);
-    var old = Region; using (var p = Round(new RectangleF(0, 0, Width, Height), 16)) Region = new Region(p);
-    if (old != null) old.Dispose();
+    Arrange(); if(items.Any(x=>x.State=="work"||x.State=="ask")||Math.Abs(Opacity-target)>0.02){if(Visible)anim.Start();} Invalidate();
   }
-
+  void Arrange() {
+    int y=P(38); foreach(var it in items){it.Box=new Rectangle(P(6),y,Width-P(12),P(46));y+=P(48);}
+    if(items.Count==0)y+=P(30); if(more>0)y+=P(20);
+    if(meters.Count>0)y+=P(9)+meters.Count*P(24); y+=P(6);
+    closeBox=new Rectangle(Width-P(34),P(6),P(26),P(26));
+    if(y==Height)return; var wa=Screen.FromRectangle(Bounds).WorkingArea;
+    bool top=placed&&Top-wa.Top<wa.Bottom-Bottom; // Near the top it grows down, otherwise up.
+    SetBounds(Left,top?Top:Math.Max(wa.Top,Bottom-y),Width,y); if(!rounded)Clip2();
+  }
   static GraphicsPath Round(RectangleF r, float rad) { var p = new GraphicsPath(); float d = rad * 2; p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure(); return p; }
-  static GraphicsPath Badge(float cx, float cy, float R, float amp) { var p = new GraphicsPath(); var pts = new PointF[97]; for (int i = 0; i < pts.Length; i++) { double a = i / 96.0 * Math.PI * 2, r = R + amp * Math.Cos(8 * a); pts[i] = new PointF(cx + (float)(r * Math.Cos(a)), cy + (float)(r * Math.Sin(a))); } p.AddPolygon(pts); return p; }
-
-  void T(Graphics g, string s, Font f, Color c, float x, float y) { TextRenderer.DrawText(g, s, f, new Point((int)x, (int)y), c, TextFormatFlags.NoPadding); }
-  void TR(Graphics g, string s, Font f, Color c, float right, float y) { var sz = TextRenderer.MeasureText(s, f, Size.Empty, TextFormatFlags.NoPadding); TextRenderer.DrawText(g, s, f, new Point((int)(right - sz.Width), (int)y), c, TextFormatFlags.NoPadding); }
+  const TextFormatFlags TF=TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter;
+  int W(string s, Font f) { return TextRenderer.MeasureText(s,f,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine).Width; }
+  void T(Graphics g,string s,Font f,Color c,int x,int y,int w,int h) { if(w>0)TextRenderer.DrawText(g,s,f,new Rectangle(x,y,w,h),c,TF); }
+  void Fill(Graphics g, Color c, float x, float y, float w, float h, float r) { using(var b=new SolidBrush(c))using(var p=Round(new RectangleF(x,y,w,h),r))g.FillPath(b,p); }
+  static string Time(double ms) { int s=(int)Math.Max(0,ms/1000); return s<60?s+"s":s<3600?s/60+"m "+(s%60).ToString("00")+"s":s/3600+"h "+(s/60%60)+"m"; }
 
   protected override void OnPaint(PaintEventArgs e) {
     var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(bg);
-    using (var pen = new Pen(Color.FromArgb(40, 255, 255, 255))) using (var p = Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 16)) g.DrawPath(pen, p);
-    { float sh = (float)(0.6 * Math.Sin(frame * 0.06)); float R = 6.3f, sw = 2.2f, cy = 20f, ax = 17.6f - sh, bx = 24.4f + sh; using (var pw = new Pen(Color.FromArgb(238, 240, 246), sw)) g.DrawEllipse(pw, ax - R, cy - R, 2 * R, 2 * R); using (var pc = new Pen(coral, sw)) g.DrawEllipse(pc, bx - R, cy - R, 2 * R, 2 * R); float o = R + sw / 2, n = R - sw / 2; var pa = new GraphicsPath(); pa.AddEllipse(ax - o, cy - o, 2 * o, 2 * o); var pb = new GraphicsPath(); pb.AddEllipse(bx - o, cy - o, 2 * o, 2 * o); var ia = new GraphicsPath(); ia.AddEllipse(ax - n, cy - n, 2 * n, 2 * n); var ib = new GraphicsPath(); ib.AddEllipse(bx - n, cy - n, 2 * n, 2 * n); using (var lens = new Region(pa)) using (var inner = new Region(ia)) { lens.Intersect(pb); inner.Intersect(ib); lens.Exclude(inner); using (var bp = new SolidBrush(Color.FromArgb(244, 182, 156))) g.FillRegion(bp, lens); } }
-    T(g, "tandem", fHead, dim, 40, 13);
-    TR(g, "Click to open  \u2197", fSmall, dim, Width - 16, 14);
-    if (data == null) { T(g, "Connecting to the board server...", fSmall, dim, 18, 60); return; }
-    Row(g, "codex", "Codex", 44); Row(g, "claude", "Claude", 114);
-    if (Api.G(data, "local") == null) return;
-    int y = LocalTop; var rows = Locals();
-    using (var pen = new Pen(Color.FromArgb(22, 255, 255, 255))) g.DrawLine(pen, 18, y - 10, Width - 18, y - 10);
-    if (rows.Length == 0) { Chip(g, y, dim); T(g, "Local models  \u00B7  off", fSmall, dim, 52, y + 3); return; }
-    foreach (var m in rows) { LocalRow(g, m, y); y += HasMeter(m) ? 54 : 26; }
-    var more = Api.N(data, "local", "more"); if (more > 0) T(g, "+" + (int)more + " more", fSmall, dim, 52, y);
+    if(!rounded)using (var pen = new Pen(Color.FromArgb(48, 255, 255, 255))) using (var p = Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), P(8))) g.DrawPath(pen, p);
+    int asks=items.Count(x=>x.State=="ask"), works=items.Count(x=>x.State=="work");
+    using(var a=new Pen(Color.FromArgb(238,240,246),1.8f*k))g.DrawEllipse(a,P(12),P(13),P(11),P(11)); using(var a=new Pen(acc,1.8f*k))g.DrawEllipse(a,P(18.5),P(13),P(11),P(11));
+    string head=data==null?"Starting…":asks>0?(asks==1?"A chat needs you":asks+" chats need you"):works>0?(works==1?"1 working":works+" working"):items.Any(x=>x.State=="failed")?"Something stopped":items.Count>0?"All done":"Nothing running";
+    T(g,"Tandem",fHead,fg,P(38),P(6),P(60),P(26)); int hx=P(38)+W("Tandem",fHead)+P(8); T(g,head,fText,asks>0?amber:dim,hx,P(6),closeBox.Left-hx-P(4),P(26));
+    if(hover==-1)Fill(g,Color.FromArgb(30,255,255,255),closeBox.X,closeBox.Y,closeBox.Width,closeBox.Height,P(4));
+    using(var x=new Pen(hover==-1?fg:dim,1.4f*k)){float cx=closeBox.X+closeBox.Width/2f,cy=closeBox.Y+closeBox.Height/2f,r=3.6f*k;g.DrawLine(x,cx-r,cy-r,cx+r,cy+r);g.DrawLine(x,cx+r,cy-r,cx-r,cy+r);}
+    int y=P(38); double now=Api.N(data,"now");
+    if(items.Count==0){T(g,"Select to open Tandem",fText,dim,P(14),y,Width-P(28),P(24));y+=P(30);}
+    for(int i=0;i<items.Count;i++){
+      var it=items[i];var b=it.Box; var c=it.State=="ask"?amber:it.State=="failed"?red:it.State=="done"?green:acc;
+      if(hover==i)Fill(g,Color.FromArgb(20,255,255,255),b.X,b.Y,b.Width,b.Height,P(5)); else if(it.State=="ask")Fill(g,Color.FromArgb(20+(int)(12*(0.5+0.5*Math.Sin(frame*0.15))),amber),b.X,b.Y,b.Width,b.Height,P(5));
+      float mx=b.X+P(15), my=b.Y+P(15), mr=5.2f*k;
+      if(it.State=="work"){using(var p=new Pen(Color.FromArgb(60,c),1.8f*k))g.DrawEllipse(p,mx-mr,my-mr,mr*2,mr*2);using(var p=new Pen(c,1.8f*k))g.DrawArc(p,mx-mr,my-mr,mr*2,mr*2,frame*18%360,110);}
+      else if(it.State=="done"){using(var p=new Pen(c,1.8f*k))g.DrawLines(p,new[]{new PointF(mx-4*k,my),new PointF(mx-1*k,my+3.2f*k),new PointF(mx+4.6f*k,my-3.6f*k)});}
+      else {using(var q=new SolidBrush(c))g.FillEllipse(q,mx-4*k,my-4*k,8*k,8*k);}
+      int tx=b.X+P(30), right=b.Right-P(10); string when=double.IsNaN(it.Since)||it.Since<=0||double.IsNaN(now)?"":it.State=="work"?Time(now-it.Since):it.State=="ask"?"":now-it.Since<60000?"just now":Time(now-it.Since)+" ago";
+      int ww=W(when,fText); T(g,when,fText,dim,right-ww,b.Y+P(5),ww+P(2),P(20));
+      T(g,it.Name,fName,fg,tx,b.Y+P(5),right-ww-P(8)-tx,P(20));
+      string who=it.Who.Length>0?it.Who+" · ":""; int hw=Math.Min(W(who,fText),(right-tx)/2); T(g,who,fText,dim,tx,b.Y+P(24),hw+P(1),P(18));
+      T(g,it.Doing,it.State=="ask"?fBold:fText,it.State=="work"?Color.FromArgb(205,207,215):c,tx+hw+(who.Length>0?P(4):0),b.Y+P(24),right-tx-hw-P(4),P(18));
+      y=b.Bottom+P(2);
+    }
+    if(more>0){T(g,"and "+more+" more",fText,dim,P(36),y,Width-P(50),P(18));y+=P(20);}
+    if(meters.Count>0){
+      using(var p=new Pen(Color.FromArgb(26,255,255,255)))g.DrawLine(p,P(14),y+P(4),Width-P(14),y+P(4)); y+=P(9);
+      foreach(var a in meters){
+        T(g,a=="codex"?"Codex":"Claude",fText,fg,P(14),y,P(50),P(22)); int half=(Width-P(28)-P(52)-P(12))/2;
+        Meter(g,"5h",Api.N(data,a,"usage","five"),P(66),y,half); Meter(g,"week",Api.N(data,a,"usage","week"),P(66)+half+P(12),y,half); y+=P(24);
+      }
+    }
   }
-
-  static readonly Color sea = Color.FromArgb(135, 223, 205);
-  void Chip(Graphics g, int y, Color c) {
-    using (var pen = new Pen(c, 1.4f)) { using (var p = Round(new RectangleF(36, y + 4, 10, 10), 2.5f)) g.DrawPath(pen, p); for (int i = 0; i < 2; i++) { int o = 39 + i * 4; g.DrawLine(pen, o, y + 1.5f, o, y + 4); g.DrawLine(pen, o, y + 14, o, y + 16.5f); } }
+  void Meter(Graphics g,string label,double v,int x,int y,int w) {
+    int lw=W(label,fText); T(g,label,fText,dim,x,y,lw+P(2),P(22)); string n=double.IsNaN(v)?"–":Math.Round(v*100)+"%"; int nw=P(32); T(g,n,fBold,v>=0.9?red:fg,x+w-W(n,fBold),y,nw,P(22));
+    float bx=x+lw+P(7),bw=w-lw-P(7)-nw-P(4),by=y+P(9); Fill(g,Color.FromArgb(34,255,255,255),bx,by,bw,P(4),P(2)); if(v>0)Fill(g,v>=0.9?red:acc,bx,by,(float)Math.Max(P(4),bw*Math.Min(1,v)),P(4),P(2));
   }
-  void LocalRow(Graphics g, object m, int y) {
-    var state = Api.S(m, "state"); bool busy = Api.B(m, "busy"), on = state == "Running" || state == "Connected";
-    float pulse = (float)(0.5 + 0.5 * Math.Sin(frame * 0.35));
-    var dot = busy ? sea : on ? green : Color.FromArgb(90, 90, 98);
-    if (busy) using (var b = new SolidBrush(Color.FromArgb((int)(70 * pulse), dot))) g.FillEllipse(b, 13, y + 2, 14, 14);
-    using (var b = new SolidBrush(dot)) g.FillEllipse(b, 16, y + 5, 8, 8);
-    Chip(g, y, state == "Off" ? dim : sea);
-    T(g, Clip(Api.S(m, "name"), 30), fName, fg, 52, y);
-    TR(g, state, fBold, busy ? sea : on ? green : dim, Width - 16, y + 2);
-    if (!HasMeter(m)) return;
-    int w = (Width - 52) / 2; double pct = Api.N(m, "ctx", "pct"), tps = Api.N(m, "tps");
-    if (!double.IsNaN(pct)) Bar(g, "context", pct, 18, y + 38, w, sea);
-    if (!double.IsNaN(tps)) { T(g, "last speed", fSmall, dim, 18 + w + 16, y + 22); TR(g, tps.ToString(tps < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " tok/s", fBold, fg, 18 + w + 16 + w, y + 22); }
-  }
-
-  void Row(Graphics g, string k, string name, int y) {
-    var a = Api.G(data, k); bool busy = Api.B(a, "busy"), pcActive = Api.B(a, "pc", "active");
-    var acc = k == "claude" ? coral : Color.FromArgb(240, 240, 244);
-    // status dot: pulses while working
-    float pulse = (float)(0.5 + 0.5 * Math.Sin(frame * 0.35));
-    var dotC = busy ? (k == "claude" ? coral : blue) : pcActive ? green : Color.FromArgb(90, 90, 98);
-    if (busy || pcActive) using (var b = new SolidBrush(Color.FromArgb((int)(70 * pulse), dotC))) g.FillEllipse(b, 13, y + 2, 14, 14);
-    using (var b = new SolidBrush(dotC)) g.FillEllipse(b, 16, y + 5, 8, 8);
-    if (k == "claude") { using (var pen = new Pen(coral, 1.6f)) for (int i = 0; i < 6; i++) { double an = i / 6.0 * Math.PI * 2 + (busy ? frame * 0.12 : 0); g.DrawLine(pen, 41, y + 9, 41 + (float)(6 * Math.Cos(an)), y + 9 + (float)(6 * Math.Sin(an))); } }
-    else using (var pen = new Pen(acc, 1.4f)) using (var bd = Badge(41, y + 9, 6, 0.8f)) g.DrawPath(pen, bd);
-    T(g, name, fName, fg, 52, y);
-    var model = Api.S(a, "model");
-    var nameW = TextRenderer.MeasureText(name, fName, Size.Empty, TextFormatFlags.NoPadding).Width;
-    T(g, model, fSmall, dim, 52 + nameW + 8, y + 3);
-    string st; Color sc;
-    var limited = Api.S(a, "usage", "limited");
-    if (busy) { var secs = (int)((Api.N(data, "now") - Api.N(a, "started")) / 1000); st = (Api.B(a, "compacting") ? "Compacting " : "Working ") + (secs / 60) + ":" + (secs % 60).ToString("00"); sc = k == "claude" ? coral : blue; }
-    else if (limited.Length > 0) { st = limited; sc = red; }
-    else if (pcActive) { var m = Api.S(a, "pc", "model"); st = "Active on PC" + (m.Length > 0 ? "  \u00B7  " + Short(m) : ""); sc = green; }
-    else { var last = Api.N(a, "pc", "last"); st = double.IsNaN(last) ? "Idle" : "Idle  \u00B7  last active " + Ago(Api.N(data, "now") - last); sc = dim; }
-    TR(g, st, fBold, sc, Width - 16, y + 2);
-    var act = Api.S(a, "activity"); if (busy && act.Length > 0) { T(g, Clip(act, 52), fSmall, dim, 52, y + 19); }
-    // usage bars
-    Bar(g, "5h", Api.N(a, "usage", "five"), 18, y + 40, (Width - 52) / 2, acc);
-    Bar(g, "week", Api.N(a, "usage", "week"), 18 + (Width - 52) / 2 + 16, y + 40, (Width - 52) / 2, acc);
-  }
-  void Bar(Graphics g, string label, double v, int x, int y, int w, Color acc) {
-    T(g, label, fSmall, dim, x, y - 16);
-    TR(g, double.IsNaN(v) ? "--" : Math.Round(v * 100) + "%", fBold, fg, x + w, y - 16);
-    using (var b = new SolidBrush(Color.FromArgb(26, 255, 255, 255))) using (var p = Round(new RectangleF(x, y, w, 5), 2.5f)) g.FillPath(b, p);
-    if (!double.IsNaN(v) && v > 0) using (var b = new SolidBrush(v >= 0.9 ? red : acc)) using (var p = Round(new RectangleF(x, y, Math.Max(5, (float)(w * Math.Min(1, v))), 5), 2.5f)) g.FillPath(b, p);
-  }
-  static string Short(string m) { return m.Replace("claude-", "").Replace("-5-5", " 5.5").Replace("-5-2", " 5.2"); }
-  static string Clip(string s, int n) { return s.Length > n ? s.Substring(0, n - 1) + "\u2026" : s; }
-  static string Ago(double ms) { var s = ms / 1000; return s < 60 ? "just now" : s < 3600 ? (int)(s / 60) + " min ago" : s < 86400 ? (int)(s / 3600) + " h ago" : (int)(s / 86400) + " d ago"; }
 }
 
 static class Program {
@@ -389,7 +446,8 @@ static class Program {
       }
     }finally{Marshal.FreeHGlobal(data);}
   }
-  [STAThread] static void Main() {
+  [STAThread] static void Main(string[] args) {
+    if(args.Length==1&&args[0]=="--workshop"){Workshop.Serve();return;}
     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
     var root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     var screens = Screen.AllScreens;
@@ -401,16 +459,16 @@ static class Program {
     {
       // Give a closing instance time to release its ports. Never adopt another session.
       for(int i=0;i<20 && Api.Get("/ping",500)!=null;i++)Thread.Sleep(150);
-      if(Api.Get("/ping",500)!=null){MessageBox.Show("The previous Tandem server is still running. Close the previous instance and reopen Tandem.","Tandem");return;}
+      if(Api.Get("/ping",500)!=null){Notice.Tell("The previous Tandem server is still running. Close the previous instance and reopen Tandem.");return;}
       var psi = new ProcessStartInfo(File.Exists(Path.Combine(root,"node.exe"))?Path.Combine(root,"node.exe"):"node.exe", "\"" + Path.Combine(root, "board", "server.mjs") + "\" --x " + b.X + " --y " + b.Y + " --w " + b.Width + " --h " + b.Height + " --host") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
       psi.EnvironmentVariables["TANDEM_SESSION"]=Api.Session; psi.EnvironmentVariables.Remove("NODE_OPTIONS"); psi.EnvironmentVariables.Remove("CLAUDECODE");
       psi.EnvironmentVariables.Remove("TANDEM_PORT");
-      try { StartBackend(psi); } catch (Exception ex) { MessageBox.Show("Could not start the board server with Node.js:\n" + ex.Message, "Tandem"); return; }
+      try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start the board server with Node.js:\n" + ex.Message); return; }
       for (int i = 0; i < 40 && Api.Get("/ping", 500) == null; i++) Thread.Sleep(250);
-      if(Api.Get("/mini",4000)==null){MessageBox.Show("Tandem could not confirm its private server session. Reopen Tandem.","Tandem");return;}
+      if(Api.Get("/mini",4000)==null){Notice.Tell("Tandem could not confirm its private server session. Reopen Tandem.");return;}
     }
 
-    var mini = new Mini(disp.WorkingArea);
+    var mini = new Mini(disp.WorkingArea, Path.Combine(root, "board", "mini-window.txt"));
     int fails = 0; bool hiddenSince = false; DateTime hiddenAt = DateTime.MinValue;
     var poll = new System.Windows.Forms.Timer { Interval = 1500 };
     bool busy = false;
@@ -424,8 +482,8 @@ static class Program {
           fails = 0; mini.SetData(d);
           bool visible = Api.B(d, "visible");
           // show after the board has been hidden for ~2 s (avoids flicker while switching windows)
-          if (!visible) { if (!hiddenSince) { hiddenSince = true; hiddenAt = DateTime.Now; } if ((DateTime.Now - hiddenAt).TotalSeconds >= 2 && !mini.Visible) mini.Show(); }
-          else { hiddenSince = false; if (mini.Visible) mini.Hide(); }
+          if (!visible) { if (!hiddenSince) { hiddenSince = true; hiddenAt = DateTime.Now; } if ((DateTime.Now - hiddenAt).TotalSeconds >= 2) mini.Appear(); }
+          else { hiddenSince = false; mini.Leave(); }
         }));
       });
     };

@@ -48,7 +48,7 @@
       const title=str(x.title)||str(x.name)||str(x.task)||cap(details,80);
       const files=(Array.isArray(x.files)?x.files:typeof x.files==='string'?x.files.split(','):[]).map(str).filter(Boolean).slice(0,30);
       const after=(Array.isArray(x.after)?x.after:x.after==null?[]:[x.after]).map(Number).filter(n=>Number.isInteger(n)&&n>0&&n<=8);
-      return title?{title:cap(title,200),details,files,...(after.length?{after}:{})}:null;
+      const worker=str(x.worker)||str(x.builder);return title?{title:cap(title,200),details,files,...(after.length?{after}:{}),...(worker?{worker:worker.slice(0,80)}:{})}:null;
     }).filter(Boolean).slice(0,8);
     return list.length?list:null;
   }
@@ -187,6 +187,20 @@
     const r=make('li','tvStep');r.innerHTML='<span class="tvDot"></span><span class="tvVerb"></span><span class="tvWhat"></span><span class="tvDelta"></span><i class="tvMark"></i>';
     $('.tvDot',r).innerHTML=ICON[kind(s)[0]];return r;
   }
+  // The changed lines of one edit: old and new line numbers, what went and what came.
+  const extOf=p=>(/\.(\w+)$/.exec(p)||[])[1]?.toLowerCase()||'';
+  function codeBox(s,m){
+    const box=make('div','tvCode'),bar=make('div','tvCodeBar'),side=make('button'),body=make('div','tvLines');side.type='button';side.title='Compare';side.setAttribute('aria-label','Compare');side.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M8 3v10"/></svg>';
+    side.onclick=e=>{e.stopPropagation();const p=one(s.text)||'file';window.reviewChanges({cwd:m.cwd||'',files:[{path:p,add:+s.add||0,del:+s.del||0}],patch:/^diff --git /.test(s.diff)?s.diff.replace(/^diff --git .*\n/gm,(x,i)=>i?'':x):'diff --git a/x b/x\n'+s.diff,note:''})};
+    bar.append(make('span','','Diff'),side);let l=0,r=0;
+    for(const text of s.diff.split('\n')){
+      const h=/^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(text);if(h){l=+h[1]||1;r=+h[2]||1;if(body.firstChild)body.append(make('div','tvGap','⋯'));continue}
+      if(text.startsWith('diff --git ')){body.append(make('div','tvGap',text.replace(/^diff --git a\/.* b\//,'')));continue}
+      const k=text[0];if(!'+- '.includes(k||'x'))continue;const row=make('div',k==='+'?'add':k==='-'?'del':''),code=make('code');
+      row.append(make('small','',k==='+'?'':String(l++)),make('small','',k==='-'?'':String(r++)),make('i','',k==='+'?'+':k==='-'?'−':''),code);window.hlCode(code,text.slice(1),extOf(s.text||''));body.append(row);
+    }
+    box.append(bar,body);return box;
+  }
   const sum=(list,k)=>list.reduce((n,f)=>n+(+f[k]||0),0);
   // Rows far from view are dropped and built again later, so what was opened is remembered by message.
   const opened=new Set(),remember=(key,on)=>on?opened.add(key):opened.delete(key);
@@ -197,7 +211,8 @@
     while(el.childNodes.length>i)el.lastChild.remove();
     el.append(...want.slice(i));
   }
-  function work(el,m){
+  // brief: a card in the Work tab shows the steps only. The thinking is in the chat.
+  function work(el,m,brief=false){
     const steps=(Array.isArray(m.steps)?m.steps:[]).filter(Boolean),files=m.streaming||!Array.isArray(m.files)?[]:m.files;
     el.hidden=!steps.length&&!files.length;
     if(el.hidden&&!el._work)return;
@@ -207,13 +222,16 @@
       const list=make('ol','tvSteps'),box=make('div','tvFiles');
       box.innerHTML='<div class="tvFilesHead"><b></b><span class="tvDelta"></span><span class="sp"></span><span class="tvUndone">Undone</span><button type="button" data-act="diff">View changes</button><button type="button" data-act="undo">Undo</button></div><ul></ul>';
       const w=el._work={id:m.id,open:opened.has('work|'+m.id),rows:new Map(),more,list,box};
-      more.onclick=e=>{e.stopPropagation();w.open=!w.open;remember('work|'+w.id,w.open);work(el,w.m)};
+      more.onclick=e=>{e.stopPropagation();w.open=!w.open;remember('work|'+w.id,w.open);work(el,w.m,brief)};
       el.replaceChildren(more,list,box);
     }
     const w=el._work;w.m=m;
     const hidden=Math.max(0,steps.length-6),shown=w.open?steps:steps.slice(-6),want=[];
     w.more.hidden=!hidden;put(w.more,w.open?'Show fewer steps':'Show all '+steps.length+' steps');w.more.setAttribute('aria-expanded',String(w.open));
     const keep=new Set();
+    const later=(!brief&&Array.isArray(m.thinks)?m.thinks:[]).map((x,i)=>[x,i]).filter(([x])=>x.after&&x.text.trim()),has=new Set(steps.map(s=>s.id));
+    const think=list=>{for(const [x,i] of list){const k='think|'+i;let r=w.rows.get(k);if(!r){r=make('li','tvThought');w.rows.set(k,r)}keep.add(k);want.push(r);window.tandemThought?.(r,m,x,i)}};
+    if(w.open||!hidden)think(later.filter(([x])=>!has.has(x.after)));
     for(const s of shown){
       let r=w.rows.get(s.id);if(!r){r=stepRow(s);w.rows.set(s.id,r)}
       keep.add(s.id);want.push(r);
@@ -221,6 +239,11 @@
       flag(r,'s',live?'now':failed(s)?'failed':s.ok?'ok':'off');
       const own=!failed(s)&&window.tandemAI?.tool(m,kind(s)[0],live||!s.ok);put($('.tvVerb',r),own||phrase(s,live));const what=$('.tvWhat',r);put(what,short(s));if(what.title!==one(s.text))what.title=one(s.text);
       delta($('.tvDelta',r),+s.add||0,+s.del||0);
+      const key='code|'+m.id+'|'+s.id,open=!!s.diff&&opened.has(key);let see=$('.tvSee',r);
+      if(s.diff&&!see){see=make('button','tvSee');see.type='button';$('.tvDelta',r).after(see);see.onclick=e=>{e.stopPropagation();const k='code|'+w.m.id+'|'+s.id;remember(k,!opened.has(k));work(el,w.m,brief)}}
+      if(see){see.hidden=!s.diff;put(see,'Diff');see.setAttribute('aria-expanded',String(open))}
+      if(open){const id='code|'+s.id;let c=w.rows.get(id);if(!c){c=make('li','tvCodeRow');w.rows.set(id,c)}when(c,s.diff,()=>c.replaceChildren(codeBox(s,m)));keep.add(id);want.push(c)}
+      think(later.filter(([x])=>x.after===s.id));
     }
     for(const id of w.rows.keys())if(!keep.has(id))w.rows.delete(id);
     arrange(w.list,want);w.list.hidden=!want.length;
@@ -356,7 +379,7 @@
     flag($('.tvNow',c),'s',live||x.state==='now'||col==='check'&&p.stage==='audit'?'now':x.state==='failed'||x.state==='held'?'failed':col==='done'&&x.state!=='skip'?'ok':'todo');
     const say=$('.tvSay',c),text=live&&!(last&&last.ok===undefined)?one(String(m.text||'').slice(-200)):'';say.hidden=!text||!!c._open;put(say,text);
     const about=$('.tvAbout',c);about.hidden=!c._open;put(about,String(x.details||m?.task?.details||'').trim()+((x.files||[]).length?'\n'+x.files.join('\n'):''));
-    const wk=$('.cxWork',c);if(m&&c._open)work(wk,m);else wk.hidden=true;
+    const wk=$('.cxWork',c);if(m&&c._open)work(wk,m,true);else wk.hidden=true;
     const files=!live&&Array.isArray(m?.files)?m.files:[],d=$('.tvActs .tvDelta',c);delta(d,sum(files,'add'),sum(files,'del'));
     const early=running&&x.state==='todo'&&['wait','build'].includes(p.stage),held=running&&x.state==='held',after=!ctx.busy&&!past&&!!ctx.act&&['failed','stopped'].includes(p.stage)&&['failed','held','todo','now'].includes(x.state),on=running&&live&&p.stage==='build',B=c._btn;
     B.diff.hidden=!files.length||!!c._open;put(B.diff,files.length===1?'1 file':files.length+' files');B.diff.title='View changes';B.retry.hidden=!held&&!after;B.drop.hidden=!after;B.give.hidden=!after&&(!(early||held||on)||!ctx.others?.(m&&!early?m.who:x.by).length);B.skip.hidden=!(early||held);B.stop.hidden=!on;
@@ -422,7 +445,7 @@
       const task=$('.tvTask',c);task.hidden=!m?.task;if(m?.task)put(task,'Task '+(m.task.n||1)+(m.task.of?' of '+m.task.of:'')+': '+one(m.task.title));
       // The end of what it is writing, so a model without tools still shows progress.
       const say=$('.tvSay',c),text=live&&!(last&&last.ok===undefined)?one(String(m.text||'').slice(-260)):'';say.hidden=!text;put(say,text);
-      c._m=m;c._act=ctx.act;const w=$('.cxWork',c);if(m)work(w,m);else w.hidden=true;
+      c._m=m;c._act=ctx.act;const w=$('.cxWork',c);if(m)work(w,m,true);else w.hidden=true;
     }
     for(const id of b.cards.keys())if(!jobs.some(j=>j.key===id))b.cards.delete(id);
     if(!want.length)want.push(b.empty||=make('p','tvEmpty','Add a model to this chat to see it work here.'));
@@ -432,5 +455,5 @@
     const wide=b.wide||=(()=>{const w=make('button','tvWide');w.type='button';w.onclick=()=>window.tandemDockFull?.();return w})();if(b.pipe.firstChild&&wide.parentNode!==b.pipe.firstChild)b.pipe.firstChild.append(wide);
     const isFull=!!el.closest('.dockFull');put(wide,isFull?'Back to chat':'Full board');wide.setAttribute('aria-pressed',String(isFull));
   }
-  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board,patch};
+  window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board,patch,phrase:s=>'is '+phrase(s,true).replace(/^./,c=>c.toLowerCase())+' '+short(s).slice(0,60)};
 })();

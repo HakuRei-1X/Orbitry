@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { claudeLock } from './private.mjs';
 const LIMIT = 20 * 60 * 1000;
 const running = new Set();
 
@@ -17,7 +18,7 @@ export function askAgent({ target, prompt, cwd, cfg, from, signal }) {
   const out = path.join(os.tmpdir(), `tandem-helper-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
   const [exe, args] = target === 'codex'
     ? [cfg.codex_exe, ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--output-last-message', out, '-']]
-    : [cfg.claude_exe, ['-p', '--output-format', 'text', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--no-session-persistence']];
+    : [cfg.claude_exe, ['-p', '--output-format', 'text', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--no-session-persistence', ...claudeLock()]];
   return new Promise((ok, no) => {
     signal?.throwIfAborted();
     const p = spawn(exe, args, { cwd, windowsHide: true, env: process.env });

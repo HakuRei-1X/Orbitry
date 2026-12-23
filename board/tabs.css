@@ -1,7 +1,7 @@
 /* Chats space (tabs.js): sidebar of saved chats + centred conversation. T3 Code-style controls in Tandem's own theme (glass, lines, wallpaper accent). */
 #spaces [data-space=chats][aria-pressed=true]{color:rgb(var(--acc));background:#9d86ff24}
 #spaces [data-space=chats].busy:after{content:'';width:6px;height:6px;border-radius:50%;background:rgb(var(--acc));margin-left:-2px;animation:cxPulse 1.2s ease-in-out infinite}
-@keyframes cxPulse{0%,55%{opacity:1;animation-timing-function:steps(3)}75%,90%{opacity:.35;animation-timing-function:steps(3)}100%{opacity:1}}
+@keyframes cxPulse{0%,50%,100%{opacity:1}80%{opacity:.35}}
 
 html:not(.inTab) #tabPage{display:none}
 
@@ -55,20 +55,17 @@ html:not(.inTab) #tabPage{display:none}
 .cxEmpty h2{margin:0 0 6px;color:var(--cx-text);font:650 22px var(--sans)}
 .cxEmpty b{color:var(--cx-text)}
 .cxStart{margin-top:14px;height:38px;padding:0 18px;border-radius:var(--r,4px);background:var(--a-send,rgb(var(--acc)));color:var(--a-sendfg,#17161c);font:650 13px var(--sans);cursor:pointer}
-.cxMsg{font:14.5px/1.65 var(--sans);color:var(--cx-text);overflow-wrap:anywhere}
+.cxMsg{font:15px/1.65 var(--sans);color:var(--cx-text);overflow-wrap:anywhere}
 /* Your message: the box hugs the text; time and actions sit under it on hover and take no room. */
 .cxMsg.you{position:relative;align-self:flex-end;max-width:min(620px,86%);margin-bottom:10px}
 .cxMsg.you .md{width:fit-content;margin-left:auto;padding:8px 12px 7px;border-radius:var(--r-lg,6px);background:color-mix(in srgb,rgb(var(--acc)) 17%,#1b1c21);border:1px solid rgba(var(--acc),.3);color:#f4f5f8;line-height:1.5}
 .cxMsg .md{white-space:normal}
 .cxMsg .md>:first-child{margin-top:0}.cxMsg .md>:last-child{margin-bottom:0}
-.cxWho{display:flex;align-items:center;gap:7px;margin-bottom:4px;font:600 12.5px var(--sans);color:rgb(var(--acc))}
+.cxWho{display:flex;align-items:center;gap:7px;margin-bottom:4px;font:600 13px var(--sans);color:rgb(var(--acc))}
 .cxWho svg{width:16px;height:16px}
 .cxModelId{font-weight:500;color:var(--cx-dim)}
-.cxMsg[data-provider=claude] .cxWho{color:#f6a585}
-.cxMsg[data-provider=codex] .cxWho{color:#a9caff}
-.cxMsg[data-provider=local] .cxWho{color:#87dfcd}
 .cxMsg.agentMsg{padding-left:12px;border-left:2px solid var(--line2)}
-.cxMsg .xMeta{display:flex;gap:12px;align-items:center;margin-top:5px;font:11.5px var(--sans);color:var(--cx-dim)}
+.cxMsg .xMeta{display:flex;gap:12px;align-items:center;margin-top:5px;font:12px var(--sans);color:var(--cx-dim)}
 .cxMsg.you .xMeta{position:absolute;top:100%;right:0;height:22px;margin:0;padding-right:2px;white-space:nowrap;justify-content:flex-end}
 .xMeta button{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
 .xMeta button:hover{color:var(--cx-text)}
@@ -76,13 +73,13 @@ html:not(.inTab) #tabPage{display:none}
 .cxDots{display:inline-flex;gap:4px;vertical-align:middle;margin-right:8px}
 .cxDots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3;animation:cxDot 1s infinite}
 .cxDots i:nth-child(2){animation-delay:.15s}.cxDots i:nth-child(3){animation-delay:.3s}
-@keyframes cxDot{0%,55%{opacity:1;animation-timing-function:steps(3)}75%,90%{opacity:.35;animation-timing-function:steps(3)}100%{opacity:1}}
+@keyframes cxDot{0%,50%,100%{opacity:1}80%{opacity:.35}}
 .cxNote{color:var(--cx-dim);font-size:13px}
 
 .cxStatus{max-width:780px;width:100%;margin:0 auto;padding:0 28px 4px;min-height:18px;font:12px var(--sans);color:var(--cx-dim);box-sizing:border-box}
 .cxComposer{position:relative;max-width:780px;width:calc(100% - 32px);margin:0 auto 14px;box-sizing:border-box;border:1px solid var(--a-inb,var(--line2));border-radius:var(--r-lg,6px);background:var(--a-in,#ffffff0b);transition:border-color .12s,box-shadow .12s}
 .cxComposer:focus-within{border-color:var(--a-focus,#ffffff38);box-shadow:0 0 0 3px var(--a-ring,transparent)}
-.cxComposer textarea{display:block;width:100%;box-sizing:border-box;min-height:52px;max-height:240px;padding:13px 16px 4px;resize:none;background:none;border:0;outline:none;color:var(--cx-text);font:14.5px/1.5 var(--sans)}
+.cxComposer textarea{display:block;width:100%;box-sizing:border-box;min-height:52px;max-height:240px;padding:13px 16px 4px;resize:none;background:none;border:0;outline:none;color:var(--cx-text);font:15px/1.5 var(--sans)}
 .cxBar{display:flex;align-items:center;gap:6px;padding:6px 8px 8px 10px;flex-wrap:wrap}
 .cxPill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--r,4px);border:1px solid transparent;color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;background:none}
 .cxPill:hover{background:var(--cx-soft);color:var(--cx-text)}
@@ -109,10 +106,10 @@ html:not(.inTab) #tabPage{display:none}
 .cxOpt svg{width:15px;height:15px}
 .cxOpt .cxGrp{stroke:currentColor;stroke-width:1.5;fill:none}
 .cxOptL{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cxOpt small{color:#8d8f99;font-size:11.5px;white-space:nowrap}
+.cxOpt small{color:#8d8f99;font-size:12px;white-space:nowrap}
 .cxOpt.more{color:#8d8f99;font-size:12px}
-.xDot{width:9px;height:9px;border-radius:50%;background:#87dfcd;display:inline-block;flex:none}
-.xDot.agent{background:none;border:2px solid #87dfcd;width:7px;height:7px}
+.xDot{width:9px;height:9px;border-radius:50%;background:rgb(var(--acc));display:inline-block;flex:none}
+.xDot.agent{background:none;border:2px solid rgb(var(--acc));width:7px;height:7px}
 
 
 @media(max-width:1000px){#tabPage{grid-template-columns:210px minmax(0,1fr)}.cxCol{padding-inline:16px}}
@@ -131,7 +128,7 @@ html:not(.inTab) #tabPage{display:none}
 #pane-shared{overflow:auto;min-height:0;scrollbar-width:thin;contain:strict}
 #pane-shared:not(.on){display:none}
 .cxDockCol{display:flex;flex-direction:column;gap:14px;padding:12px 14px}
-.cxDockCol .cxMsg{font-size:13.5px;line-height:1.55}
+.cxDockCol .cxMsg{font-size:14px;line-height:1.55}
 .cxDockCol .cxMsg.you{max-width:92%}
 .cxToNote{font-style:italic}
 .live #app #tabPage{--cx-panel:rgba(12,13,17,var(--wall-shade,.33));--cx-pborder:#ffffff2b;--a-bub:#14151b80;--cx-dim:#c4c6cd}
@@ -146,7 +143,7 @@ html:not(.inTab) #tabPage{display:none}
 #tabPage.split .cxHead{min-height:44px}
 #tabPage.split .cxStatus{max-width:none;margin:0;padding:0 8px}
 .cxPanes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(290px,1fr);gap:8px;min-height:0;overflow-x:auto;scrollbar-width:thin}
-.cxPane{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
+.cxPane{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
 .cxPane>header{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border-bottom:1px solid var(--line);background:#0d0e1140}
 .cxPanePick{display:inline-flex;align-items:center;gap:7px;min-width:0;height:28px;padding:0 9px;border-radius:var(--r,4px);color:var(--cx-text);font:650 14px var(--sans);cursor:pointer}
 .cxPanePick:hover{background:var(--cx-soft)}
@@ -154,7 +151,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxPanePick svg{width:16px;height:16px}
 .cxPanePick .chev{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;opacity:.6}
 .cxPane[data-provider=claude] .cxPanePick>svg:first-child{color:var(--coral)}
-.cxPane>header small{font:11.5px var(--sans);color:var(--cx-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cxPane>header small{font:12px var(--sans);color:var(--cx-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cxPane>header .sp{flex:1}
 .cxPaneX{width:24px;height:24px;border-radius:var(--r,4px);display:grid;place-items:center;color:var(--cx-dim);font-size:16px;line-height:1;cursor:pointer}
 .cxPaneX:hover{background:#ffffff14;color:#ffb4ab}
@@ -166,7 +163,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxPane .cxMsg.agentMsg{padding-left:0;border-left:0}
 .cxPaneForm{display:flex;align-items:flex-end;gap:6px;margin:0 8px 8px;padding:6px 6px 6px 12px;border:1px solid var(--a-inb);border-radius:var(--r-lg,6px);background:var(--a-in)}
 .cxPaneForm:focus-within{border-color:var(--a-focus)}
-.cxPaneForm textarea{flex:1;min-height:22px;max-height:160px;padding:4px 0;resize:none;background:none;border:0;outline:none;color:var(--cx-text);font:13.5px/1.5 var(--sans)}
+.cxPaneForm textarea{flex:1;min-height:22px;max-height:160px;padding:4px 0;resize:none;background:none;border:0;outline:none;color:var(--cx-text);font:14px/1.5 var(--sans)}
 .cxPaneForm .cxSend{width:28px;height:28px}
 .live #app #tabPage :is(.cxComposer,.cxPaneForm){background:rgba(18,19,23,.67)}
 .live #app #tabPage :is(.cxCol,.cxPaneCol,.cxDockCol,.cxHead,.cxPane>header){text-shadow:0 1px 2px #000a}
@@ -199,7 +196,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxPanes{grid-auto-columns:calc((100% - 8px)/2);scrollbar-width:none}
 #tabPage:not(.isGroup) .cxPanes{grid-auto-columns:100%}
 .cxTo{display:contents}
-.cxToChip{display:inline-flex;align-items:center;height:30px;border-radius:var(--r,4px);border:1px solid var(--cx-line);background:var(--cx-soft);color:var(--cx-text);font:600 12.5px var(--sans);max-width:260px;min-width:0}
+.cxToChip{display:inline-flex;align-items:center;height:30px;border-radius:var(--r,4px);border:1px solid var(--cx-line);background:var(--cx-soft);color:var(--cx-text);font:600 13px var(--sans);max-width:260px;min-width:0}
 .cxToChip[data-on=false]{color:var(--cx-dim);background:none;border-style:dashed}
 .cxToChip>button{color:inherit;font:inherit;cursor:pointer}
 .cxToChip>button:first-child{display:inline-flex;align-items:center;gap:7px;height:100%;padding:0 10px;min-width:0}
@@ -208,29 +205,29 @@ html:not(.inTab) #tabPage{display:none}
 .cxToChip svg{width:14px;height:14px}
 .cxToChip .chev{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;opacity:.7}
 .cxToChip .cxChipX{width:24px;height:100%;margin-left:-6px;color:var(--cx-dim);font-size:15px;line-height:1}
-.cxNick{width:22px;height:100%;min-height:22px;display:grid;place-items:center;color:var(--cx-dim);cursor:pointer;opacity:.55;border-radius:2px}.cxNick svg{width:13px;height:13px}.cxNick:hover,.cxNick:focus-visible{color:var(--cx-text);opacity:1}
+.cxNick{width:22px;height:100%;min-height:22px;display:grid;place-items:center;color:var(--cx-dim);cursor:pointer;opacity:.55;border-radius:var(--r,4px)}.cxNick svg{width:13px;height:13px}.cxNick:hover,.cxNick:focus-visible{color:var(--cx-text);opacity:1}
 .cxToChip .cxNick{margin-left:-6px}.cxToChip .cxNick+.cxChipX{margin-left:0}.cxToChip small.cxBase{color:var(--cx-dim);overflow:hidden;text-overflow:ellipsis;flex:0 9 auto;min-width:0}
-#cxNickDlg footer .sp{flex:1}#cxNickDlg label{display:block;margin-top:12px;font:600 13px var(--sans)}#cxNickDlg label small{font-weight:400;color:var(--cx-dim)}#cxNickDlg :is(input,textarea){display:block;margin-top:5px;font-weight:400}#cxNickDlg textarea{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:2px;border:1px solid #ffffff28;background:#101013;color:inherit;font:13px/1.5 var(--sans);resize:vertical}
-.cxJobs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cxJobs button{padding:4px 9px;border:1px solid var(--line2);border-radius:2px;font:12.5px var(--sans);color:inherit;cursor:pointer}.cxJobs button:hover{border-color:rgb(var(--acc))}.cxNick[data-job]{opacity:1;color:rgb(var(--acc))}#cxNickDlg .cxNickErr{color:#ffb4ab;margin:8px 0 0}
+#cxNickDlg footer .sp{flex:1}#cxNickDlg label{display:block;margin-top:12px;font:600 13px var(--sans)}#cxNickDlg label small{font-weight:400;color:var(--cx-dim)}#cxNickDlg :is(input,textarea){display:block;margin-top:5px;font-weight:400}#cxNickDlg textarea{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:var(--r,4px);border:1px solid #ffffff28;background:#101013;color:inherit;font:13px/1.5 var(--sans);resize:vertical}
+.cxJobs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cxJobs button{padding:4px 9px;border:1px solid var(--line2);border-radius:var(--r,4px);font:13px var(--sans);color:inherit;cursor:pointer}.cxJobs button:hover{border-color:rgb(var(--acc))}.cxNick[data-job]{opacity:1;color:rgb(var(--acc))}#cxNickDlg .cxNickErr{color:#ffb4ab;margin:8px 0 0}
 .cxToChip .cxChipX:hover{color:#ffb4ab}
 .cxToAll{height:28px;padding:0 8px;color:rgb(var(--acc));font:600 12px var(--sans);cursor:pointer}
 #tabPage button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
-.cxThink{margin:2px 0 6px}.cxThink button{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 8px 0 4px;margin-left:-4px;border-radius:2px;color:var(--cx-dim);font:12.5px var(--sans);cursor:pointer}.cxThink button:hover{color:var(--cx-text);background:var(--cx-soft)}.cxThink svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none}.cxThink button[aria-expanded=false] svg{rotate:-90deg}
-.cxThink pre{margin:4px 0 4px 5px;padding:2px 0 2px 13px;border-left:2px solid var(--line2);max-height:320px;overflow:auto;font:13px/1.55 var(--sans);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-dim);scrollbar-width:thin}
-.cxAsk pre{flex:1 0 100%;max-height:260px;overflow:auto;margin:0;padding:9px 11px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:2px;font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-text)}
+.cxThink{margin:2px 0 6px}.cxThink button{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 8px 0 4px;margin-left:-4px;border-radius:var(--r,4px);color:var(--cx-dim);font:13px var(--sans);cursor:pointer}.cxThink button:hover{color:var(--cx-text);background:var(--cx-soft)}.cxThink svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none}.cxThink button[aria-expanded=false] svg{rotate:-90deg}
+.cxThink pre{margin:4px 0 4px 5px;padding:2px 0 2px 13px;border-left:2px solid rgba(var(--acc),.35);max-height:320px;overflow:auto;font:13px/1.55 var(--sans);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-dim);scrollbar-width:thin}
+.cxAsk pre{flex:1 0 100%;max-height:260px;overflow:auto;margin:0;padding:9px 11px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:var(--r,4px);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-text)}
 .cxTools[aria-pressed=true]{color:rgb(var(--acc));border-color:rgba(var(--acc),.4)}
 .cxGate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px solid rgba(var(--acc),.4);border-radius:var(--r,4px);background:rgba(var(--acc),.08);font:13px var(--sans)}
 .cxGate span{flex:1;min-width:12em;color:var(--cx-dim)}
-.cxGate button{height:32px;padding:0 14px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 12.5px var(--sans);cursor:pointer}
+.cxGate button{height:32px;padding:0 14px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer}
 .cxGate .go{background:rgb(var(--acc));border-color:transparent;color:#141418}
-:is(#cxFolderDlg,#cxNickDlg),#cxDiffDlg{background:#19191c;color:var(--fg);border:1px solid var(--line2);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans)}
-:is(#cxFolderDlg,#cxNickDlg)::backdrop,#cxDiffDlg::backdrop{background:#0009}
-:is(#cxFolderDlg,#cxNickDlg){width:min(480px,94vw);padding:20px}
-:is(#cxFolderDlg,#cxNickDlg) h2{margin:0;font-size:17px}:is(#cxFolderDlg,#cxNickDlg) p{margin:6px 0 12px;color:#bbbcc4;font-size:13px}
-:is(#cxFolderDlg,#cxNickDlg) input{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:var(--r,4px);border:1px solid #ffffff28;background:#101013;color:inherit;font:inherit}
-:is(#cxFolderDlg,#cxNickDlg) footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
-:is(#cxFolderDlg,#cxNickDlg) footer button{padding:7px 14px;border-radius:var(--r,4px);border:1px solid #ffffff25;color:inherit;font:inherit;cursor:pointer}
-:is(#cxFolderDlg,#cxNickDlg) .primary{background:rgb(var(--acc));color:#141418;border-color:transparent}
+#cxNickDlg,#cxDiffDlg{background:#19191c;color:var(--fg);border:1px solid var(--line2);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans)}
+#cxNickDlg::backdrop,#cxDiffDlg::backdrop{background:#0009}
+#cxNickDlg{width:min(480px,94vw);padding:20px}
+#cxNickDlg h2{margin:0;font-size:17px}#cxNickDlg p{margin:6px 0 12px;color:#bbbcc4;font-size:13px}
+#cxNickDlg input{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:var(--r,4px);border:1px solid #ffffff28;background:#101013;color:inherit;font:inherit}
+#cxNickDlg footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#cxNickDlg footer button{padding:7px 14px;border-radius:var(--r,4px);border:1px solid #ffffff25;color:inherit;font:inherit;cursor:pointer}
+#cxNickDlg .primary{background:rgb(var(--acc));color:#141418;border-color:transparent}
 #cxDiffDlg{width:min(900px,94vw);max-height:84vh;padding:0;overflow:hidden}
 #cxDiffDlg[open]{display:flex;flex-direction:column}
 #cxDiffDlg header{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line2)}#cxDiffDlg .sp{flex:1}
@@ -240,8 +237,8 @@ html:not(.inTab) #tabPage{display:none}
 #cxDiffDlg .add{background:#5bd18b1c;color:#a6ecc0}#cxDiffDlg .del{background:#ff8d7d1a;color:#ffb9ae}#cxDiffDlg .hunk{color:#8d8f99}
 .cxGroupHead{display:flex;align-items:center;margin-top:10px}
 .cxGroupHead:first-child{margin-top:0}
-.cxFold{flex:1;display:flex;align-items:center;gap:7px;height:30px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-text);font:600 12.5px var(--sans);cursor:pointer}
-.cxFold small{font:500 11.5px var(--sans);color:var(--cx-dim)}
+.cxFold{flex:1;display:flex;align-items:center;gap:7px;height:30px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer}
+.cxFold small{font:500 12px var(--sans);color:var(--cx-dim)}
 .cxFold svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;opacity:.7}
 .cxFold[aria-expanded=false] svg{rotate:-90deg}
 .cxPlus{width:30px;height:30px;border-radius:var(--r,4px);color:var(--cx-dim);font:500 18px/1 var(--sans);cursor:pointer}
@@ -253,8 +250,8 @@ html:not(.inTab) #tabPage{display:none}
 .cxPlace~.cxItem{margin-left:14px}.cxGroupHead:not(.cxPlace,.cxTop)~.cxItem{margin-left:0}
 .cxList .cxPlace+.cxNone{margin-left:31px}
 .cxItem{min-height:32px;padding-block:5px}
-.cxAll{margin-left:14px;padding:6px 8px;text-align:left;font:12px var(--sans);color:var(--cx-dim);cursor:pointer;border-radius:2px}.cxAll:hover{color:var(--cx-text);background:var(--cx-soft)}
-.cxRename{flex:1;min-width:0;height:28px;margin:1px 4px 1px 8px;padding:0 8px;background:#101013;color:var(--cx-text);border:1px solid rgb(var(--acc));border-radius:2px;font:600 12.5px var(--sans);outline:none}
+.cxAll{margin-left:14px;padding:6px 8px;text-align:left;font:12px var(--sans);color:var(--cx-dim);cursor:pointer;border-radius:var(--r,4px)}.cxAll:hover{color:var(--cx-text);background:var(--cx-soft)}
+.cxRename{flex:1;min-width:0;height:28px;margin:1px 4px 1px 8px;padding:0 8px;background:#101013;color:var(--cx-text);border:1px solid rgb(var(--acc));border-radius:var(--r,4px);font:600 13px var(--sans);outline:none}
 .cxBusy.ask{background:#e0a96b}.cxBusy.new{animation:none}
 .cxFold:hover,.cxPlus:hover{background:var(--cx-soft);color:var(--cx-text)}
 .cxList .cxNone{margin:2px 8px 6px;padding:0;text-align:left;font-size:12px}
@@ -269,7 +266,7 @@ html:not(.inTab) #tabPage{display:none}
 /* One space: Sandbox. The other buttons stay for the code that opens those pages. */
 #app #spaces :is([data-space=agents],[data-space=local]){display:none!important}
 .cxMore{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:8px;border-top:1px solid var(--cx-line)}
-.cxMore button{height:32px;padding:0 10px;border-radius:var(--r,4px);text-align:left;color:var(--cx-dim);font:600 12.5px var(--sans);cursor:pointer}
+.cxMore button{height:32px;padding:0 10px;border-radius:var(--r,4px);text-align:left;color:var(--cx-dim);font:600 13px var(--sans);cursor:pointer}
 .cxMore button:hover{background:var(--cx-soft);color:var(--cx-text)}
 #tHome .homeMain nav>[data-go=chats]{grid-column:1/-1}
 #tHome .homeMain nav>:is([data-go=agents],[data-go=local]){display:none}
@@ -278,7 +275,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxMain{grid-template-areas:"head" "use" "pipe" "log" "status" "comp";grid-template-rows:auto auto auto minmax(0,1fr) auto auto}
 .cxUseBar{grid-area:use;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));background:var(--cx-panel);border:1px solid var(--cx-pborder);border-block:0 1px;border-bottom-color:var(--cx-line)}
 #tabPage.split .cxUseBar{display:none}
-.cxUse{--a-acc:#8fb8f5;--a-fg:var(--cx-text);--a-dim:var(--cx-dim);min-width:0;padding:9px 16px 10px;box-shadow:-1px 0 var(--cx-line)}
+.cxUse{--a-acc:rgb(var(--acc));--a-fg:var(--cx-text);--a-dim:var(--cx-dim);min-width:0;padding:9px 16px 10px;box-shadow:-1px 0 var(--cx-line)}
 .cxUse.claude{--a-acc:var(--coral)}
 .cxUse.endpoint .cxUseTop{margin-bottom:0;height:auto;min-height:28px;flex-wrap:wrap}.cxUse.endpoint .cxUseTop .pk{flex:none;max-width:100%}.cxUse.endpoint .cxUseName svg{color:inherit}.cxUse.endpoint .cxUseState{color:var(--cx-dim)}
 .cxUse[hidden]{display:none}
@@ -310,7 +307,7 @@ html:not(.inTab) #tabPage{display:none}
 /* Copy, Stop and Steer are always visible, not only on hover. */
 .cxMsg .xMeta button{color:var(--cx-text);opacity:.78;padding:2px 0}.cxMsg .xMeta button:hover{opacity:1;text-decoration:underline;text-underline-offset:3px}
 .cxMsg.you{margin-bottom:24px}
-.cxMsg .xMeta .cxStopOne{opacity:1;color:var(--red);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:3px;padding:2px 9px;font-weight:600}.cxMsg .xMeta .cxStopOne:hover{background:#ff9a8a1f;text-decoration:none}
+.cxMsg .xMeta .cxStopOne{opacity:1;color:var(--red);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:var(--r,4px);padding:2px 9px;font-weight:600}.cxMsg .xMeta .cxStopOne:hover{background:#ff9a8a1f;text-decoration:none}
 .cxSteer{height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--line);background:none;color:var(--cx-text);font:600 12px var(--sans);cursor:pointer}
 .cxSteer{color:rgb(var(--acc));border-color:rgba(var(--acc),.45)}.cxSteer:hover{background:rgba(var(--acc),.12)}.cxSteer[hidden]{display:none}
 .cxActs{display:flex;gap:6px;align-items:center;margin-left:auto;flex:none}
@@ -318,12 +315,12 @@ html:not(.inTab) #tabPage{display:none}
 /* Older chats */
 #olderDlg{width:min(620px,calc(100vw - 32px));max-height:min(720px,calc(100vh - 48px));padding:0;border:1px solid var(--line2);border-radius:var(--r-lg,6px);background:var(--panel,#17181b);color:var(--fg);font:13px var(--sans)}
 #olderDlg[open]{display:flex;flex-direction:column}#olderDlg header{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}#olderDlg h2{margin:0;font:650 16px var(--sans)}
-#olderDlg p{margin:0;padding:0 16px 10px;color:var(--dim)}#olderDlg input{margin:0 16px 10px;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:2px;background:#0003;color:var(--fg);font:13px var(--sans)}
+#olderDlg p{margin:0;padding:0 16px 10px;color:var(--dim)}#olderDlg input{margin:0 16px 10px;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:var(--r,4px);background:#0003;color:var(--fg);font:13px var(--sans)}
 #olderDlg .odList{overflow:auto;min-height:120px;padding:0 8px;border-top:1px solid var(--line)}
 #olderDlg .odRow{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:38px;padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);text-align:left;font:13px var(--sans);cursor:pointer}
 #olderDlg .odRow:hover{background:rgba(var(--acc),.1)}#olderDlg .odRow b{color:var(--dim);font-weight:600}#olderDlg .odRow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#olderDlg .odRow small{color:var(--dim)}
 #olderDlg footer{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}#olderDlg footer small{color:var(--dim);margin-right:auto}
-#olderDlg :is(footer,header) button{height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:2px;background:none;color:var(--fg);font:600 12px var(--sans);cursor:pointer}#olderDlg header button{margin-left:auto}
+#olderDlg :is(footer,header) button{height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:var(--fg);font:600 12px var(--sans);cursor:pointer}#olderDlg header button{margin-left:auto}
 #olderDlg :is(button,input):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:-2px}
 
 /* who came and went */
@@ -334,7 +331,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxPic img{display:block;width:64px;height:52px;object-fit:cover;border:1px solid var(--line2);border-radius:var(--r,4px);background:#161619}
 .cxClipX{display:grid;place-items:center;width:20px;height:20px;border-radius:2px;color:var(--cx-dim);cursor:pointer}.cxClipX svg{width:11px;height:11px}.cxClipX:hover{color:#ffb4ab}
 .cxPic .cxClipX{position:absolute;top:-6px;right:-6px;background:#1d1d22;border:1px solid var(--line2);color:#ddd}
-.cxFileChip{display:inline-flex;align-items:center;gap:4px;max-width:260px;height:28px;padding:0 4px 0 9px;border:1px solid var(--line2);border-radius:2px;font:12px var(--sans);color:var(--cx-text)}
+.cxFileChip{display:inline-flex;align-items:center;gap:4px;max-width:260px;height:28px;padding:0 4px 0 9px;border:1px solid var(--line2);border-radius:var(--r,4px);font:12px var(--sans);color:var(--cx-text)}
 .cxFileChip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cxFiles small{color:var(--cx-dim);font:12px var(--sans)}
 .cxComposer.drop{outline:1.5px dashed rgb(var(--acc));outline-offset:-4px}
@@ -344,14 +341,14 @@ html:not(.inTab) #tabPage{display:none}
 .cxDockCol .cxShots img{max-width:110px;max-height:80px}
 .cxMsg .turnChanges{margin-top:8px}
 /* messages waiting for the current turn */
-.cxQueue{margin:10px 12px 0;border:1px solid var(--line2);border-radius:2px;font:12.5px var(--sans);max-height:180px;overflow:auto}
+.cxQueue{margin:10px 12px 0;border:1px solid var(--line2);border-radius:2px;font:13px var(--sans);max-height:180px;overflow:auto}
 .cxQueue header{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line)}
 .cxQueue header small{color:var(--cx-dim)}.cxQueue .sp{flex:1}
 .cxQueue>div{display:flex;align-items:center;gap:2px;padding:2px 6px 2px 10px}.cxQueue>div:hover{background:var(--cx-soft)}
 .cxQueue>div>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cx-text)}
-.cxQueue button{height:24px;padding:0 8px;border-radius:2px;color:var(--cx-dim);font:600 11.5px var(--sans);cursor:pointer;white-space:nowrap}.cxQueue button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}
+.cxQueue button{height:24px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer;white-space:nowrap}.cxQueue button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}
 /* chat list: menu button and pinned chats */
-.cxItem .cxDots{position:absolute;right:30px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:2px;display:none;place-items:center;color:var(--cx-dim);background:var(--a-bg,#26272c);cursor:pointer}
+.cxItem .cxDots{position:absolute;right:30px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:var(--r,4px);display:none;place-items:center;color:var(--cx-dim);background:var(--a-bg,#26272c);cursor:pointer}
 .cxItem .cxDots svg{width:13px;height:13px}.cxItem:hover .cxDots,.cxItem:focus-within .cxDots{display:grid}.cxItem .cxDots:hover{color:var(--cx-text)}
 .cxItem.pinned .cxTxt b:before{content:'';display:inline-block;width:6px;height:6px;margin:0 6px 2px 0;border-radius:1px;rotate:45deg;background:rgb(var(--acc))}
 /* one-window request for a local model */
@@ -362,11 +359,67 @@ html:not(.inTab) #tabPage{display:none}
 
 /* Model picker: filters and stars */
 .cxMenuF{display:flex;flex:none;flex-wrap:wrap;gap:2px;margin:0 0 4px}.cxMenuF[hidden]{display:none}
-.cxMenuF button{display:flex;align-items:center;gap:5px;height:25px;padding:0 8px;border:0;border-radius:2px;background:none;color:#a9abb5;font:600 12px var(--sans);cursor:pointer}.cxMenuF svg{width:12px;height:12px;fill:none}
+.cxMenuF button{display:flex;align-items:center;gap:5px;height:26px;padding:0 8px;border:0;border-radius:var(--r,4px);background:none;color:#a9abb5;font:600 12px var(--sans);cursor:pointer}.cxMenuF svg{width:12px;height:12px;fill:none}
 .cxMenuF button:hover{background:#ffffff0f;color:#fff}.cxMenuF button[aria-selected=true]{background:rgba(var(--acc),.18);color:#fff}.cxMenuF button:focus-visible,.cxStar:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:-2px}
 .cxOptRow{position:relative}.cxOptRow .cxOpt{padding-right:36px}.cxOpt{border-radius:2px}
-.cxStar{position:absolute;right:4px;top:50%;display:grid;place-items:center;width:26px;height:26px;margin-top:-13px;padding:0;border:0;border-radius:2px;background:none;color:#8f919c;cursor:pointer;opacity:0}.cxStar svg{fill:none}
+.cxStar{position:absolute;right:4px;top:50%;display:grid;place-items:center;width:26px;height:26px;margin-top:-13px;padding:0;border:0;border-radius:var(--r,4px);background:none;color:#8f919c;cursor:pointer;opacity:0}.cxStar svg{fill:none}
 .cxOptRow:is(:hover,:focus-within) .cxStar,.cxStar[aria-pressed=true]{opacity:1}.cxStar:hover{background:#ffffff14;color:#fff}.cxStar[aria-pressed=true]{color:#f2c46d}.cxStar[aria-pressed=true] svg{fill:currentColor}
 .cxMenu .cxOptRow .cxOpt{padding-right:38px!important}.cxMenu .cxMenuQ:is(:focus,:focus-visible){outline:0!important;box-shadow:none!important;border-color:rgba(var(--acc),.7)}
 
 .tvTools{display:inline-flex;align-items:center;gap:2px}
+
+/* ---------- feedback: everything you press, open or wait for says so ----------
+   Short and once only. What repeats is small and moves in steps, because every frame redraws the blurred panels over a live wallpaper. */
+.tab[hidden],.cxTeam[hidden],.cxUseBar[hidden]{display:none!important}
+.cxUseBar.fresh .meters{display:none}.cxUseBar.fresh .cxUseTop{margin-bottom:0}
+.cxUseRing{display:inline-flex}.cxUse.mini{padding-block:8px}
+.cxThinkBox{display:grid;grid-template-rows:0fr;visibility:hidden}.cxThink.open .cxThinkBox{grid-template-rows:1fr;visibility:visible}.cxThinkBox pre{min-height:0;overflow:hidden}.cxThink.open pre{overflow:auto}.cxThink:not(.open) pre{margin-block:0;padding-block:0}
+.cxThink.now button{color:rgb(var(--acc))}.cxThink.now button::after{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.tvThought{list-style:none;margin:0}.tvSteps .tvThought.cxThink{margin:1px 0}
+.cxUse{position:relative}.cxUse.now .cxUseState{color:rgb(var(--acc))!important}.cxUse.ask .cxUseState{color:var(--amber)!important}
+.cxComposer{position:relative}.cxComposer::before{content:'';position:absolute;z-index:1;top:-1px;left:0;width:22%;height:2px;border-radius:2px;background:rgb(var(--acc));opacity:0;pointer-events:none}
+.needsYou .cxComposer::before{width:100%;background:var(--amber);opacity:.9}.needsYou .cxStatus{color:var(--amber)}
+.cxGate.cxAsk,.cxGate{border-color:color-mix(in srgb,var(--amber) 55%,transparent)}
+:is(button,.pk,.pick,summary,label):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
+button[aria-busy=true],button.busy{pointer-events:none;opacity:.6}
+@media(prefers-reduced-motion:no-preference){
+html:not(.still) :is(button,.pk,.pick,.cxItem,.cxToChip,.tab,summary,input,textarea,.tvCard,.tvStage,.cxUse){transition:background-color .13s ease-out,border-color .13s ease-out,color .13s ease-out,opacity .13s ease-out,box-shadow .13s ease-out,scale .09s ease-out}
+html:not(.still) :is(button,.pk,.cxToChip):active:not(:disabled){scale:.97}
+html:not(.still) .cxThinkBox{transition:grid-template-rows .18s ease-out,visibility .18s}
+html:not(.still) .chev,html:not(.still) .cxThink svg{transition:rotate .16s ease-out}
+html:not(.still) .bar>div{transition:width .35s ease-out,background-color .3s}
+html:not(.still) :is(.cxGate,.cxClips>*,.cxQueue>div,.tvThought,.tvStep,.tvFiles,.cxEvent,.cxEmpty,.cxUse,.tnNode){animation:fbIn .18s ease-out}
+html:not(.still) :is(.cxMsg.you,.cxMsg.live){animation:fbIn .2s ease-out}
+html:not(.still) dialog[open]{animation:fbPop .16s ease-out!important}
+html:not(.still) :is(.pop:not([hidden]),.pickMenu:not([hidden]),.appmenu:not([hidden]),.cxMenu:not([hidden])){animation:fbDrop .13s ease-out!important}
+html:not(.still) dialog[open]::backdrop{animation:fbFade .16s ease-out}
+html:not(.still) .pane.on{animation:fbFade .14s ease-out}
+html:not(.still) .cxThink.now button::after{animation:cxPulse 1.2s infinite}
+html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
+}
+@keyframes fbIn{from{opacity:0;translate:0 5px}}@keyframes fbPop{from{opacity:0;scale:.98}}@keyframes fbDrop{from{opacity:0;translate:0 -4px}}@keyframes fbFade{from{opacity:0}}
+@keyframes fbCall{50%{box-shadow:0 0 0 4px rgba(var(--acc),.3)}}
+.cxStatus{position:relative;z-index:3}.isBusy .cxComposer .garnish{opacity:0}.garnish{transition:opacity .2s ease-out}.cxNote{margin-left:9px}.cxNote:first-child{margin-left:0}
+.cxMain>.cxUseBar .cxUse.endpoint .cxUseTop{flex-wrap:nowrap}.cxMain>.cxUseBar .cxUse.endpoint .cxUseTop .pk{flex:0 1 auto;min-width:52px}.cxUseBar .cxUseName{flex:0 1 auto;min-width:46px;overflow:hidden}.cxUseBar .cxUseName>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cxUseBar .cxUseState{flex:0 1 auto}
+.xMeta>*{flex:none;white-space:nowrap}.cxMsg .xMeta .cxStat{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.cxMsg .xMeta .xErr{flex:0 1 auto;min-width:0;white-space:normal}
+.cxToChip>button:first-child>span:not(.aiBadge){min-width:3em}.cxToChip>button:first-child>small{overflow:hidden;text-overflow:ellipsis}
+.cxMain>.cxUseBar .cxUse.endpoint.sameName .cxUseName{flex:none;min-width:0}.cxMain>.cxUseBar .cxUse.endpoint.sameName .cxUseName>span:last-child{display:none}.cxMain>.cxUseBar .cxUse.sameName .cxUseTop>.sp{order:1}.cxMain>.cxUseBar .cxUse.sameName .cxUseState{order:2}.cxMain>.cxUseBar .cxUse.sameName .cxUseCtx{order:3}.cxMain>.cxUseBar .cxUse.endpoint:not(.now) .cxUseState{display:none}
+/* Agent bar: one line per card. What it is doing is shortened first, so nothing runs into the next card. */
+.cxUse.endpoint .cxUseTop>.cxUseState,.cxUse .cxUseTop>.cxUseState{flex:1 1 0;min-width:0;max-width:max-content}.cxUse.endpoint{overflow:hidden}.cxMain>.cxUseBar .cxUse.endpoint .cxUseTop .pk{min-width:62px}.cxMain>.cxUseBar .cxUse.endpoint .cxUseTop .cxEffort{flex:none}
+.cxUse.endpoint .cxUseTop{margin-bottom:5px}.cxUseBar.fresh .cxUse.endpoint .cxUseTop{margin-bottom:0}.cxPane>.cxUse.endpoint .meters{margin-top:2px}
+.cxUseTop .cxEffort>svg:first-child{display:block}.cxEffort .chev{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.6}.cxEffort[hidden]{display:none}
+.cxFolder.none{color:var(--cx-dim);border-style:dashed}
+.cxEffortMenu{width:232px;max-height:calc(100vh - 16px);overflow:auto}.cxEffortMenu[hidden]{display:none}
+.cxEffortMenu h6{margin:6px 10px 3px;font:600 12px var(--sans);color:var(--mn-dim)}.cxEffortMenu hr{width:auto;height:1px;margin:6px 4px;border:0;background:var(--mn-line)}.cxEffortMenu p{margin:6px 10px 4px;color:var(--mn-dim);font:12px/1.45 var(--sans)}
+.cxEffortMenu .cxOpt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer}.cxEffortMenu .cxOptL{flex:1}.cxEffortMenu .cxOpt:disabled{cursor:default;opacity:.6}.cxEffortMenu.off [role=menuitemradio]{opacity:.6}
+.cxEffortMenu [role=menuitemradio][aria-checked=true]::after{content:'';flex:none;width:4px;height:8px;margin:-2px 4px 0 2px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+.cxSwitch{flex:none;position:relative;width:34px;height:20px;border-radius:var(--r,4px);background:#ffffff24;transition:background .15s}.cxSwitch::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:var(--r,4px);background:#fff;transition:left .15s}
+[aria-checked=true]>.cxSwitch{background:rgb(var(--acc))}[aria-checked=true]>.cxSwitch::after{left:17px;background:#141418}
+.cxAtMenu{width:300px;max-height:min(320px,50vh);overflow:auto}.cxAtMenu[hidden]{display:none}.cxAtMenu h6{margin:6px 10px 3px;font:600 12px var(--sans);color:var(--mn-dim)}
+.cxAtMenu .cxOpt{display:flex;align-items:center;gap:9px;width:100%;text-align:left;cursor:pointer}.cxAtMenu .cxOptL{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cxAtMenu small{color:var(--mn-dim);font:12px var(--sans)}.cxAtMenu [aria-selected=true]{background:var(--mn-hover)}
+/* Names hidden: only icons and context rings, so a full team fits on one line */
+.cxTo.bare .cxToChip>button:first-child>:not(.aiBadge),.cxTo.bare :is(.cxNick,.cxChipX){display:none}.cxTo.bare .cxToChip>button:first-child{padding:0 6px 0 9px}.cxTo .cxNames{width:30px;padding:0;display:inline-grid;place-items:center}.cxTo .cxNames svg{width:16px;height:16px}
+.cxToChip:has(>button[aria-pressed=true]){border-color:rgba(var(--acc),.6)}
+.cxUse .meter{min-width:0}.cxUse .meter .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cxUse .meter.low b{color:#ff8f86}
+.cxUse .meters:has(.meter:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cxPane .cxUse.endpoint .cxUseTop>.cxUseState,.cxPane .cxUse .cxUseTop>.cxUseState{flex:0 1 auto;max-width:100%}

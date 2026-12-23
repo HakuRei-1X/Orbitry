@@ -1,11 +1,12 @@
 import path from 'node:path';
 import { clean } from './runtime.mjs';
+import { claudeLock } from './private.mjs';
 
 // Claude Code shares its thinking only when asked, and versions before this one stop at an option they do not know.
 let shares='';
 export const thinkArgs=()=>shares?['--thinking-display','summarized']:[];
 export function learnClaude(version){const v=/(\d+)\.(\d+)\.(\d+)/.exec(String(version||''));shares=v&&(+v[1]-2||+v[2]-1||+v[3]-330)>=0?'yes':''}
-export function claudeArgs({policy,session,extra,kind}) {
+export function claudeArgs({policy,session,extra,kind,shared}) {
   // The host handles questions instead of silently denying in print mode.
   const args = ['-p','--input-format','stream-json','--output-format','stream-json',
     '--verbose','--include-partial-messages','--permission-prompts','host','--permission-prompt-tool','stdio'];
@@ -22,7 +23,7 @@ export function claudeArgs({policy,session,extra,kind}) {
     rest.push(extra[i]);
   }
   if (policy.chat) { args.push('--permission-mode','default','--tools','WebSearch,WebFetch','--strict-mcp-config','--mcp-config',JSON.stringify({mcpServers:{}})); return args; }
-  args.push('--permission-mode','acceptEdits',...rest);
+  args.push('--permission-mode','acceptEdits',...rest,...claudeLock(shared));
   // Full computer use: each action still goes through Tandem's approval card unless always-allowed.
   const servers={};
   if (policy.pc) servers['tandem-pc']=pcServer(policy.pc);
