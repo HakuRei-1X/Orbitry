@@ -70,12 +70,13 @@ class Setup {
  // One step failing must not take the others with it.
  static bool Try(string what,Action a){ try { a(); return true; } catch(Exception ex){ Record(what+" failed: "+ex.Message); return false; } }
 
- // Tandem.exe, node.exe and tandem-core.exe from this folder, plus Tandem's own llama-server (models folder).
+ // Everything running from this folder. Its local model lives elsewhere, but closes with Tandem.exe (AgentBoard.StartBackend).
+ // Never look for llama-server by name: it may belong to another copy of Tandem.
  static Process[] Running(string dir){
   string self=Process.GetCurrentProcess().Id.ToString(), root=Norm(dir);
   return Process.GetProcesses().Where(p=>{
    try { if(p.Id.ToString()==self) return false; string f=p.MainModule.FileName;
-    return f.StartsWith(root,StringComparison.OrdinalIgnoreCase)||p.ProcessName.Equals("llama-server",StringComparison.OrdinalIgnoreCase)&&f.IndexOf(@"\Tandem\",StringComparison.OrdinalIgnoreCase)>=0; }
+    return f.StartsWith(root,StringComparison.OrdinalIgnoreCase); }
    catch { return false; }
   }).ToArray();
  }
