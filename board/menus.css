@@ -65,6 +65,13 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #profileDlg button:hover{background:var(--mn-hover)}
 #profileDlg .prSeg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 #profileDlg .prSeg button[aria-pressed=true]{border-color:rgb(var(--acc));background:rgba(var(--acc),.14)}
+#profileDlg .prCardRow{display:flex;gap:8px}
+#profileDlg .prCardInfo{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 0;font-weight:400}
+#profileDlg .prCardInfo[hidden]{display:none}
+#profileDlg .prCardInfo b{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#profileDlg .prCardText{box-sizing:border-box;max-height:180px;overflow:auto;margin:8px 0 0;padding:8px 10px;border:1px solid var(--line2);border-radius:var(--r,4px);font:12px/1.55 var(--mono);color:var(--mn-dim);white-space:pre-wrap;overflow-wrap:anywhere}
+#profileDlg .prCardText[hidden]{display:none}
+#profileDlg .prCardClear{flex:none;height:28px;font-size:12px}
 #profileDlg .prNote{margin:-6px 0 12px;font-size:13px;color:var(--mn-dim)}
 #profileDlg .prNote:empty{display:none}
 #profileDlg .prErr{margin:0 0 12px;color:#ffb4ab;font-size:13px}
