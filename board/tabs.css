@@ -235,6 +235,17 @@ html:not(.inTab) #tabPage{display:none}
 #cxDiffDlg pre{margin:0;padding:12px 0;overflow:auto;font:12px/1.55 var(--mono)}
 #cxDiffDlg pre span{display:block;padding:0 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 #cxDiffDlg .add{background:#5bd18b1c;color:#a6ecc0}#cxDiffDlg .del{background:#ff8d7d1a;color:#ffb9ae}#cxDiffDlg .hunk{color:#8d8f99}
+#cxSkillDlg{background:#19191c;color:var(--fg);border:1px solid var(--line2);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans);width:min(640px,94vw);max-height:84vh;padding:0;overflow:hidden}
+#cxSkillDlg::backdrop{background:#0009}
+#cxSkillDlg[open]{display:flex;flex-direction:column}
+#cxSkillDlg header{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line2)}#cxSkillDlg header .sp{flex:1}
+#cxSkillDlg header button{width:28px;height:28px;font-size:18px;color:inherit;cursor:pointer;background:none;border:0}
+.cxSkillRow{display:flex;gap:8px;padding:12px 16px 0}
+#cxSkillPick,#cxSkillName{box-sizing:border-box;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:var(--r,4px);background:#101013;color:var(--fg);font:13px var(--sans)}
+#cxSkillPick{max-width:240px;min-width:120px;cursor:pointer;text-overflow:ellipsis}
+#cxSkillName{flex:1;min-width:0}
+#cxSkillText{width:calc(100% - 32px);box-sizing:border-box;margin:12px 16px;padding:8px 10px;min-height:220px;resize:vertical;font:12px/1.55 var(--mono);color:var(--fg);background:#101012;border:1px solid var(--line2);border-radius:4px}
+.cxSkillActs{display:flex;align-items:center;gap:8px;padding:0 16px 12px}.cxSkillActs .sp{flex:1}
 .cxGroupHead{display:flex;align-items:center;margin-top:10px}
 .cxGroupHead:first-child{margin-top:0}
 .cxFold{flex:1;display:flex;align-items:center;gap:7px;height:30px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer}

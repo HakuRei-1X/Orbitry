@@ -31,6 +31,44 @@ export function createTeam(dir){
   return {roles,save};
 }
 
+// Skills repository: board/skills/<name>/SKILL.md files the user and the team create and reuse.
+export function createSkills(dir){
+  const NAME=/^[a-z0-9][a-z0-9-]{0,39}$/;
+  const FM=/^\uFEFF?---\r?[\s\S]*?\r?\n---\r?\n/;
+  const file=n=>path.join(dir,n,'SKILL.md');
+  const descOf=fm=>{const m=fm.match(/^description:\s*(.*)$/m);return m?m[1].trim():''};
+  function list(){
+    try{
+      return fs.readdirSync(dir,{withFileTypes:true}).filter(d=>d.isDirectory()&&fs.existsSync(path.join(dir,d.name,'SKILL.md')))
+        .map(d=>({name:d.name,description:descOf(fs.readFileSync(file(d.name),'utf8').match(FM)?.[0]||'')}))
+        .sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+    }catch{return []}
+  }
+  function read(name){
+    if(!NAME.test(String(name||'')))return {error:'Use a skill name of a-z, 0-9 and dashes.'};
+    let raw;try{raw=fs.readFileSync(file(name),'utf8')}catch{return {error:'That skill does not exist.'}}
+    return {name,description:descOf(raw.match(FM)?.[0]||''),text:raw.replace(FM,'').trim()};
+  }
+  function save(b){
+    const name=String(b.name||'');
+    if(!NAME.test(name))return {error:'Use a skill name of a-z, 0-9 and dashes.'};
+    const text=typeof b.text==='string'?b.text.trim():'';
+    if(!text||text.length>6000)return {error:'Use up to 6,000 characters.'};
+    let description='';
+    try{const fm=fs.readFileSync(file(name),'utf8').match(FM);if(fm)description=descOf(fm[0])}catch{}
+    if(!description)description=(text.split('\n').find(l=>l.trim())||'').trim().slice(0,200);
+    fs.mkdirSync(path.dirname(file(name)),{recursive:true});
+    fs.writeFileSync(file(name),'---\nname: '+name+'\ndescription: '+description+'\n---\n'+text+'\n');
+    return {ok:true,skills:list()};
+  }
+  function remove(name){
+    if(!NAME.test(String(name||'')))return {error:'Use a skill name of a-z, 0-9 and dashes.'};
+    fs.rmSync(path.join(dir,String(name)),{recursive:true,force:true});
+    return {ok:true,skills:list()};
+  }
+  return {list,read,save,remove};
+}
+
 // A chat's project folder: an existing absolute folder, or the fallback when the chat has none.
 export function chatFolder(cwd,fallback){
   if(typeof cwd==='string'&&cwd){

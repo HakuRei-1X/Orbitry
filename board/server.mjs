@@ -17,7 +17,7 @@ import {extraTurn,extraPrompt,extrasBusy,editDiff} from './extras.mjs';
 import {createJobs} from './jobs.mjs';
 import {createOpencode} from './opencode.mjs';
 const jobs=createJobs();
-import {createTeam,createProfiles,ABOUT,chatFolder,validHash} from './team.mjs';
+import {createTeam,createSkills,createProfiles,ABOUT,chatFolder,validHash} from './team.mjs';
 import {askAgent} from './crossagent.mjs';
 import * as ckpt from './checkpoints.mjs';
 import {createVersions} from './versions.mjs';
@@ -58,7 +58,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const HOME = os.homedir();
 const localHistory=createLocalHistory(path.join(HERE,'local-chats'));
 const chatLog=createChatLog(path.join(HERE,'chats'));
-const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json'));
+const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json')),skills=createSkills(path.join(HERE,'skills'));
 // Rust backend (../core). Ported routes go there first and fall back to Node if it is down.
 startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
 const localAgent=createAgent(path.join(process.env.LOCALAPPDATA||HOME,'Tandem','local-agent-'+PORT+'.json'));
@@ -2077,6 +2077,15 @@ const server = http.createServer(async (req, res) => {
         if(extrasBusy()||harness.busy()||Object.values(agents).some(a=>a.proc))return json({error:'Wait for running agents to finish.'},409);
         const r=await ckpt.restore(cwd,b.before);return json(r,r.ok?200:409);
       }
+      return json({error:'Unknown action.'},400);
+    }
+    // The skills repository: list, read, save and delete the SKILL.md files in board/skills.
+    case '/skills': {
+      if(!local)return json({error:'Desktop only'},403);
+      if(b.action==='list')return json({skills:skills.list()});
+      if(b.action==='read')return json(skills.read(String(b.name||'')));
+      if(b.action==='save'){const r=skills.save({name:b.name,text:b.text});return json(r,r.error?400:200)}
+      if(b.action==='delete')return json(skills.remove(String(b.name||'')));
       return json({error:'Unknown action.'},400);
     }
     // The text of files you attached, for models that cannot open files themselves.

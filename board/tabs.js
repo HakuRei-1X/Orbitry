@@ -470,6 +470,7 @@
     const team=(fn,c)=>{if(!free())return;const v=structuredClone(t.team);v.names||={};fn(v);if(setTeam(t,v,[c]))save();else paintPage()};
     const step=(id,put,c)=>team(v=>{v.steps||=[];if(put)Object.assign(v.steps.find(s=>s.id===id)||{},put);else v.steps=v.steps.filter(s=>s.id!==id)},c);
     const pick=(el,used,done)=>{const ok=new Set(ALL_TEAM().map(c=>c.id));openMenu(el,{models:true,agents:true,exclude:{has:id=>used.includes(id)||!ok.has(id)},done:c=>{if(canBuild(c))return done(c);toast(c.label+' needs the tools add-on to work on files. Add it here, then choose it again.');window.showWelcome()}})};
+    const sum={on:recapOn(),by:recapBy(),name:localStorage.tandemRecapName||'',text:localStorage.tandemRecapText||RECAP,custom:!!localStorage.tandemRecapText};
     return {badge,ring,team,step,pick,paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
       mode:k=>{if(k===t.mode||!free())return;if(k==='team')return makeTeam(t);t.mode=k;fresh(t);save()},
       addModel:el=>openMenu(el,{models:true,agents:true,done:c=>addModel(t,c,true)}),
@@ -486,9 +487,53 @@
       runTasks:()=>{if(busyChat(t))return;const list=(t.team.tasks||[]).filter(x=>x.title);if(!list.length)return toast('Write a task first.');send(t,'Do these tasks:\n'+list.map((x,i)=>(i+1)+'. '+x.title+(x.who?' ('+(members(t).find(m=>m.id===x.who)?.label||'any worker')+')':'')).join('\n'),false,undefined,undefined,{tasks:list})},
       talk:put=>{Object.assign(t,put);persist(t);paintPage()},
       talkNow:()=>{if(busyChat(t))return;if(t.type==='group'&&t.msgs.length)start(t,{text:'',targets:[],rounds:t.rounds||2});else toast('Send a message first.')},
-      sum:{on:recapOn(),by:recapBy(),name:localStorage.tandemRecapName||'',text:localStorage.tandemRecapText||RECAP,custom:!!localStorage.tandemRecapText},
+      sum,
       setSum:put=>{if('on' in put)localStorage.tandemRecap=put.on?'on':'off';for(const [k,key] of [['name','tandemRecapName'],['text','tandemRecapText']])if(k in put){if(put[k]&&put[k]!==RECAP)localStorage[key]=put[k];else localStorage.removeItem(key)}noRecap=false;paintPage()},
-      pickSum:el=>{const low=haiku();openMenu(el,{models:true,agents:false,items:claudeOff()?[]:[{id:'recap:low',label:low.label,hint:'cheapest Claude'}],done:x=>{localStorage.tandemRecap='on';localStorage.tandemRecapBy=JSON.stringify(plain(x.id==='recap:low'?low:x));noRecap=false;paintPage()}})}};
+      pickSum:el=>{const low=haiku();openMenu(el,{models:true,agents:false,items:claudeOff()?[]:[{id:'recap:low',label:low.label,hint:'cheapest Claude'}],done:x=>{localStorage.tandemRecap='on';localStorage.tandemRecapBy=JSON.stringify(plain(x.id==='recap:low'?low:x));noRecap=false;paintPage()}})},
+      skillsList:async()=>{const d=await post('/skills',{action:'list'}).then(r=>r.json());if(d.error)throw Error(d.error);return d.skills||[]},
+      setSkills:(phase,names)=>team(v=>{(v.skills||={})[phase]=names}),
+      skillWork:async()=>{
+        const t=cur();if(!t)return;
+        const goal=t.msgs.findLast(m=>m.who==='you')?.text||'',recap=t.msgs.findLast(m=>m.event==='recap');
+        const ctx='[The user asked]\n'+goal.slice(0,4000)+(t.pipe?.tasks?.length?'\n\n[Plan]\n'+t.pipe.tasks.map((x,i)=>(i+1)+'. '+x.title).join('\n'):'')+(recap?.text?'\n\n[Summary]\n'+recap.text.slice(0,6000):'');
+        let dlg=$('#cxSkillDlg');
+        if(!dlg){
+          dlg=document.createElement('dialog');dlg.id='cxSkillDlg';
+          dlg.innerHTML='<header><b>Skill from this work</b><span class="sp"></span><button type="button" aria-label="Close">×</button></header><div class="cxSkillRow"><select id="cxSkillPick"></select><input id="cxSkillName" maxlength="40" placeholder="skill-name"></div><textarea id="cxSkillText" rows="12" maxlength="6000" spellcheck="false"></textarea><div class="cxSkillActs"><button class="btn" data-act="draft">Draft from this work</button><span class="sp"></span><button class="btn" data-act="cancel">Cancel</button><button class="btn primary" data-act="save">Save skill</button></div>';
+          document.body.append(dlg);
+        }
+        const pick=$('#cxSkillPick',dlg),nameI=$('#cxSkillName',dlg),ta=$('#cxSkillText',dlg),draftBtn=$('[data-act="draft"]',dlg);
+        $('button',dlg).onclick=()=>dlg.close();
+        $('[data-act="cancel"]',dlg).onclick=()=>dlg.close();
+        pick.onchange=async()=>{
+          nameI.value=pick.value;ta.value='';
+          if(!pick.value)return;
+          const d=await post('/skills',{action:'read',name:pick.value}).then(r=>r.json()).catch(()=>({}));
+          ta.value=d.text||'';
+        };
+        draftBtn.onclick=async()=>{
+          if(!sum.by)return toast('Choose a Summary model first in the Work tab.');
+          draftBtn.disabled=true;draftBtn.textContent='Drafting…';
+          try{
+            const prompt='Write a skill file for Tandem: short instructions an AI follows during its work. Based on the work done below, write plain instructions only (no frontmatter, no title, at most 2000 characters).\n\n'+ctx.slice(0,20000)+'\n\nReply with only the skill text.';
+            const r={live:null,ctls:new Set(),by:new Map(),count:{},apis:0,gates:0,stopped:false};
+            const m={id:uid('m'),who:sum.by.id,label:sum.by.label,provider:sum.by.provider,model:sum.by.model,event:'recap'};
+            const a=await turn(t,{...sum.by,id:'skilldraft'},prompt,r,m);
+            if(a.error)toast('Could not draft: '+a.error);else ta.value=String(a.text||'').trim().slice(0,6000);
+          }finally{draftBtn.disabled=false;draftBtn.textContent='Draft from this work'}
+        };
+        $('[data-act="save"]',dlg).onclick=async()=>{
+          const name=nameI.value.trim().toLowerCase();
+          if(!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name))return toast('Skill name: a-z, 0-9 and dashes.');
+          const text=ta.value.trim();if(!text)return toast('Write the skill text first.');
+          const d=await post('/skills',{action:'save',name,text}).then(r=>r.json()).catch(()=>({}));
+          if(d.error)return toast(d.error);
+          toast('Skill saved');dlg.close();
+        };
+        pick.innerHTML='';pick.append(new Option('New skill',''));
+        try{for(const s of await skillsList())pick.append(new Option(s.name,s.name))}catch{}
+        dlg.showModal();
+      }};
   }
   const EXTRA=[['Researcher','plan','Find the facts the others need. Say how sure you are and what you could not confirm.','before the plan'],['Designer','build','Decide how it should look and feel: layout, wording, spacing and ease of use. Give the workers clear instructions.','before the work'],['Tester','audit','Try to break it. List what to test, check what you can and report exactly what failed.','after the work'],['Writer','end','Explain to the user in plain words what was made and how to use it.','at the end']];
   const fresh=t=>{if(!runs.has(t.id))t.pipe=null}; // A team that is working keeps its board.
@@ -940,6 +985,8 @@
     const api=async b=>{const i=r.apis++;if(i in L.api)return L.api[i];const d=await teamApi(b);if(leaving)return new Promise(()=>{});L.api[i]={...d,...(d.patch?{patch:d.patch.slice(0,20000)}:{})};saveLive();return d};
     t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),skip:{plan:!boss,audit:!audit}});
     const res=await teamApi({action:'roles'});if(!res.roles)throw Error(res.error||'Could not load the team roles.');
+    // Skills the user attached to this phase in the Work tab: their text goes into the phase prompt.
+    const useSkills=async k=>{const list=(team.skills||{})[k]||[];if(!list.length)return '';const got=await Promise.all(list.map(n=>post('/skills',{action:'read',name:n}).then(r=>r.json()).catch(()=>({}))));return got.filter(d=>d.text).map(d=>'\n\n[Skill: '+d.name+']\n'+d.text.slice(0,4000)).join('').slice(0,12000)};
     for(const b of [lead,...crew,audit].filter(Boolean))warm(b);const skill=k=>res.roles[k].text;let tasks=[],feedback='',plan='',said='',edits={patch:'',n:0};
     // The roles you added yourself. Each gets the goal, what was done so far and what the other added roles said.
     const extras=async(when,done='')=>{
@@ -969,7 +1016,7 @@
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
     for(;boss;){
-      const m=await turn(t,lead,skill('planner')+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+'\n\nIf nothing needs to be built, just answer the user. Otherwise write a short plan. '+TASKS,r,null,{role:'planner',dir:names,pics});
+      const m=await turn(t,lead,skill('planner')+await useSkills('planner')+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+'\n\nIf nothing needs to be built, just answer the user. Otherwise write a short plan. '+TASKS,r,null,{role:'planner',dir:names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
       tasks=deal(V.parseTasks(m.text));plan=m.text.slice(0,8000);
       if(!tasks.length){m.dir='You';t.pipe=null;return}
@@ -999,7 +1046,7 @@
           const x=tasks[i],chip=t.pipe.tasks[i],near=now.filter(w=>w.i!==i).map(w=>tasks[w.i]);
           let m;for(;;){
           const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},before:snap.hash,cwd:t.cwd};
-          m=await turn(t,b,skill('builder')+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
+          m=await turn(t,b,skill('builder')+await useSkills('builder')+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
             +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(y.files||'no file changes')).join('\n'):'')+HELP(b),r,null,mine);m=await consult(b,m,mine);
           // Small models sometimes report work they did not do. Send them back once.
@@ -1029,7 +1076,7 @@
       if(!await extras('audit',done))return;patch+=edits.patch;
       if(!audit)return finish(done);
       stage('audit');
-      let m=await turn(t,audit,skill('auditor')+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+TASKS,r,null,{role:'auditor',dir:'You'});
+      let m=await turn(t,audit,skill('auditor')+await useSkills('auditor')+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+TASKS,r,null,{role:'auditor',dir:'You'});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
