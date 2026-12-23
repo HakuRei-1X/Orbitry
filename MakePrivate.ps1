@@ -58,6 +58,7 @@ Copy-Item LICENSE,NOTICE,THIRD-PARTY-NOTICES.txt $d
 $runtime = 'setup.mjs welcome.js welcome.css run.mjs versions.mjs versions.js versions.css github.mjs version.json connect.js connect.mjs ai.css ai.js archive.js display.css display.js asks.css asks.js carousel.js chat-log.mjs learn.mjs harness.mjs harness-guard.mjs private.mjs private-hook.mjs allow.mjs jobs.mjs opencode.mjs checkpoints.mjs core.mjs crossagent.mjs extras.mjs fun.css fun.js fun.mjs gpu.mjs helpers.css helpers.js index.html library.css library.js menus.css menus.js profiles.js library.mjs local-agent.mjs local-chat.mjs local-history.mjs localproxy.mjs mobile.html model-tools.mjs parallel.mjs pc-glow.ps1 pc-helper.ps1 pc-mcp.mjs picker.css picker.js providers.mjs runtime.mjs server.mjs spelling.js spelling.mjs surface.css surface.js tabs.css tabs.js tandem-tools.mjs team-dialog.css team-dialog.js team-view.css team-view.js team.mjs tool-loop.mjs browse.css browse.js profile.css fonts.css guide.js guide.css vault.mjs' -split ' '
 New-Item -ItemType Directory -Force -Path "$d\board\skills" | Out-Null
 Copy-Item -Recurse -LiteralPath "board\skills\ask-user" -Destination "$d\board\skills\ask-user"
+Copy-Item -Recurse -LiteralPath "board\skills\code-commenting" -Destination "$d\board\skills\code-commenting"
 Copy-Item -Recurse -LiteralPath "board\canvas" -Destination "$d\board\canvas"
 Copy-Item -Recurse -LiteralPath "board\fonts" -Destination "$d\board\fonts"
 foreach ($name in $runtime) { Copy-Item -LiteralPath "board\$name" -Destination "$d\board" }
