@@ -469,9 +469,11 @@
     const save=()=>{persist(t);remember(t);paintSide();paintPage()},free=()=>!!tab(t.id);
     const team=(fn,c)=>{if(!free())return;const v=structuredClone(t.team);v.names||={};fn(v);if(setTeam(t,v,[c]))save();else paintPage()};
     const step=(id,put,c)=>team(v=>{v.steps||=[];if(put)Object.assign(v.steps.find(s=>s.id===id)||{},put);else v.steps=v.steps.filter(s=>s.id!==id)},c);
-    const pick=(el,used,done)=>{const ok=new Set(ALL_TEAM().map(c=>c.id));openMenu(el,{models:true,agents:true,exclude:{has:id=>used.includes(id)||!ok.has(id)},done:c=>{if(canBuild(c))return done(c);toast(c.label+' needs the tools add-on to work on files. Add it here, then choose it again.');window.showWelcome()}})};
+    const pick=(el,used,done,here)=>{const ok=new Set(ALL_TEAM().map(c=>c.id));openMenu(el,{models:true,agents:true,here,exclude:{has:id=>used.includes(id)||!ok.has(id)},done:c=>{if(canBuild(c))return done(c);toast(c.label+' needs the tools add-on to work on files. Add it here, then choose it again.');window.showWelcome()}})};
+    // The same model can work twice, as a second one with its own name. A profile is one person, so only once.
+    const addWorker=el=>{const has=t.team.builders;pick(el,has.filter(id=>id.startsWith('p:')),c=>{if(t.team.builders.length>=4)return toast('4 workers at most.');const m=t.team.builders.includes(c.id)?another(t,c):c;team(v=>{v.builders.push(m.id)},m)},new Set(has))};
     const sum={on:recapOn(),by:recapBy(),name:localStorage.tandemRecapName||'',text:localStorage.tandemRecapText||RECAP,custom:!!localStorage.tandemRecapText};
-    return {badge,ring,team,step,pick,paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
+    return {badge,ring,team,step,pick,addWorker,paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
       mode:k=>{if(k===t.mode||!free())return;if(k==='team')return makeTeam(t);t.mode=k;fresh(t);save()},
       addModel:el=>openMenu(el,{models:true,agents:true,done:c=>addModel(t,c,true)}),
       texts:async()=>{const d=await teamApi({action:'roles'});if(!d.roles)throw Error(d.error||'no answer');return d.roles},
@@ -641,7 +643,7 @@
     t.off=(t.off||[]).filter(x=>x!==id);paneEls.delete(id);persist(t);remember(t);paintSide();paintPage();
   }
   const swapMenu=(anchor,t,id)=>openMenu(anchor,{models:true,agents:true,exclude:new Set(members(t).map(m=>m.id)),done:c=>swapMember(t,id,c)});
-  $('.cxAdd',page).onclick=e=>{const t=cur();if(t)openMenu(e.currentTarget,{models:true,agents:true,exclude:new Set(members(t).map(m=>m.id).filter(id=>id.startsWith('p:'))),here:new Set(members(t).map(m=>m.id)),done:c=>addModel(t,c,true)})};
+  $('.cxAdd',page).onclick=e=>{const t=cur();if(t?.mode==='team'&&t.team)workEdit(t).addWorker(e.currentTarget);else if(t)openMenu(e.currentTarget,{models:true,agents:true,exclude:new Set(members(t).map(m=>m.id).filter(id=>id.startsWith('p:'))),here:new Set(members(t).map(m=>m.id)),done:c=>addModel(t,c,true)})};
   // The side panel: Group chat, Work, Commands, Display, Diff, Checks and Memory. The view tabs switch between
   // Split (a pane per model) and Unified (one conversation).
   const dock=$('#logDock'),viewNav=$('#viewTabs'),chatPane=$('#pane-shared'),dockCol=chatPane.firstElementChild;
@@ -2037,6 +2039,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     if(document.activeElement!==nameIn)nameIn.value=t.name;
     const isGroup=t.type==='group',split=cxView()==='split',list=members(t),team=t.mode==='team';
     page.classList.toggle('isGroup',isGroup);page.classList.toggle('split',split);page.classList.toggle('isTeam',team);
+    const plus=$('.cxAdd',page);plus.textContent=team?'+ Worker':'+ Model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=team&&t.team?.builders?.length>=4;
     const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
     $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':'Together')+chev;
     const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Who does what, the team, talking and the summary: all in the Work tab';

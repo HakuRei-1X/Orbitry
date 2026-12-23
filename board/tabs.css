@@ -272,7 +272,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxPEdit{flex:none;height:28px;margin-right:6px;padding:0 8px;border-radius:var(--r,4px);font:600 12px var(--sans);color:var(--cx-dim);cursor:pointer;opacity:0}
 .cxProfile:hover .cxPEdit,.cxPEdit:focus-visible{opacity:1}
 .cxPEdit:hover{color:var(--cx-text);background:var(--cx-soft)}
-#tabPage.isTeam .cxAdd{display:none}
+#tabPage .cxAdd[hidden]{display:none}
 .cxBar{flex-wrap:wrap}
 /* One space: Sandbox. The other buttons stay for the code that opens those pages. */
 #app #spaces :is([data-space=agents],[data-space=local]){display:none!important}

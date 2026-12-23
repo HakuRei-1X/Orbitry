@@ -96,7 +96,7 @@
       const crew=team.builders.map(by);
       use('builder',[names.builder,crew.map(P),team.tasks,!!texts,!!skillList,team.skills?.builder],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
         ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
-        crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders.push(c.id)},c)));a.disabled=lock;return a})(),
+        crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.addWorker(a));a.disabled=lock;return a})(),
         tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock),skillsFold(n,E,'builder',team.skills?.builder||[],lock)],[parts.kan,...(parts.cards.get('builder')||[])]);
       steps('audit');
       if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??'auto'),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
