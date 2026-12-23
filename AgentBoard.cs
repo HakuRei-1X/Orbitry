@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.0.6.0")]
+[assembly:System.Reflection.AssemblyVersion("1.0.7.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -484,7 +484,8 @@ static class Program {
       if (busy) return; busy = true;
       ThreadPool.QueueUserWorkItem(_ => {
         var d = Api.Parse(Api.Get("/mini", 2000));
-        mini.BeginInvoke(new Action(() => {
+        // The window can close while this waits for its answer.
+        try { mini.BeginInvoke(new Action(() => {
           busy = false;
           if (d == null) { if (++fails >= 4) Application.Exit(); return; }
           fails = 0; mini.SetData(d);
@@ -492,13 +493,13 @@ static class Program {
           // show after the board has been hidden for ~2 s (avoids flicker while switching windows)
           if (!visible) { if (!hiddenSince) { hiddenSince = true; hiddenAt = DateTime.Now; } if ((DateTime.Now - hiddenAt).TotalSeconds >= 2) mini.Appear(); }
           else { hiddenSince = false; mini.Leave(); }
-        }));
+        })); } catch (InvalidOperationException) {}
       });
     };
     Win.Work = disp.WorkingArea; Win.PlaceFile = Path.Combine(root, "board", "window.txt");
     var host = new Host(disp.WorkingArea, root); host.Show();
     // Open, Quit and window buttons from the server arrive through a long-poll
-    var cmdThread = new Thread(() => { while (true) { var c = Api.Get("/wincmd", 35000); if (c == null) { Thread.Sleep(1000); continue; } c = c.Trim(); if (c.Length > 0) host.BeginInvoke(new Action(() => { if (host.Failed) Win.Command(c); else host.Command(c); })); } }) { IsBackground = true }; cmdThread.Start();
+    var cmdThread = new Thread(() => { while (true) { var c = Api.Get("/wincmd", 35000); if (c == null) { Thread.Sleep(1000); continue; } c = c.Trim(); if (c.Length > 0) try { host.BeginInvoke(new Action(() => { if (host.Failed) Win.Command(c); else host.Command(c); })); } catch (InvalidOperationException) { return; } } }) { IsBackground = true }; cmdThread.Start();
     var h = mini.Handle; // create handle without showing
     poll.Start();
     Application.Run();
