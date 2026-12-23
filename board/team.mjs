@@ -66,7 +66,22 @@ export function createSkills(dir){
     fs.rmSync(path.join(dir,String(name)),{recursive:true,force:true});
     return {ok:true,skills:list()};
   }
-  return {list,read,save,remove};
+  // Keyword search: token overlap with skill name and description, top 3 with frontmatter stripped.
+  function search(q){
+    const query=String(q||'').trim().toLowerCase();
+    if(!query)return [];
+    const tokens=[...new Set(query.split(/[^a-z0-9]+/).filter(t=>t.length>=3))];
+    const hits=[];
+    for(const s of list()){
+      const name=s.name.toLowerCase();let score=0;
+      if(name.includes(query))score+=4;
+      else for(const t of tokens){if(name.includes(t))score+=2;if(s.description.toLowerCase().includes(t))score+=1}
+      if(score>=2)hits.push({s,score});
+    }
+    hits.sort((a,b)=>b.score-a.score||(a.s.name<b.s.name?-1:1));
+    return hits.slice(0,3).map(({s})=>({...s,text:(read(s.name).text||'').slice(0,4000)}));
+  }
+  return {list,read,save,remove,search};
 }
 
 // A chat's project folder: an existing absolute folder, or the fallback when the chat has none.

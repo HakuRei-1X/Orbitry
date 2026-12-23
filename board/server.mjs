@@ -2086,6 +2086,7 @@ const server = http.createServer(async (req, res) => {
       if(b.action==='read')return json(skills.read(String(b.name||'')));
       if(b.action==='save'){const r=skills.save({name:b.name,text:b.text});return json(r,r.error?400:200)}
       if(b.action==='delete')return json(skills.remove(String(b.name||'')));
+      if(b.action==='search')return json({skills:skills.search(String(b.q||''))});
       if(b.action==='folder'){const dir=path.join(HERE,'skills');try{fs.mkdirSync(dir,{recursive:true})}catch{}spawn('explorer.exe',[dir],{detached:true,stdio:'ignore',windowsHide:false}).unref();return json({ok:true})}
       return json({error:'Unknown action.'},400);
     }

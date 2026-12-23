@@ -987,6 +987,8 @@
     const res=await teamApi({action:'roles'});if(!res.roles)throw Error(res.error||'Could not load the team roles.');
     // Skills the user attached to this phase in the Work tab: their text goes into the phase prompt.
     const useSkills=async k=>{const list=(team.skills||{})[k]||[];if(!list.length)return '';const got=await Promise.all(list.map(n=>post('/skills',{action:'read',name:n}).then(r=>r.json()).catch(()=>({}))));return got.filter(d=>d.text).map(d=>'\n\n[Skill: '+d.name+']\n'+d.text.slice(0,4000)).join('').slice(0,12000)};
+    // Skills the server search finds for a prompt text go into the phase prompt too.
+    const autoSkills=async text=>{if(!text||!text.trim())return '';const d=await post('/skills',{action:'search',q:text.slice(0,2000)}).then(r=>r.json()).catch(()=>({}));return (d.skills||[]).map(s=>'\n\n[Skill: '+s.name+']\n'+(s.text||'').slice(0,4000)).join('').slice(0,8000)};
     for(const b of [lead,...crew,audit].filter(Boolean))warm(b);const skill=k=>res.roles[k].text;let tasks=[],feedback='',plan='',said='',edits={patch:'',n:0};
     // The roles you added yourself. Each gets the goal, what was done so far and what the other added roles said.
     const extras=async(when,done='')=>{
@@ -1016,7 +1018,7 @@
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
     for(;boss;){
-      const m=await turn(t,lead,skill('planner')+await useSkills('planner')+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+'\n\nIf nothing needs to be built, just answer the user. Otherwise write a short plan. '+TASKS,r,null,{role:'planner',dir:names,pics});
+      const m=await turn(t,lead,skill('planner')+await useSkills('planner')+await autoSkills(goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+'\n\nIf nothing needs to be built, just answer the user. Otherwise write a short plan. '+TASKS,r,null,{role:'planner',dir:names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
       tasks=deal(V.parseTasks(m.text));plan=m.text.slice(0,8000);
       if(!tasks.length){m.dir='You';t.pipe=null;return}
@@ -1046,7 +1048,7 @@
           const x=tasks[i],chip=t.pipe.tasks[i],near=now.filter(w=>w.i!==i).map(w=>tasks[w.i]);
           let m;for(;;){
           const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},before:snap.hash,cwd:t.cwd};
-          m=await turn(t,b,skill('builder')+await useSkills('builder')+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
+          m=await turn(t,b,skill('builder')+await useSkills('builder')+await autoSkills(goal.slice(0,1500)+'\n'+x.title+'\n'+x.details+'\n'+(x.files||[]).join('\n'))+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
             +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(y.files||'no file changes')).join('\n'):'')+HELP(b),r,null,mine);m=await consult(b,m,mine);
           // Small models sometimes report work they did not do. Send them back once.
@@ -1076,7 +1078,7 @@
       if(!await extras('audit',done))return;patch+=edits.patch;
       if(!audit)return finish(done);
       stage('audit');
-      let m=await turn(t,audit,skill('auditor')+await useSkills('auditor')+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+TASKS,r,null,{role:'auditor',dir:'You'});
+      let m=await turn(t,audit,skill('auditor')+await useSkills('auditor')+await autoSkills(goal.slice(0,2000))+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+TASKS,r,null,{role:'auditor',dir:'You'});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
