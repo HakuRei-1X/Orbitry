@@ -578,7 +578,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
       <div class="pane" id="pane-perms" aria-label="What each model may do"></div>
       <div class="pane mem" id="pane-memory"><section id="learned" aria-label="What your AIs remember"></section><div class="memhead"><div><b>Shared memory</b><div class="mempath" id="memPath"></div></div><span class="sp"></span><span class="memst" id="memSt"></span><button class="btn primary" id="memSave" disabled>Save</button></div>
         <div class="acnote">Both agents get this at the start of each session and update it as they learn things. Edit it yourself any time.</div><textarea writingsuggestions="false" data-gramm="false" id="memText" spellcheck="true"></textarea></div>
-      <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Skills</b><div class="mempath">board/skills</div></div><span class="sp"></span><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
+      <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Skills</b><div class="mempath">board/skills</div></div><span class="sp"></span><button class="btn" id="skOpen" title="Open the board/skills folder in Explorer">Open folder</button><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
     </aside>
 </div>
 <div class="pop" id="pop" hidden></div>
@@ -1379,6 +1379,7 @@ const Mem = (() => {
 // ---------- skills ----------
 const Skills = (() => {
   const listEl = $('#skList'), st = $('#skSt'); let open = null;
+  $('#skOpen').onclick=async()=>{try{const r=await(await post('/skills',{action:'folder'})).json();if(r.error)toast(r.error)}catch{toast('Could not open the folder.')}};
   const hideEdit = () => { if (open) { open.remove(); open = null; } };
   function row(s) {
     const el = document.createElement('div'); el.className = 'skItem';
