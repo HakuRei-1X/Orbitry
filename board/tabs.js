@@ -14,9 +14,10 @@
   const members=t=>t.type==='group'?t.members:[t.member];
   const plain=({id,kind,provider,model,label,base,job,max,tools})=>({id,kind,provider,model,label,...(tools?{tools}:{}),...(max>=0?{max}:{}),...(base?{base}:{}),...(job?{job}:{})}); // base: its own name, when you gave it another
   const agentMember=k=>({id:'agent:'+k,kind:'agent',provider:k,model:k,label:NAMES[k]});
-  // Profiles are members too: their own id, so two on one model stay apart, and instructions sent with every turn.
+  // Profiles are members too: own id, and their card and instructions go with every turn.
   const P=window.tandemProfiles,profileMember=p=>({id:'p:'+p.id,kind:p.kind,provider:p.provider,model:p.model,label:p.name});
-  const persona=(mem,text)=>{const p=P.get(mem.id);return p?.instructions?'[Your profile: '+p.name+']\n'+p.instructions+'\n[End of profile]\n\n'+text:mem.job?'[Your role in this chat, set by the user]\n'+mem.job+'\n[End of role]\n\n'+text:text};
+  const cardBlock=p=>{const c=p.card;if(!c)return '';const lines=[['Description',c.description],['Personality',c.personality],['Scenario',c.scenario],['Example dialogue',c.mes_example]].filter(([,v])=>v).map(([k,v])=>k+': '+v);return lines.length?'[Your character card: '+(c.name||p.name)+']\n'+lines.join('\n')+'\n[End of character card]\n\n':''};
+  const persona=(mem,text)=>{const p=P.get(mem.id);return (p?cardBlock(p):'')+(p?.instructions?'[Your profile: '+p.name+']\n'+p.instructions+'\n[End of profile]\n\n':mem.job?'[Your role in this chat, set by the user]\n'+mem.job+'\n[End of role]\n\n':'')+text};
   const isLocalAgent=m=>m.kind!=='agent'&&String(m.model).startsWith('local:');
 
   // ---------- saving: a small cache in localStorage, every message on disk via /chat-log ----------

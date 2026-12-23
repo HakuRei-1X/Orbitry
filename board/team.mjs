@@ -40,12 +40,20 @@ export function chatFolder(cwd,fallback){
   return fallback||os.homedir();
 }
 
-// Profiles: agents the user sets up (name, model from any provider, instructions), saved in one file.
+// Profiles: agents the user sets up (name, model, instructions, optional card), saved in one file.
 export function createProfiles(file){
   let list=[];try{list=JSON.parse(fs.readFileSync(file,'utf8')).map(clean).filter(Boolean)}catch{}
+  // SillyTavern-style card: personality text fields, kept only when they have content.
+  function cleanCard(c){
+    const s=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+    const o={};
+    for(const[k,n]of[['name',80],['description',4000],['personality',2000],['scenario',1500],['mes_example',3000]]){const v=s(c?.[k],n);if(v)o[k]=v}
+    return o.description||o.personality||o.scenario||o.mes_example?o:null;
+  }
   function clean(p){
     const s=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
     const o={id:s(p?.id,20),name:s(p?.name,40),kind:p?.kind==='agent'?'agent':'model',provider:s(p?.provider,10),model:s(p?.model,240),modelName:s(p?.modelName,120),instructions:s(p?.instructions,6000)};
+    const card=cleanCard(p?.card);if(card)o.card=card;
     return /^[a-z0-9]{4,20}$/.test(o.id)&&o.name&&o.model&&['claude','codex','local','cloud'].includes(o.provider)&&!(o.kind==='agent'&&['local','cloud'].includes(o.provider))?o:null;
   }
   function write(next){fs.writeFileSync(file+'.tmp',JSON.stringify(next,null,1));fs.renameSync(file+'.tmp',file);list=next}
