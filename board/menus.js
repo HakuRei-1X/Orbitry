@@ -139,12 +139,13 @@
   function paint(force){
     if(tab!=='perms'||!window.tandemTabs)return;const P=window.tandemTabs.permits;
     if(P.chat!==chat){load();return}
-    const list=P.list(),sig=JSON.stringify([list.map(x=>[x.m.id,x.m.label,x.role,x.mode]),P.team,P.ready,rules,commands,every,['codex','claude'].map(k=>[S.agents[k]?.permission,S.agents[k]?.chatOnly,S.agents[k]?.busy])]);
+    const list=P.list(),sig=JSON.stringify([list.map(x=>[x.m.id,x.m.label,x.role,x.mode]),P.team,P.ready,rules,commands,every,['codex','claude'].map(k=>[S.agents[k]?.permission,S.agents[k]?.chatOnly,S.agents[k]?.busy,S.agents[k]?.sessionEvery])]);
     if(sig===last&&box.firstChild)return;if(!force&&box.contains(document.activeElement)&&document.activeElement.matches('select[aria-expanded=true]'))return;last=sig;
     const top=box.scrollTop,out=[el('h4','','In this chat')];
     out.push(...(list.length?list.map(row):[el('p','pmNone','Open a chat to see what its models may do.')]));
     out.push(el('h4','','Commands'));const all=el('div','pmRow'),line=el('div','pmHead'),who=el('span','pmWho');who.append(el('b','','Every command'));line.append(who,pickMode({ask:'Ask first',run:'Never ask'},every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run')){last='';paint(true)}}));
     all.append(line,el('p','',every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'Models ask, except for what you always allowed below.'));out.push(all);
+    if(S.agents.codex?.sessionEvery||S.agents.claude?.sessionEvery){const r=el('div','pmRow'),b=el('button','btn','Stop session approvals');b.type='button';b.onclick=async()=>{b.disabled=true;try{const d=await(await post('/allowrules',{sessionOff:true})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')};b.disabled=false;load()};r.append(el('p','','Session approvals are on: commands run without asking until the app restarts.'),b);out.push(r)}
     out.push(el('h4','','Always allowed'));let any=false;
     if(commands.length){any=true;out.push(el('h5','','Local and connected models in this project'));const ul=el('ul');ul.append(...commands.map(c=>kept(c.program?'Any '+c.text+' command':c.text,c.where?'In '+c.where:'',()=>post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||'',remove:c.id}))));out.push(ul)}
     for(const [key,ids] of Object.entries(rules)){if(!ids?.length)continue;any=true;const i=key.indexOf('|');out.push(el('h5','',(NAMES[key.slice(0,i)]||key.slice(0,i))+' in '+key.slice(i+1)));const ul=el('ul');ul.append(...ids.map(id=>kept(...say(id),()=>post('/allowrules',{remove:{key,id}}))));out.push(ul)}

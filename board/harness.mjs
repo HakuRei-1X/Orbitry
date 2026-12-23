@@ -46,7 +46,7 @@ export function targets(tool,input,root){
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
 export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
-  const runs=new Map();let server=null,origin='';
+  const runs=new Map(),sessionEvery=new Map();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
     if(server)return origin;
@@ -141,6 +141,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
       if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){run.yes.add(id);return {allow:true}}
+      if(j.ask.kind==='command'&&sessionEvery.get(run.chat)&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // One-session allow-all; risky commands still ask.
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text)}:{})}});
     }
@@ -153,7 +154,8 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
   function answer(b){
     const run=[...runs.values()].find(r=>r.id===b.run),g=run?.gates.get(String(b.id));
     if(!g||g.value)return {error:'This question has already ended.'};
-    if(!['once','always','no'].includes(b.say))return {error:'Unknown answer.'};
+    if(!['once','always','no','session'].includes(b.say))return {error:'Unknown answer.'};
+    if(b.say==='session')sessionEvery.set(run.chat,true);
     g.done(b.say);run.send({asked:{id:String(b.id),say:b.say}});return {ok:true};
   }
   // ---- one turn

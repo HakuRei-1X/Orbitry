@@ -313,7 +313,7 @@ function quotaFallback(a,job,progress=''){
   note('Usage limit reached. Passing this request to '+to.name+'.');
   send(to,preface(to,false)+context+job.typed,job.typed,{unified:true,retried:true,sharedId:job.sharedId,images:job.images,thumbs:m?.thumbs,fullPaths:m?.fullPaths});
 }
-const pub = a => ({ computerUse:!!a.computerUse, parentId:hmeta.parents?.[a.sessionId||a.draft]||null, blockedUntil:blockedUntil(a), chatId:a.sessionId||a.draft,title:hmeta.names[a.sessionId||a.draft]||'',permission:a.permission, source:a.proc ? a.run.policy.source : null, waiting:a.run?.approvals?.size || 0, ram: a.proc ? a.ram || 0 : 0, cwd: agentCwd(a), key: a.key, name: a.name, sessionId: a.sessionId, model: a.model, effort: a.effort, liveModel: a.liveModel, usage: a.usage, state: a.state, stateText: a.stateText, started: a.started, tokens: a.tokens, busy: !!a.proc, chatOnly: !!a.chatOnly, queued: !!a.queue, queuedCount: (a.queue ? 1 : 0) + (a.later?.length || 0), paused: !!a.paused, hasReply: !!a.lastReply, handTokens: a.lastReply ? Math.ceil(trimReply(a.lastReply).length / 4) : 0, activity: a.activity, ctx: a.ctx, autoCompact: a.autoCompact, compacting: !!a.proc && a.kind !== 'chat', carry: !!a.carry });
+const pub = a => ({ computerUse:!!a.computerUse, parentId:hmeta.parents?.[a.sessionId||a.draft]||null, blockedUntil:blockedUntil(a), chatId:a.sessionId||a.draft,title:hmeta.names[a.sessionId||a.draft]||'',permission:a.permission, source:a.proc ? a.run.policy.source : null, waiting:a.run?.approvals?.size || 0, ram: a.proc ? a.ram || 0 : 0, cwd: agentCwd(a), key: a.key, name: a.name, sessionId: a.sessionId, model: a.model, effort: a.effort, liveModel: a.liveModel, usage: a.usage, state: a.state, stateText: a.stateText, started: a.started, tokens: a.tokens, busy: !!a.proc, chatOnly: !!a.chatOnly, queued: !!a.queue, queuedCount: (a.queue ? 1 : 0) + (a.later?.length || 0), paused: !!a.paused, hasReply: !!a.lastReply, handTokens: a.lastReply ? Math.ceil(trimReply(a.lastReply).length / 4) : 0, activity: a.activity, ctx: a.ctx, autoCompact: a.autoCompact, compacting: !!a.proc && a.kind !== 'chat', carry: !!a.carry, sessionEvery:!!a.sessionEvery });
 
 let saveT = null, histDirty = true, histT = null;
 function persist() {
@@ -785,7 +785,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
   const rule=ruleFor(title,cmd,details,agentCwd(a));
-  if (a.run.policy.source!=='discord' && (rule.id==='all-commands'&&harness.every() || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); return answer(true); }
+  if (a.run.policy.source!=='discord' && (rule.id==='all-commands'&&(harness.every()||a.sessionEvery) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); return answer(true); }
   const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label,command:rule.id==='all-commands'};
   const request={id,key,view,answer,rule};
   requests.set(id,request); approvalViews.set(key,view);
@@ -2163,6 +2163,7 @@ const server = http.createServer(async (req, res) => {
       const request=a && [...a.run.approvals.values()].find(x=>x.key===b.key);
       if(!a?.proc || !request || a.stopping)return json({error:'This request has expired.'},409);
       if(b.allow&&b.always){const k=ruleKey(a);allowRules[k]=[...new Set([...(allowRules[k]||[]),request.rule.id])];try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch{}}
+      if(b.allow&&b.session===true){a.sessionEvery=true;emitAgent(a)}
       dismissApproval(a,request,b.allow);return json({ok:true});
     }
     case '/allowrules': {
@@ -2177,6 +2178,7 @@ const server = http.createServer(async (req, res) => {
         const k=String(b.remove.key),left=allowRules[k].filter(x=>x!==b.remove.id);if(left.length)allowRules[k]=left;else delete allowRules[k];
         try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch(e){return json({error:'Could not save: '+e.message},500)}
       }
+      if(b.sessionOff)for(const a of Object.values(agents)){a.sessionEvery=false;emitAgent(a);}
       return json({rules:allowRules,every:harness.every()});
     }
     case '/send': {
