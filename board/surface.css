@@ -423,7 +423,7 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 .pcAccess [data-window]:after{content:'›';position:absolute;right:12px;top:8px;color:var(--dim);font-size:18px}
 .pcAccess [data-window][aria-expanded=true]:after{transform:rotate(90deg)}
 .pcWindows{padding:3px 9px 10px;border-bottom:1px solid var(--line)}
-.pcList{max-height:min(180px,22vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:#0002;border-radius:var(--r,4px)}
+.pcList{max-height:min(180px,22vh);overflow:auto;overscroll-behavior:contain;background:#0002;border-radius:var(--r,4px)}
 .pcList button{display:block;text-align:left;font:13px var(--sans);color:var(--fg);padding:8px 10px;border-radius:var(--r,4px);width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .pcList button[aria-pressed=true]{color:rgb(var(--acc));background:rgba(var(--acc),.15)}
 .pcList button[aria-pressed=true]:before{content:'✓  '}

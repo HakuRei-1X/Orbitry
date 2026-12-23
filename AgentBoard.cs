@@ -100,29 +100,6 @@ static class Win {
 }
 
 // The board's own app window: borderless, but with real Windows behaviour (Snap, resize edges, taskbar, Alt+Tab).
-// Tandem's own message window. With a "yes" button it asks: Enter and Escape both mean no, so nothing is allowed by accident.
-class Notice : Form {
-  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
-  Notice(string title,string text,string yes,string no){
-    AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-    Text=title;Font=new Font("Segoe UI",10f);BackColor=Color.FromArgb(27,27,31);ForeColor=Color.FromArgb(230,231,236);
-    FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;ShowInTaskbar=true;AccessibleDescription=text;
-    try{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
-    var words=new Label{Text=text,AutoSize=true,MaximumSize=new Size(400,0),Location=new Point(22,20),UseMnemonic=false};Controls.Add(words);
-    int w=Math.Max(300,words.PreferredWidth+44),y=words.Bottom+22;
-    var stop=Make(no,false);stop.DialogResult=DialogResult.No;Controls.Add(stop);
-    if(yes!=null){var go=Make(yes,true);go.DialogResult=DialogResult.Yes;Controls.Add(go);go.Location=new Point(w-go.Width-18,y);stop.Location=new Point(go.Left-stop.Width-8,y);}
-    else stop.Location=new Point(w-stop.Width-18,y);
-    ClientSize=new Size(w,y+stop.Height+16);AcceptButton=stop;CancelButton=stop;ActiveControl=stop;
-  }
-  static Button Make(string text,bool main){
-    var b=new Button{Text=text,UseMnemonic=false,FlatStyle=FlatStyle.Flat,AutoSize=false,Size=new Size(Math.Max(92,TextRenderer.MeasureText(text,new Font("Segoe UI",10f)).Width+28),34),BackColor=main?Color.FromArgb(230,231,236):Color.FromArgb(38,38,44),ForeColor=main?Color.FromArgb(20,20,24):Color.FromArgb(230,231,236)};
-    b.FlatAppearance.BorderColor=main?Color.FromArgb(230,231,236):Color.FromArgb(70,71,80);b.FlatAppearance.MouseOverBackColor=main?Color.White:Color.FromArgb(54,54,62);return b;
-  }
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);int dark=1,bar=0x1F1B1B;try{DwmSetWindowAttribute(Handle,20,ref dark,4);DwmSetWindowAttribute(Handle,35,ref bar,4);}catch{}}
-  public static bool Ask(IWin32Window owner,string title,string text,string yes,string no){using(var f=new Notice(title,text,yes,no)){f.StartPosition=owner==null?FormStartPosition.CenterScreen:FormStartPosition.CenterParent;return f.ShowDialog(owner)==DialogResult.Yes;}}
-  public static void Tell(string text){Ask(null,"Tandem",text,null,"OK");}
-}
 class Host : Form {
   protected override bool ShowWithoutActivation { get {return true;} }
   [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -186,6 +163,15 @@ class Host : Form {
         var st = wv.CoreWebView2.Settings;
         st.AreDefaultContextMenusEnabled = false; st.AreDevToolsEnabled = false; st.IsStatusBarEnabled = false; st.IsZoomControlEnabled = false;
         st.AreBrowserAcceleratorKeysEnabled = false; st.IsGeneralAutofillEnabled = false; st.IsPasswordAutosaveEnabled = false; st.IsNonClientRegionSupportEnabled = false; // With it on, every tiny change in the top bar (a clock digit, a pressed button) stalled the window for 200 ms.
+        Quiet.Apply(core,Api.Base);
+        // Saving a file: into Downloads, without the browser's list. The page says where it went.
+        core.DownloadStarting += (o,m)=>{
+          m.Handled=true;var file=m.DownloadOperation;
+          file.StateChanged += (f1,f2)=>{
+            if(file.State==Microsoft.Web.WebView2.Core.CoreWebView2DownloadState.InProgress)return;
+            try{core.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="saved",path=file.State==Microsoft.Web.WebView2.Core.CoreWebView2DownloadState.Completed?file.ResultFilePath:""}));}catch{}
+          };
+        };
         var page = new PageView(this,wv,Path.Combine(root,"board","display-profile"));
         var wallpaper = new Wallpaper(wv);
         var computer = new ComputerControl(wv);
@@ -219,10 +205,21 @@ class Host : Form {
           try{wv.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="openSite",url=u.AbsoluteUri}));}catch{}
         };
         wv.CoreWebView2.DocumentTitleChanged += (o, m) => { Text = wv.CoreWebView2.DocumentTitle; };
-        wv.CoreWebView2.NavigationCompleted += (o,m)=>{Visible2(WindowState!=FormWindowState.Minimized);};
+        wv.CoreWebView2.NavigationCompleted += (o,m)=>{
+          Visible2(WindowState!=FormWindowState.Minimized);
+          if(m.IsSuccess||m.WebErrorStatus==Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.OperationCanceled)return;
+          var again=new System.Windows.Forms.Timer{Interval=1000};again.Tick+=(t1,t2)=>{again.Dispose();try{core.Navigate(Api.Base+"/");}catch{}};again.Start();
+        };
         wv.CoreWebView2.Navigate(Api.Base + "/");
-      } catch (Exception ex) { Failed = true; File.WriteAllText(Path.Combine(Path.GetDirectoryName(placeFile), "webview-error.txt"), ex.ToString()); Api.Post("/open-edge"); Hide(); }
+      } catch (Exception ex) { Failed = true; File.WriteAllText(Path.Combine(Path.GetDirectoryName(placeFile), "webview-error.txt"), ex.ToString()); Hide(); NoBrowser(); }
     };
+  }
+  // Without WebView2 there is nothing to show Tandem in.
+  void NoBrowser(){
+    if(Notice.Choose(null,"Tandem","Tandem could not open its window. It needs Microsoft Edge WebView2, which is missing or broken on this PC.\n\nInstall it, then open Tandem again.",new[]{"Close","Get WebView2"},1,0)==1)
+      try{using(Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/"){UseShellExecute=true})){}}catch{}
+    ThreadPool.QueueUserWorkItem(_=>Api.Post("/quit"));
+    var late=new System.Windows.Forms.Timer{Interval=1500};late.Tick+=(o,e)=>{late.Stop();Application.Exit();};late.Start();
   }
   // Dragging: the page stops drawing the wallpaper and animations until the window is let go.
   bool dragging;
@@ -425,6 +422,7 @@ class Mini : Form {
 }
 
 static class Program {
+  [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
   // Bind this launch's backend to its window lifetime, including abnormal exits.
   [DllImport("kernel32.dll")] static extern IntPtr CreateJobObject(IntPtr attr,string name);
   [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job,int info,IntPtr data,uint size);
@@ -450,6 +448,16 @@ static class Program {
     if(args.Length==1&&args[0]=="--workshop"){Workshop.Serve();return;}
     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
     var root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+    // Errors are written down and shown by Tandem, never by Windows or .NET.
+    SetErrorMode(0x8003);
+    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+    bool told=false;
+    Action<object> note=ex=>{try{File.AppendAllText(Path.Combine(root,"board","app-error.txt"),DateTime.Now.ToString("s")+" "+ex+"\r\n\r\n");}catch{}};
+    Application.ThreadException+=(o,e)=>{
+      note(e.Exception);if(told)return;told=true;
+      if(Notice.Ask(null,"Tandem","Something went wrong in Tandem:\n"+e.Exception.Message+"\n\nYour chats are saved.","Close Tandem","Keep going"))Application.Exit();
+    };
+    AppDomain.CurrentDomain.UnhandledException+=(o,e)=>note(e.ExceptionObject);
     var screens = Screen.AllScreens;
     var disp = screens.FirstOrDefault(s => !s.Primary && s.DeviceName.EndsWith("DISPLAY2")) ?? screens.FirstOrDefault(s => !s.Primary) ?? Screen.PrimaryScreen;
     var b = disp.Bounds;

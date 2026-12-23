@@ -1006,7 +1006,7 @@ const GH = (() => {
         '<div class="repo"><div class="rn">' + esc((r.cwd || '').split(/[\\/]/).pop()) + '</div><div class="rm">' + (r.late ? 'This folder took too long to check' : 'Not a git repository') + '</div></div>').join('') +
       '<div class="acnote" style="margin-top:8px">Codex and Claude can commit, but publishing always waits for your OK here.</div>';
     const on = (sel, fn) => $$(sel, pop).forEach(b => b.onclick = e => { e.stopPropagation(); fn(b); });
-    on('#ghCon', () => { post('/github/connect'); toast('Finish signing in in the window that opened'); setTimeout(() => load(true), 15000); });
+    on('#ghCon', async () => { const r = await (await post('/github/connect')).json().catch(() => ({})); if (!r.job) return toast(r.error || 'Could not start the sign-in.'); closeCtx(); await window.tandemSteps({ ...r, kind: 'login', id: 'gh' }); load(true); });
     on('#ghRef', b => { b.disabled = true; b.textContent = 'Checking…'; load(true); });
     on('[data-ok]', async b => { b.disabled = true; b.textContent = 'Publishing...'; await post('/github/act', { id: +b.dataset.ok }); load(); });
     on('[data-no]', b => post('/github/decline', { id: +b.dataset.no }));

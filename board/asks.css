@@ -1,12 +1,12 @@
 #askStack{display:contents}
 .atHome #askStack{display:none}
-.askCard{position:fixed;z-index:12;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:var(--panel-radius,14px);background:#1a1b20;border:1px solid rgba(var(--acc),.36);box-shadow:0 5px 18px #0005;color:#eeeff3;font:13px/1.4 var(--sans);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.askCard{position:fixed;z-index:12;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:var(--panel-radius,14px);background:#1a1b20;border:1px solid rgba(var(--acc),.36);box-shadow:0 5px 18px #0005;color:#eeeff3;font:13px/1.4 var(--sans);overflow:auto;overscroll-behavior:contain}
 .askCard header,.askCard footer{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:none}
 .askCard header b{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:65%}
 .askCard header small,.askCard fieldset small{color:#b0b1ba;font-size:12px}
 .askWho{font:700 11px var(--sans);text-transform:uppercase;letter-spacing:.06em;color:rgb(var(--acc));background:rgba(var(--acc),.14);padding:2px 7px;border-radius:var(--r,4px)}
 .askCard .askCycle{margin-left:auto;font:600 12px var(--sans);color:rgb(var(--acc));cursor:pointer}
-.askBody,.askPlan{min-height:48px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.askBody,.askPlan{min-height:48px;overflow:auto;overscroll-behavior:contain}
 .askCard fieldset{min-width:0;border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .askCard legend{font-weight:600;margin-bottom:7px;padding:0;max-width:100%;overflow-wrap:anywhere}
 .askOpt{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:1px;max-width:100%;overflow-wrap:anywhere;padding:5px 10px;border-radius:var(--r,4px);background:#ffffff09;border:1px solid #ffffff1c;cursor:pointer}

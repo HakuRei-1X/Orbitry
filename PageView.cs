@@ -59,7 +59,17 @@ sealed class PageView {
     st.IsWebMessageEnabled=false; st.AreHostObjectsAllowed=false; st.IsStatusBarEnabled=false;
     st.AreDevToolsEnabled=false; st.IsPasswordAutosaveEnabled=false; st.IsGeneralAutofillEnabled=false;
     st.AreDefaultScriptDialogsEnabled=false;
-    core.PermissionRequested+=(o,e)=>{e.State=CoreWebView2PermissionState.Deny;};
+    Quiet.Apply(core,null); Quiet.Menu(w,core);
+    // No find bar, print window or zoom box. The usual keys for a page are kept.
+    st.AreBrowserAcceleratorKeysEnabled=false;
+    w.KeyDown+=(o,e)=>{ try{
+      if(e.KeyCode==Keys.F5 || e.Control && e.KeyCode==Keys.R)core.Reload();
+      else if(e.Alt && e.KeyCode==Keys.Left && core.CanGoBack)core.GoBack();
+      else if(e.Alt && e.KeyCode==Keys.Right && core.CanGoForward)core.GoForward();
+      else return; e.Handled=true;
+    }catch{} };
+    await core.AddScriptToExecuteOnDocumentCreatedAsync("window.print=()=>{}");
+    if(w.IsDisposed)return;
     core.DownloadStarting+=(o,e)=>{ e.Cancel=true; if(s==now)Report(new {type="pageError",error="Open this page in Brave to download files."}); };
     core.NewWindowRequested+=(o,e)=>{e.Handled=true;if(e.IsUserInitiated && Allowed(e.Uri))core.Navigate(e.Uri);};
     core.NavigationStarting+=(o,e)=>{

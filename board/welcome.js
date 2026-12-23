@@ -1,5 +1,31 @@
 // The welcome screen: what this PC already has, and one button for each thing that is missing. setup.mjs does the checking.
 (()=>{
+  // ---------- an installer or a sign-in, line by line. Resolves when its window closes ----------
+  const post2=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer.'}));
+  window.tandemSteps=({job,title,kind,id})=>new Promise(done=>{
+    const d=document.createElement('dialog');d.className='stepDlg';d.setAttribute('aria-label',title);
+    d.innerHTML='<header><i aria-hidden="true"></i><b></b><span role="status"></span></header><div class="stCode" hidden><code></code><button type="button">Copy</button></div><div class="stLink" hidden><button type="button" class="primary">Open the sign-in page</button></div><pre tabindex="0" aria-label="Output"></pre><form><input spellcheck="false" autocomplete="off" aria-label="Answer" placeholder="Type an answer"><button>Send</button></form><footer><button type="button" class="stWin">Use a separate window</button><span></span><button type="button" class="stEnd">Stop</button></footer>';
+    document.body.append(d);const q=s=>d.querySelector(s),say=q('header span'),out=q('pre'),end=q('.stEnd'),login=kind==='login';
+    let last=null,how='',timer=0,closed=false,since=Date.now();q('header b').textContent=title;say.textContent=login?'Starting…':'Installing…';
+    const shut=()=>{if(closed)return;closed=true;clearTimeout(timer);if(!last?.done)post2({action:'stop',job});if(d.open)d.close();d.remove();done(how||(last?.ok?'ok':'no'))};
+    async function look(){
+      const r=await post2({action:'job',job});if(closed)return;
+      if(r.error&&!last?.done){say.textContent=r.error;d.classList.add('bad');end.textContent='Close';last={done:true,ok:false};return}
+      const low=out.scrollHeight-out.scrollTop-out.clientHeight<30;if(r.text!==last?.text){since=Date.now();out.textContent=r.text;if(low)out.scrollTop=out.scrollHeight}
+      q('.stCode').hidden=!login||!r.code||r.done;q('.stCode code').textContent=r.code;
+      const url=login&&!r.done&&r.links.find(x=>/oauth|login|device|auth/i.test(x));q('.stLink').hidden=!url;q('.stLink').dataset.url=url||'';
+      // Some programs wait for an answer without showing a question, so a quiet installer gets the line too.
+      q('form').hidden=r.done||!(/[:?>\])]\s*$/.test(r.text||'')||!login&&Date.now()-since>8000);last=r;
+      if(!r.done){say.textContent=login?r.code?'Enter this code on the sign-in page':url?'Finish in your browser':'Starting…':'Installing…';timer=setTimeout(look,600);return}
+      d.classList.add(r.ok?'ok':'bad');say.textContent=r.ok?login?'Signed in':'Installed':r.stopped?'Stopped':'Did not finish';end.textContent='Close';q('.stWin').hidden=r.ok;
+      if(r.ok&&login)timer=setTimeout(shut,1200);
+    }
+    q('.stCode button').onclick=async()=>{try{await navigator.clipboard.writeText(last.code);toast('Copied')}catch{}};
+    q('.stLink button').onclick=async()=>{const r=await post2({action:'link',job,url:q('.stLink').dataset.url});if(r.error)say.textContent=r.error};
+    q('form').onsubmit=e=>{e.preventDefault();const i=q('form input');post2({action:'answer',job,text:i.value});i.value=''};
+    q('.stWin').onclick=async()=>{await post2({action:'stop',job});const r=await post2({action:kind,id,window:true});if(r.error){say.textContent=r.error;return}how='window';shut()};
+    end.onclick=shut;d.oncancel=e=>{e.preventDefault();if(last?.done)shut()};d.showModal();end.focus();look();
+  });
   const ROWS=[
     {id:'claude',name:'Claude Code',about:'Uses your Claude account',from:'claude.ai',ai:1},
     {id:'codex',name:'Codex',about:'Uses your ChatGPT account',from:'chatgpt.com',ai:1},
@@ -19,9 +45,9 @@
     if(s.failed)return {text:'Could not check',act:'Check again'};
     if(r.id==='cloud')return s.names?.length?{ok:1,text:s.names.join(', '),act:'Change'}:{text:'None connected',act:'Connect'};
     if(r.id==='local')return s.ready?{ok:1,text:s.models+(s.models===1?' model':' models'),act:'Change'}:{text:s.engine?'No model yet':'Not set up',act:'Set up'};
-    if(waiting===r.id)return {text:s.installed?'Finish signing in, in the other window':'Finish in the other window',wait:1,act:'Check again'};
-    if(!s.installed)return {text:'Not installed',act:'Install',tip:r.from==='winget'?'Opens a window and installs it with Windows Package Manager':'Opens a window and runs the official installer from '+r.from};
-    if(s.signedIn===false)return {text:'Not signed in',act:'Sign in',tip:'Opens a window. You sign in on '+r.name+"'s own page"};
+    if(waiting===r.id)return {text:s.installed?'Signing in…':'Installing…',wait:1,act:'Check again'};
+    if(!s.installed)return {text:'Not installed',act:'Install',tip:r.from==='winget'?'Installs it with Windows Package Manager':'Runs the official installer from '+r.from};
+    if(s.signedIn===false)return {text:'Not signed in',act:'Sign in',tip:'You sign in on '+r.name+"'s own page"};
     return {ok:1,text:(r.id==='gh'&&s.login?'@'+s.login:s.signedIn===null?'Installed':'Ready')};
   }
   function paint(){
@@ -55,7 +81,10 @@
     if(waiting===id){clearTimeout(timer);waiting='';return check(id)}
     const s=state[id],r=await call({action:s.installed?'login':'install',id});
     if(r.page){post('/openext',{target:r.page});return fail(Error('Windows Package Manager is not on this PC, so the download page is opening instead.'))}
-    watch(id);
+    if(!r.job)return watch(id);
+    waiting=id;paint();const how=await window.tandemSteps({...r,kind:s.installed?'login':'install',id});
+    if(how==='window')return watch(id);
+    waiting='';delete state[id];paint();await check(id);if(id==='gh')GH.load(true);
   }
   async function choose(){
     const known=[...new Set([S.agents?.codex?.cwd,S.agents?.claude?.cwd].filter(p=>p&&!/[\\/]no-folder$/i.test(p)))].map(p=>({path:p}));

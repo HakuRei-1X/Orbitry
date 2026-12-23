@@ -174,27 +174,30 @@ public class ComputerGlow {
         string value=i==0?"all":i.ToString();
         var choice=Pill(Text(i==0?"All":value,12,Brushes.White),Brushes.Transparent,12);
         choice.Tag=value;choice.Width=i==0?36:26;choice.Height=24;
-        choice.ToolTip=i==0?"Allow all screens":"Limit to screen "+value;
+        choice.ToolTip=Tip(i==0?"Allow all screens":"Limit to screen "+value);
         ActionButton(choice,()=>Select(value));choices.Add(choice);group.Children.Add(choice);
       }
       UpdateChoices();row.Children.Add(picker);
     }
     var esc=Pill(Text("Esc",11,Ink("#E5E8F1")),Ink("#16FFFFFF"),5);
     esc.BorderBrush=Ink("#36FFFFFF");esc.BorderThickness=new Thickness(1);
-    esc.Padding=new Thickness(6,2,6,3);esc.Margin=new Thickness(14,0,8,0);esc.ToolTip="Press Esc to stop";
+    esc.Padding=new Thickness(6,2,6,3);esc.Margin=new Thickness(14,0,8,0);esc.ToolTip=Tip("Press Esc to stop");
     row.Children.Add(esc);
     var stopRow=Row();
     stopRow.Children.Add(new Border{Background=Ink("#FF938C"),Width=9,Height=9,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,6,0)});
     stopRow.Children.Add(Text("Stop",12,Ink("#FFB9B4")));
     var stop=Pill(stopRow,Ink("#66A43338"),16);
     stop.BorderBrush=Ink("#75FF8078");stop.BorderThickness=new Thickness(1);
-    stop.Padding=new Thickness(12,0,12,0);stop.Height=31;stop.ToolTip="Stop computer use (Esc)";
+    stop.Padding=new Thickness(12,0,12,0);stop.Height=31;stop.ToolTip=Tip("Stop computer use (Esc)");
     ActionButton(stop,Stop);row.Children.Add(stop);
     var pill=Pill(row,Gradient(0,1,new GradientStop(Hex("#DF292C36"),0),new GradientStop(Hex("#E511131C"),1)),25);
     pill.BorderThickness=new Thickness(1);
     pill.BorderBrush=Ink("#5AFFFFFF");
     pill.Padding=new Thickness(10,7,8,7);
     return new Viewbox{Child=pill,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly};
+  }
+  static ToolTip Tip(string text){
+    return new ToolTip{Content=new TextBlock{Text=text,FontFamily=new FontFamily("Segoe UI"),FontSize=12,Foreground=Ink("#E6E7EC")},Background=Ink("#1B1B1F"),BorderBrush=Ink("#3A3B43"),BorderThickness=new Thickness(1),Padding=new Thickness(9,5,9,6),HasDropShadow=false};
   }
   Canvas Pointer(){
     var marker=new Canvas{Width=212,Height=124};

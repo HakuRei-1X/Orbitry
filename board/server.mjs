@@ -1767,29 +1767,13 @@ async function dcOnInteraction(i) {
 }
 
 // ---------- window ----------
-let edge = arg('edge-pid') ? { pid: +arg('edge-pid') } : null;
-function edgePath() {
-  for (const p of [process.env['ProgramFiles(x86)'] + '\\Microsoft\\Edge\\Application\\msedge.exe', process.env.ProgramFiles + '\\Microsoft\\Edge\\Application\\msedge.exe']) if (fs.existsSync(p)) return p;
-  return 'msedge';
-}
-// With --host the launcher (AgentBoard.exe) shows the board in its own app window; the server never opens Edge then.
-const HOSTED = argv.includes('--host'); let forceEdge = false;
 function winSend(c) { const had = winWaiters.size; for (const w of winWaiters) { clearTimeout(w.t); try { w.res.writeHead(200); w.res.end(c); } catch {} } winWaiters.clear(); return had > 0; }
-function openWindow() {
-  if (HOSTED && !forceEdge) { winSend('show'); return; }
-  const x = arg('x', '0'), y = arg('y', '0'), w = arg('w', '1600'), h = arg('h', '900');
-  edge = spawn(edgePath(), [
-    `--app=http://127.0.0.1:${PORT}/`, `--user-data-dir=${path.join(HERE, 'edge-profile')}`,
-    `--window-position=${x},${y}`, `--window-size=${w},${h}`,
-    '--no-first-run', '--no-default-browser-check', '--disable-features=Translate,msEdgeSidebarV2,msEdgeComposeInlineStartWriting,msEdgeComposeInlineNewUX,msEdgeComposeInlineMiniMenu,msEdgeComposeInlineConsentUX,msEdgeComposeInlineRewriteContextMenuEntry,msEdgeComposeInlineRewriteKeyboardSelectionEntry,msEdgeComposeInlineRewriteMouseSelectionEntry,msInlineComposeWebUI,msEdgeComposeNext,msEdgeComposeOnDeviceRewrite,msEdgeComposeVoiceInput,msUndersideButton', '--enable-gpu-rasterization',
-  ], { detached: true, stdio: 'ignore', windowsHide: false });
-  edge.unref();
-}
+// The launcher (Tandem.exe) shows the board in its own window. The server never opens a browser window.
+function openWindow() { winSend('show'); }
 function quit() {
   for (const a of Object.values(agents)) stop(a);
   flushState(); flushHist(); winSend('quit');
   setTimeout(() => {
-    if (edge) try { spawnSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { windowsHide: true }); } catch {}
     process.exit(0);
   }, 300);
 }
@@ -1964,7 +1948,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method !== 'POST') { res.writeHead(404); return res.end(); }
   // the launcher has no token; a custom header (which browsers cannot send cross-site without a preflight we never allow) marks it
-  const fromLauncher = req.headers['x-launcher'] === '1' && ['/quit', '/open-edge'].includes(url.pathname);
+  const fromLauncher = req.headers['x-launcher'] === '1' && url.pathname === '/quit';
   if (url.pathname !== '/open' && !fromLauncher && req.headers['x-board'] !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
   const b = await body(req);
   const pick = k => k==='codex'||k==='claude' ? agents[k] : null;
@@ -2549,7 +2533,7 @@ case '/turn-changes': {
     case '/usagecheck': { claudeUsageCheck(); return json({ ok: true }); }
     case '/setup': {
       if (!local) return json({ error: 'Desktop only' }, 403);
-      try { const r = await setup(b); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
+      try { const r = await setup(b); if (/^(?:job|answer|files|folders)$/.test(b.action)) return json(r); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
     }
     case '/tandem-github': {
       if (!local) return json({ error: 'Desktop only' }, 403);
@@ -2561,8 +2545,8 @@ case '/turn-changes': {
       } catch (e) { return json({ error: e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'Could not reach GitHub.' : e.message }); }
     }
     case '/github/connect':
-      spawn('cmd.exe', ['/c', 'start', 'GitHub sign-in', 'cmd', '/k', 'gh auth login --web -h github.com -p https && gh auth setup-git && echo. && echo Signed in. You can close this window.'], { detached: true, stdio: 'ignore' }).unref();
-      ghChecked = 0; return json({ ok: true });
+      if (!local) return json({ error: 'Desktop only' }, 403);
+      ghChecked = 0; return json(await setup({ action: 'login', id: 'gh' }).catch(e => ({ error: e.message })));
     case '/github/act': {
       const req = b.id ? pubReqs.find(r => r.id === b.id) : null; const o = req || { action: b.action, cwd: b.cwd, tag: b.tag, title: b.title };
       if (req) req.status = 'running'; emit({ t: 'publish', requests: pubReqs.slice(-20) });
@@ -2634,7 +2618,6 @@ case '/turn-changes': {
       emitDc(); return json(dcPub());
     }
     case '/open': if(typeof b.chat==='string'&&/^[a-z0-9]{4,40}$/.test(b.chat))emitLocal({t:'goto',chat:b.chat}); openWindow(); return json({ ok: true });
-    case '/open-edge': forceEdge = true; openWindow(); return json({ ok: true });
     case '/openext': {
       const t = String(b.target || '').trim(); if (!t) return json({ ok: false });
       if (/^https?:\/\//i.test(t)) {
@@ -2743,8 +2726,8 @@ function selfRestart() {
   setTimeout(() => {
     for (const c of clients) try { c.end(); } catch {}
     server.close(); fileServer.close();
-    const keep = argv.filter((x, i) => !['--edge-pid', '--no-window'].includes(x) && argv[i - 1] !== '--edge-pid');
-    const args = [path.join(HERE, 'server.mjs'), ...keep, '--no-window', ...(edge ? ['--edge-pid', String(edge.pid)] : [])];
+    const keep = argv.filter(x => x !== '--no-window');
+    const args = [path.join(HERE, 'server.mjs'), ...keep, '--no-window'];
     setTimeout(() => { spawn(process.execPath, args, { env:{...process.env,TANDEM_SESSION:SESSION}, detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT }).unref(); process.exit(0); }, 400);
   }, 600);
 }

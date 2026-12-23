@@ -101,6 +101,22 @@ const Display = (() => {
       web && ['Open in ' + (window.externalBrowser?.() || 'your browser'), outside], local && [t.dir ? 'Open in Explorer' : 'Open with its own app', outside], local && !t.dir && ['Show its folder', () => open(parentOf(t.src))],
       t && !isBlob(t.src) && ['Copy ' + (web ? 'address' : 'path'), () => copy(activeUrl || t.src)], native && ['Add 3 pictures, a moment apart', () => capture(true), ready], ['Browser settings', () => window.showProfile('browser')]], b);
   };
+  // Play, place and sound for a video or a recording.
+  function controls(el) {
+    const bar = document.createElement('div'); bar.className = 'dsPlay';
+    bar.innerHTML = '<button type="button" class="dsGo"></button><input type="range" min="0" max="1000" value="0" aria-label="Position"><output>0:00</output><button type="button" class="dsMute"></button><input type="range" class="dsVol" min="0" max="100" aria-label="Volume">';
+    const [go, pos, time, mute, vol] = bar.children, svg = d => '<svg viewBox="0 0 16 16" aria-hidden="true">' + d + '</svg>';
+    const clock = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }; let held = false;
+    const paint = () => {
+      go.innerHTML = svg(el.paused ? '<path d="M4.500 2.500v11l9-5.500z"/>' : '<path d="M4 2.500h3v11H4zM9 2.500h3v11H9z"/>'); go.setAttribute('aria-label', el.paused ? 'Play' : 'Pause');
+      const off = el.muted || !el.volume; mute.innerHTML = svg('<path d="M2 6v4h2.500L8 13V3L4.500 6z"/>' + (off ? '<path class="ln" d="m10.500 6 4 4m0-4-4 4"/>' : '<path class="ln" d="M10.500 5.500a3.500 3.500 0 0 1 0 5M12.500 3.500a6.300 6.300 0 0 1 0 9"/>')); mute.setAttribute('aria-label', off ? 'Sound on' : 'Sound off');
+      vol.value = el.muted ? 0 : Math.round(el.volume * 100); const all = Number.isFinite(el.duration) ? el.duration : 0; pos.disabled = !all; if (!held) pos.value = all ? el.currentTime / all * 1000 : 0; time.textContent = clock(el.currentTime) + (all ? ' / ' + clock(all) : '');
+    };
+    const flip = () => el.paused ? el.play().catch(() => {}) : el.pause(); go.onclick = flip; if (el.tagName === 'VIDEO') el.onclick = flip;
+    pos.oninput = () => { held = true; if (Number.isFinite(el.duration)) el.currentTime = pos.value / 1000 * el.duration; }; pos.onchange = () => { held = false; paint(); };
+    mute.onclick = () => { el.muted = !el.muted; if (!el.muted && !el.volume) el.volume = .5; }; vol.oninput = () => { el.volume = vol.value / 100; el.muted = !+vol.value; };
+    for (const n of ['play', 'pause', 'timeupdate', 'volumechange', 'loadedmetadata', 'ended']) el.addEventListener(n, paint); el.after(bar); paint();
+  }
   const home = () => window.tandemTabs?.cwd || S.agents.codex?.cwd || S.root;
 
   // ---------- websites (a native page above the board) and pictures of them ----------
@@ -259,15 +275,15 @@ const Display = (() => {
     if (isWeb(src) && !kind) { v.innerHTML = '<iframe referrerpolicy="no-referrer"></iframe>'; $('iframe', v).src = src; return footer('A blank page means the site does not allow this.', [['Open in your browser', outside]]); }
     const attachable = isBlob(src) || isUrl(src) ? null : 'file';
     if (kind === 'image') return picture(v, t, url, live);
-    if (kind === 'video') { v.innerHTML = '<div class="dsMedia"><video controls muted autoplay crossorigin="anonymous"></video></div>'; const el = $('video', v); el.src = url; el.onloadedmetadata = () => { if (!live()) return; footer(el.videoWidth + ' × ' + el.videoHeight); grab = () => jpeg(el, el.videoWidth, el.videoHeight); updateShots(); }; el.onerror = () => live() && msg(v, 'This video could not be played.'); return; }
-    if (kind === 'audio') { v.innerHTML = '<div class="dsMedia"><audio controls></audio></div>'; $('audio', v).src = url; grab = attachable; return updateShots(); }
+    if (kind === 'video') { v.innerHTML = '<div class="dsMedia"><video muted autoplay disablepictureinpicture crossorigin="anonymous"></video></div>'; const el = $('video', v); controls(el); el.src = url; el.onloadedmetadata = () => { if (!live()) return; footer(el.videoWidth + ' × ' + el.videoHeight); grab = () => jpeg(el, el.videoWidth, el.videoHeight); updateShots(); }; el.onerror = () => live() && msg(v, 'This video could not be played.'); return; }
+    if (kind === 'audio') { v.innerHTML = '<div class="dsMedia"><audio></audio></div>'; controls($('audio', v)); $('audio', v).src = url; grab = attachable; return updateShots(); }
     if (kind === 'model') { grab = attachable; updateShots(); return model(v, url, extOf(t.name || src)); }
     if (!keep) msg(v, 'Loading…');
     try {
       const r = await fetch(url); if (!live()) return; if (!r.ok) throw Error(r.status === 404 ? 'It is not there any more.' : 'Error ' + r.status);
       if ((r.headers.get('content-type') || '').includes('board-dir')) { const d = await r.json(); if (live()) folder(v, t, d); return; }
       const size = +(r.headers.get('content-length') || 0); stamp(r); grab = attachable; updateShots();
-      if (kind === 'pdf') { const b = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'application/pdf' })); if (!live()) return URL.revokeObjectURL(b); dead = () => URL.revokeObjectURL(b); v.innerHTML = '<iframe title="PDF"></iframe>'; $('iframe', v).src = b; return footer('PDF · ' + bytes(size)); }
+      if (kind === 'pdf') { const b = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'application/pdf' })); if (!live()) return URL.revokeObjectURL(b); dead = () => URL.revokeObjectURL(b); v.innerHTML = '<iframe title="PDF"></iframe>'; $('iframe', v).src = b + '#toolbar=0&navpanes=0&view=FitH'; return footer('PDF · ' + bytes(size)); }
       if (size > 3e6) { r.body?.cancel(); return msg(v, 'This file is ' + bytes(size) + ', too large to show as text.', isUrl(src) ? '' : 'Open with its own app', outside); }
       const text = await r.text(); if (!live()) return;
       if (/\u0000/.test(text.slice(0, 2000))) return msg(v, 'This kind of file can only be opened by its own app.', isUrl(src) ? '' : 'Open with its own app', outside);

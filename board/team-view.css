@@ -28,7 +28,7 @@
 .tvLink[data-s=live] i{display:block;animation:tvMove 1.5s linear infinite}
 @keyframes tvMove{0%{transform:none;opacity:0}20%,80%{opacity:1}100%{transform:translateX(100%);opacity:0}}
 .tvRound{margin-left:auto;flex:none;padding:3px 9px;border-radius:var(--r,4px);border:1px solid #ffffff59;color:#fff;font:600 12px var(--sans)}
-.tvChips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin}
+.tvChips{display:flex;gap:6px;overflow-x:auto}
 .tvChip{display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:120px;max-width:250px;padding:5px 10px;border-radius:var(--r,4px);border:1px solid var(--line);background:var(--tv-card);color:var(--tv-dim);font:500 12px var(--sans)}
 .tvChip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tvChip small{flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tv-dim);font-size:11px}
@@ -56,7 +56,7 @@
 .tvFilesHead .sp{flex:1}.tvUndone{font-weight:600;color:var(--tv-dim)}
 .tvFilesHead button{padding:4px 10px;border-radius:var(--r,4px);border:1px solid var(--line2);background:none;color:inherit;font:600 12px var(--sans);cursor:pointer}
 .tvFilesHead button:hover{background:rgba(var(--acc),.12)}
-.tvFiles ul{max-height:190px;overflow:auto;scrollbar-width:thin;border-top:1px solid var(--line)}
+.tvFiles ul{max-height:190px;overflow:auto;border-top:1px solid var(--line)}
 .tvFiles li{display:flex;align-items:center;gap:10px;padding:4px 11px}.tvFiles li .tvDelta{margin-left:auto}
 .tvFiles li .tvWhat{direction:rtl;text-align:left;unicode-bidi:plaintext}
 :is(.tvPipe,.tvWork,.tvDock) button:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -99,7 +99,7 @@
 html:is(.still,.paused) :is(.tvMark,.tvLink i){animation:none}
 
 /* Work tab */
-#pane-work{padding:0;overflow:auto;scrollbar-width:thin}
+#pane-work{padding:0;overflow:auto}
 #logDock:not(#tabPage>*) [data-tab=work]{display:none}
 .tvBoard .tvPipe{position:sticky;top:0;z-index:3;background:var(--paper,#18181b)}
 .tvBoard .tvTrack{gap:5px}.tvBoard .tvStage{gap:6px;font-size:12px}.tvBoard .tvNode{width:26px;height:26px}.tvBoard .tvLink{min-width:8px}
@@ -149,13 +149,13 @@ html:is(.still,.paused) :is(.tvMark,.tvLink i){animation:none}
 /* The trunk ends at the summary. */
 .tvSumCard::before{bottom:auto;height:var(--trunk,100%)}
 .tvSumBox header{display:flex;align-items:center;gap:8px}.tvSumBox .tvOpen{display:flex;flex:0 1 auto;white-space:nowrap;align-items:center;gap:8px;min-width:0;cursor:pointer;color:var(--fg);font:600 13px var(--sans)}.tvSumBox small{color:var(--tv-dim);font:12px var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tvSumBox .sp{flex:1 1 0;min-width:0}.tvSumBox time{color:var(--tv-dim);font:12px var(--mono)}.tvSumBox .tvIco{color:rgb(var(--who))}.tvSumBox .tvIco svg{width:16px;height:16px;display:block}
-.tvSumBox .md{margin-top:7px;max-height:340px;overflow:auto;scrollbar-width:thin}.tvSumBox .md>:last-child{margin-bottom:0}
+.tvSumBox .md{margin-top:7px;max-height:340px;overflow:auto}.tvSumBox .md>:last-child{margin-bottom:0}
 /* The code an edit changed, under its step */
 .tvSee{flex:none;padding:2px 7px;border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:var(--cx-dim,#a3a5af);font:600 11px var(--sans);cursor:pointer}.tvSee:hover{color:var(--fg);background:#ffffff12}.tvSee:focus-visible,.tvCodeBar button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}.tvSee[hidden]{display:none}
 .tvCodeRow{min-width:0;list-style:none;margin:3px 0 8px 32px}
 .tvCode{border:1px solid var(--line2);border-radius:var(--r,4px);background:#121215;overflow:hidden}
 .tvCodeBar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 6px 5px 10px;border-bottom:1px solid var(--line2);color:#a3a5af;font:12px var(--sans)}.tvCodeBar button{display:grid;place-items:center;width:26px;height:24px;padding:0;border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:#e6e7ec;font:600 12px var(--sans);cursor:pointer}.tvCodeBar button:hover{background:#ffffff14}
-.tvLines{max-height:340px;overflow:auto;padding:4px 0;font:12px/1.55 var(--mono);scrollbar-width:thin}
+.tvLines{max-height:340px;overflow:auto;padding:4px 0;font:12px/1.55 var(--mono)}
 .tvLines>div{display:grid;grid-template-columns:3.6em 3.6em 1.4em minmax(0,1fr)}.tvLines small{padding-right:.8em;text-align:right;color:#7f818c;font:inherit;user-select:none}.tvLines i{font-style:normal;user-select:none}.tvLines code{padding:0 8px 0 0;background:none;font:inherit;color:#e2e3e9;white-space:pre-wrap;overflow-wrap:anywhere}
 .tvLines .add{background:#5bd18b1f}.tvLines .add i{color:#7fe0a5}.tvLines .del{background:#ff8d7d1f}.tvLines .del i{color:#ffa397}
 .tvLines>.tvGap{display:block;padding:1px 10px;color:#8d8f99;background:#ffffff08;font-size:11px}

@@ -172,6 +172,72 @@
   })}
   window.tandemFolder={pick:pickFolder};
 
+  // Files from this PC. Resolves to a list of {name,path,size}; empty when nothing was chosen.
+  const FILE=SVG('<path d="M3.500 1.800h5.700l3.300 3.300v9.100h-9z"/><path d="M9 2v3.500h3.500"/>'),PIC=/^(?:png|jpe?g|gif|webp|bmp|avif|svg|ico)$/,TYPES={'image/jpeg':['jpg','jpeg','jfif'],'image/*':['png','jpg','jpeg','gif','webp','bmp','avif']};
+  const extOf=n=>/\.([^.]+)$/.exec(n)?.[1].toLowerCase()||'',extsOf=a=>(a||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).flatMap(x=>x[0]==='.'?x.slice(1):TYPES[x]||x.split('/').pop());
+  const sizeOf=n=>n<1024?n+' B':n<1048576?Math.round(n/1024)+' KB':n<1073741824?(n/1048576).toFixed(n<1e7?1:0)+' MB':(n/1073741824).toFixed(1)+' GB';
+  const dayOf=t=>{const d=new Date(t),now=new Date();return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short',...(d.getFullYear()===now.getFullYear()?{}:{year:'numeric'})})};
+  function pickFiles({anchor,title,accept='',multiple=false}={}){return new Promise(done=>{
+    title||=multiple?'Choose files':'Choose a file';
+    let result=[],here='',up='',turn=0,all=[],last=null;const got=new Map(),ext=extsOf(accept),w=pop(anchor,'tdFolder tdFiles',title,()=>done(result)),{p}=w;
+    const ask=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer. Try again.'}));
+    p.innerHTML='<h3></h3><div class="tdPath"><button type="button" class="tdUp" aria-label="Up one folder" title="Up one folder">'+UP+'</button><input spellcheck="false" autocomplete="off" aria-label="Folder path" placeholder="Path"><input class="tdFind" spellcheck="false" autocomplete="off" aria-label="Search this folder" placeholder="Search"></div><div class="tdList"></div><p class="tdErr" role="alert" hidden></p><footer><small class="tdCount" role="status"></small><span></span><button type="button" class="tdNo">Cancel</button><button type="button" class="tdUse">Open</button></footer>';
+    const q=s=>p.querySelector(s),path=q('.tdPath input'),find=q('.tdFind'),list=q('.tdList'),err=q('.tdErr'),use=q('.tdUse'),upBtn=q('.tdUp');q('h3').textContent=title;
+    const say=x=>{err.textContent=x||'';err.hidden=!x;w.put()},finish=l=>{result=l;if(here)localStorage.lastFiles=here;w.close(true)};
+    const count=()=>{const n=got.size;upBtn.disabled=!here;use.disabled=!n;q('.tdCount').textContent=n>1?n+' files':n?[...got.values()][0].name:'';for(const b of list.querySelectorAll('[data-file]'))b.setAttribute('aria-pressed',String(got.has(b.dataset.file)))};
+    function row(name,icon,hint,go){const b=make('button','tdRow');b.innerHTML=icon+'<span></span><small></small>';b.children[1].textContent=name;b.children[2].textContent=hint||'';b.title=name;b.onclick=go;return b}
+    function choose(f,e){
+      const seen=all.filter(x=>x.path);
+      if(!multiple)got.clear();
+      if(multiple&&e.shiftKey&&last){const a=seen.indexOf(last),b=seen.indexOf(f);if(a>=0&&b>=0)for(const x of seen.slice(Math.min(a,b),Math.max(a,b)+1))got.set(x.path,x)}
+      else if(got.has(f.path))got.delete(f.path);else got.set(f.path,f);
+      last=f;count();
+    }
+    function file(f){
+      const pic=PIC.test(extOf(f.name))&&f.size<12e6,b=row(f.name,pic?'<img alt="" loading="lazy" decoding="async">':FILE,sizeOf(f.size)+' · '+dayOf(f.time),e=>{if(e.detail<2)choose(f,e)});
+      if(pic){const i=b.firstChild;i.onerror=()=>{const t=document.createElement('template');t.innerHTML=FILE;i.replaceWith(t.content)};i.src=fileSrc(f.path)}
+      b.dataset.file=f.path;b.ondblclick=()=>finish([f]);return b;
+    }
+    let dirs=[],more='';
+    function draw(){
+      const s=find.value.trim().toLowerCase(),fit=x=>!s||x.name.toLowerCase().includes(s),d=dirs.filter(fit),l=all.filter(fit),out=[...d.map(x=>row(x.name,x.kind==='drive'?DRIVE:DIR,'',()=>show(x.path,true))),...l.map(file)];
+      if(here&&!l.length)out.push(make('p','tdEmpty',s?'Nothing with that name here.':ext.length?'No matching files in here.':'No files in here.'));if(more&&!s)out.push(make('p','tdEmpty',more));
+      list.replaceChildren(...out);list.scrollTop=0;count();
+    }
+    async function show(to,focus){
+      const n=++turn,d=await ask({action:'files',path:to,ext});if(n!==turn||!p.isConnected)return false;
+      if(d.file){finish([d.file]);return true}
+      if(d.error){say(d.error);return false}
+      here=d.path;up=d.parent;path.value=here;find.value='';find.disabled=!here;say('');got.clear();last=null;all=d.files;dirs=d.dirs;more=d.moreFiles?'The newest 500 are shown. Paste the path for others.':'';
+      draw();w.put();if(focus)(list.querySelector('.tdRow')||path).focus({preventScroll:true});return true;
+    }
+    path.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();show(path.value.trim(),true)}};find.oninput=draw;
+    upBtn.onclick=()=>show(up,true);q('.tdNo').onclick=()=>w.close(true);use.onclick=()=>finish([...got.values()]);
+    list.onkeydown=e=>{const l=[...list.querySelectorAll('.tdRow')],i=l.indexOf(document.activeElement);
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();l[Math.max(0,Math.min(l.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus()}
+      else if(e.key==='Enter'&&l[i]?.dataset.file){e.preventDefault();const f=all.find(x=>x.path===l[i].dataset.file);if(f&&!got.has(f.path))got.set(f.path,f);finish([...got.values()])}
+      else if(e.key==='Backspace'&&here){e.preventDefault();show(up,true)}};
+    count();w.put();(async()=>{if(!await show(localStorage.lastFiles||'')&&p.isConnected)await show('');if(p.isConnected)(list.querySelector('.tdRow')||path).focus({preventScroll:true})})();
+  })}
+  const MIMES={ttf:'font/ttf',otf:'font/otf',woff:'font/woff',woff2:'font/woff2',jfif:'image/jpeg',zip:'application/zip'};
+  async function read(f){const r=await fetch(fileSrc(f.path));if(!r.ok)throw Error('Could not read '+f.name);const b=await r.blob();return new File([b],f.name,{type:MIMES[extOf(f.name)]||(b.type||'').split(';')[0]})}
+  window.tandemFiles={pick:pickFiles,read};
+  // Every file button opens this window instead of the one from Windows.
+  document.addEventListener('click',async e=>{
+    const i=e.target;if(!i.matches?.('input[type=file]'))return;e.preventDefault();if(i.disabled)return;
+    const near=[i.closest('label'),i.previousElementSibling,document.activeElement].find(x=>x&&x!==document.body&&x.getClientRects().length);
+    const l=await pickFiles({anchor:near,accept:i.accept,multiple:i.multiple});if(!l.length)return;
+    try{const d=new DataTransfer();for(const f of l)d.items.add(await read(f));i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))}catch(x){toast(x.message||'Could not read that file.')}
+  },true);
+
+  // "Fill in this field": a line under the field instead of the browser's bubble.
+  document.addEventListener('invalid',e=>{
+    e.preventDefault();const i=e.target;if(document.querySelector('.tdNeed'))return;
+    const n=make('div','tdNeed',i.validity.valueMissing?'Fill this in first.':i.validationMessage),r=i.getBoundingClientRect();n.setAttribute('role','alert');(i.closest('dialog[open]')||document.body).append(n);
+    if(n.showPopover){n.popover='manual';n.showPopover()}n.style.left=Math.max(8,Math.min(r.left,innerWidth-n.offsetWidth-8))+'px';n.style.top=(r.bottom+6+n.offsetHeight>innerHeight?r.top-6-n.offsetHeight:r.bottom+6)+'px';
+    i.focus({preventScroll:true});const off=()=>{n.remove();i.removeEventListener('input',off);i.removeEventListener('blur',off)};i.addEventListener('input',off);i.addEventListener('blur',off);setTimeout(off,4000);
+  },true);
+
   // A color window. `on` gets every color while you choose.
   function pickColor({anchor,value='#7cc4ff',on,onClose}){
     if(anchor?._tdPop?.isConnected)return shut?.(true);

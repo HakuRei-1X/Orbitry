@@ -791,12 +791,18 @@
     // A team works on files, so it is asked for a folder right here. Your message stays in the box.
     if(t.mode==='team'&&!t.cwd&&!targets&&!mentioned(t,text)){box.value=text;box.dispatchEvent(new Event('input'));askFolder($('.cxFolder',page)).then(ok=>{if(ok&&T.active===t.id&&box.value===text){box.value='';box.dispatchEvent(new Event('input'));send(t,text,force,targets,pics,job)}});return}
     if(r)r.stop();
-    const team=t.mode==='team'&&!targets&&!mentioned(t,text),all=!targets&&!mentioned(t,text);
+    const team=t.mode==='team'&&!targets&&!mentioned(t,text);if(team&&!job)job=goOn(t,text);const all=!targets&&!mentioned(t,text);
     targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||targetsOf(t);
     if(t.name==='New chat'){t.name=strip(text).slice(0,48).trim()||'Chat'}
     const to=targets.length<members(t).length?targets.map(m=>m.id):undefined;
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb}))}:{})});persist(t);
     start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,...job});
+  }
+  // "Continue" after a team stopped: the same goal, and only what is left of it.
+  function goOn(t,text){
+    const p=t.pipe;if(!p?.goal||!['failed','stopped'].includes(p.stage)||!/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}$/i.test(text.trim()))return;
+    const list=p.next?.length?p.next:p.tasks.filter(undone).map(y=>({title:y.title,details:y.details,files:y.files,who:y.by}));
+    return {goal:p.goal,...(list.length?{tasks:list}:{})};
   }
   // Stop one reply. When it is the only one running, the whole turn ends.
   function stopOne(t,m){
@@ -877,11 +883,11 @@
     runs.get(t.id)?.stop();
     const r=newRun(t),at=live?t.msgs.findIndex(m=>m.id===live.last):-1,old=(live&&at>=0?t.msgs.slice(0,at+1):live?[]:t.msgs).map(m=>m.id),add=job.pics||job.go||job.win?{pics:job.pics,go:job.go,win:job.win}:undefined;
     // Pictures go along when they are small enough to keep.
-    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
+    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
     r.count={};r.apis=r.gates=0;saveLive();paintSide();paintPage();
     (async()=>{
       try{
-        if(job.team){await teamRun(t,job.text,r,job.pics,job.tasks);if(!t.pipe&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
+        if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks);if(!t.pipe&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
         else if(job.text){
           if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;await turn(t,m,job.text,r,null,add)}}
           else await Promise.all(job.targets.map(m=>turn(t,m,job.text,r,null,add)));
@@ -932,7 +938,7 @@
       return cards(list,round).map((x,i)=>gone(i)?{...x,state:'skip'}:x)};
     // Checkpoints, changes and your answers are remembered, so after a reload nothing is done or asked twice.
     const api=async b=>{const i=r.apis++;if(i in L.api)return L.api[i];const d=await teamApi(b);if(leaving)return new Promise(()=>{});L.api[i]={...d,...(d.patch?{patch:d.patch.slice(0,20000)}:{})};saveLive();return d};
-    t.pipe=null;stage(boss?'plan':'build',{at:L.at,skip:{plan:!boss,audit:!audit}});
+    t.pipe=null;stage(boss?'plan':'build',{at:L.at,goal:goal.slice(0,12000),skip:{plan:!boss,audit:!audit}});
     const res=await teamApi({action:'roles'});if(!res.roles)throw Error(res.error||'Could not load the team roles.');
     for(const b of [lead,...crew,audit].filter(Boolean))warm(b);const skill=k=>res.roles[k].text;let tasks=[],feedback='',plan='',said='',edits={patch:'',n:0};
     // The roles you added yourself. Each gets the goal, what was done so far and what the other added roles said.
@@ -959,7 +965,7 @@
     };
     const finish=async done=>{if(await extras('end',done))stage('done')},notes=()=>said?'\n\n[From the other roles]\n'+said.slice(-8000):'';
     if(!await extras('plan'))return;
-    if(own)tasks=own.map(x=>({title:x.title.slice(0,200),details:x.details||x.title,files:x.files||[],...(x.who&&by(x.who)?{give:by(x.who)}:{})}));
+    if(own)tasks=own.map(x=>({title:x.title.slice(0,200),details:x.details||x.title,files:x.files||[],...(x.after?{after:x.after}:{}),...(x.who&&by(x.who)?{give:by(x.who)}:{})}));
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
     for(;boss;){
@@ -993,15 +999,16 @@
           const x=tasks[i],chip=t.pipe.tasks[i],near=now.filter(w=>w.i!==i).map(w=>tasks[w.i]);
           let m;for(;;){
           const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},before:snap.hash,cwd:t.cwd};
-          m=await turn(t,b,skill('builder')+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done. Read them first, then finish the whole task.':'')
+          m=await turn(t,b,skill('builder')+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
             +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(y.files||'no file changes')).join('\n'):'')+HELP(b),r,null,mine);m=await consult(b,m,mine);
           // Small models sometimes report work they did not do. Send them back once.
           if(!m.error&&!r.stopped&&['local','cloud'].includes(b.provider)&&x.files.length&&!m.steps.some(q=>q.ok&&/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||'')))await turn(t,b,m.prompt+'\n\n[Your last try changed no files]\nUse the Write or Edit tool now to make '+x.files.join(', ')+'. Then report.',r,m,{role:'builder'});
           // Given to another AI while it ran: the new one takes over in the same turn.
           // Going in circles: the next worker who has not tried this task takes over.
-          const loop=/^Kept repeating/.test(m.error||'');if(loop&&!x.move){(x.tried||=[]).push(b.id);x.move=crew.find(c=>!x.tried.includes(c.id)&&!small(c))||crew.find(c=>!x.tried.includes(c.id))}
-          const e=L.turns.find(y=>y.id===m.id),to=x.move||(e?.moved&&by(e.moved));x.move=null;if(to&&(m.error==='Stopped'||loop||e?.moved)&&!r.stopped){if(e){e.moved=to.id;saveLive()}m.error='';m.stats='';m.text||=(loop?'Kept repeating the same step. ':'')+'Handed over to '+to.label+'.';x.again=true;b=to;chip.who=b.label;chip.by=b.id;stage('build');continue}
+          const loop=/^Kept repeating/.test(m.error||'');if(loop&&!x.move){(x.tried||=[]).push(b.id);x.move=crew.find(c=>!x.tried.includes(c.id)&&!small(c))||crew.find(c=>!x.tried.includes(c.id));
+            if(!x.move&&!x.fresh){x.fresh=true;x.move=b}} // Nobody else is left: once more with a clear head.
+          const e=L.turns.find(y=>y.id===m.id),to=x.move||(e?.moved&&by(e.moved));x.move=null;if(to&&(m.error==='Stopped'||loop||e?.moved)&&!r.stopped){if(e){e.moved=to.id;saveLive()}m.error='';m.stats='';m.text||=(loop?'Kept repeating the same step. ':'')+(to.id===b.id?'Starting this task once more.':'Handed over to '+to.label+'.');x.again=true;b=to;chip.who=b.label;chip.by=b.id;stage('build');continue}
           break}
           const e=L.turns.find(y=>y.id===m.id),held=(x.hold||e?.held)&&m.error==='Stopped'&&!r.stopped;x.hold=false;if(held&&e){e.held=true;saveLive()}if(held){W.held.add(i);x.again=true}
           chip.state=held?'held':m.error?'failed':'ok';stage('build');return {i,b,x,m,held};
@@ -1022,9 +1029,16 @@
       if(!await extras('audit',done))return;patch+=edits.patch;
       if(!audit)return finish(done);
       stage('audit');
-      const m=await turn(t,audit,skill('auditor')+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+TASKS,r,null,{role:'auditor',dir:'You'});
+      let m=await turn(t,audit,skill('auditor')+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+TASKS,r,null,{role:'auditor',dir:'You'});
       if(r.stopped)return;if(m.error)return stage('failed');
-      const v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));
+      let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));
+      // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
+      if(!v&&tasks.length)v='fix';
+      if(!v){
+        m=await turn(t,audit,m.prompt+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite the line VERDICT: PASS or VERDICT: FIX now. For FIX, add the tasks block.',r,null,{role:'auditor',dir:'You'});
+        if(r.stopped)return;if(m.error)return stage('failed');v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));if(!v&&tasks.length)v='fix';
+      }
+      t.pipe.next=v==='pass'?[]:tasks.map(({title,details,files,after,give})=>({title,details,files,...(after?.length?{after}:{}),...(give?{who:give.id}:{})}));
       if(v==='pass')return finish(done+'\n\n[The check]\n'+m.text.slice(0,3000));
       if(!v){note(t,'The auditor gave no clear verdict, so the team stopped. Read its review above.');return stage('failed')}
       if(AUTO&&round&&tasks.length){
@@ -1481,9 +1495,14 @@
   }
   window.chrome?.webview?.addEventListener('message',({data:d})=>{
     if(d?.type==='draftFiles'){clearTimeout(hostWait);if(!d.paths?.length)return toast('Choose a file saved on this PC.');return attach({files:d.paths},tab(hostChat)||cur())}
+    if(d?.type==='saved')return toast(d.path?'Saved in '+d.path.replace(/^.*\\([^\\]+)\\([^\\]+)$/,'$1: $2'):'Could not save the file.');
     if(d?.type==='pc'&&d.agent==='local'&&('done' in d||d.error))toast(d.error||(d.done?'Windows did it.':'Cancelled.'));
   });
-  $('.cxClip',page).onclick=()=>{const f=document.createElement('input');f.type='file';f.multiple=true;f.onchange=()=>takeFiles(f.files);f.click()};
+  $('.cxClip',page).onclick=async e=>{
+    const t=cur(),l=await window.tandemFiles.pick({anchor:e.currentTarget,multiple:true});if(!t||!l.length)return;
+    const pic=f=>/\.(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name),pics=[];for(const f of l.filter(pic))try{pics.push(await window.tandemFiles.read(f))}catch(x){toast(x.message)}
+    if(pics.length)await takeFiles(pics);const docs=l.filter(f=>!pic(f)).map(f=>f.path);if(docs.length)await attach({files:docs},t);
+  };
   page.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])];if(!f.length||!e.target.closest('textarea'))return;e.preventDefault();takeFiles(f);box.focus()});
   const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files'),mainArea=$('.cxMain',page),form=$('.cxComposer',page);
   mainArea.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();form.classList.add('drop')});

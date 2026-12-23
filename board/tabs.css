@@ -17,7 +17,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxNew svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round}
 .cxSearch{height:32px;padding:0 10px;border-radius:var(--r,4px);border:1px solid transparent;background:var(--cx-soft);color:var(--cx-text);font:13px var(--sans);outline:none}
 .cxSearch:focus{border-color:var(--a-focus,#ffffff24)}
-.cxList{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px;margin:0 -4px;padding:0 4px;scrollbar-width:thin}
+.cxList{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px;margin:0 -4px;padding:0 4px}
 .cxList h6,.cxMenuList h6{margin:10px 8px 4px;font:600 11px var(--sans);letter-spacing:.02em;color:#8d8f99;text-transform:none}
 .cxList h6:first-child{margin-top:2px}
 .cxItem{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;padding:7px 8px;border-radius:var(--r,4px);cursor:pointer;color:#c9cad1;outline:none}
@@ -98,7 +98,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxMenu[hidden]{display:none}
 .cxMenuQ{height:32px;flex:none;margin:0 0 4px;padding:0 10px;border-radius:var(--r,4px);border:1px solid var(--a-inb,#ffffff1a);background:var(--a-in,#101013);color:inherit;font:inherit;outline:none}
 .cxMenuQ[hidden]{display:none}
-.cxMenuList{overflow:auto;min-height:0;scrollbar-width:thin}
+.cxMenuList{overflow:auto;min-height:0}
 .cxMenuList h6{margin:8px 8px 3px}
 .cxMenuList h6:first-child{margin-top:2px}
 .cxOpt{display:flex;align-items:center;gap:9px;width:100%;padding:7px 9px;border-radius:var(--r,4px);text-align:left;color:inherit;font:inherit;cursor:pointer;background:none;border:0}
@@ -125,7 +125,7 @@ html:not(.inTab) #tabPage{display:none}
 #app #tabPage.panel.sideOff:is(.logOff,.noChat){grid-template-columns:minmax(0,1fr)}
 #tabPage.sideOff .cxSide,#tabPage:is(.logOff,.noChat) #logDock{display:none!important}
 #tabPage #logDock{grid-column:auto;grid-row:auto;min-height:0;min-width:0}
-#pane-shared{overflow:auto;min-height:0;scrollbar-width:thin;contain:strict}
+#pane-shared{overflow:auto;min-height:0;contain:strict}
 #pane-shared:not(.on){display:none}
 .cxDockCol{display:flex;flex-direction:column;gap:14px;padding:12px 14px}
 .cxDockCol .cxMsg{font-size:14px;line-height:1.55}
@@ -142,7 +142,7 @@ html:not(.inTab) #tabPage{display:none}
 #tabPage.split .cxMain{grid-template-areas:"head" "pipe" "panes" "status" "comp"!important;grid-template-rows:auto auto minmax(0,1fr) auto auto!important;row-gap:8px}
 #tabPage.split .cxHead{min-height:44px}
 #tabPage.split .cxStatus{max-width:none;margin:0;padding:0 8px}
-.cxPanes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(290px,1fr);gap:8px;min-height:0;overflow-x:auto;scrollbar-width:thin}
+.cxPanes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(290px,1fr);gap:8px;min-height:0;overflow-x:auto}
 .cxPane{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
 .cxPane>header{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border-bottom:1px solid var(--line);background:#0d0e1140}
 .cxPanePick{display:inline-flex;align-items:center;gap:7px;min-width:0;height:28px;padding:0 9px;border-radius:var(--r,4px);color:var(--cx-text);font:650 14px var(--sans);cursor:pointer}
@@ -155,7 +155,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxPane>header .sp{flex:1}
 .cxPaneX{width:24px;height:24px;border-radius:var(--r,4px);display:grid;place-items:center;color:var(--cx-dim);font-size:16px;line-height:1;cursor:pointer}
 .cxPaneX:hover{background:#ffffff14;color:#ffb4ab}
-.cxPaneFeed{overflow:auto;min-height:0;scrollbar-width:thin;overscroll-behavior:contain}
+.cxPaneFeed{overflow:auto;min-height:0;overscroll-behavior:contain}
 .cxPaneCol{display:flex;flex-direction:column;gap:14px;padding:12px 14px}
 .cxPaneEmpty{margin:24px auto;color:var(--cx-dim);font:13px var(--sans);text-align:center}
 .cxPane .cxMsg{font-size:14px}
@@ -213,7 +213,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxToAll{height:28px;padding:0 8px;color:rgb(var(--acc));font:600 12px var(--sans);cursor:pointer}
 #tabPage button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
 .cxThink{margin:2px 0 6px}.cxThink button{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 8px 0 4px;margin-left:-4px;border-radius:var(--r,4px);color:var(--cx-dim);font:13px var(--sans);cursor:pointer}.cxThink button:hover{color:var(--cx-text);background:var(--cx-soft)}.cxThink svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none}.cxThink button[aria-expanded=false] svg{rotate:-90deg}
-.cxThink pre{margin:4px 0 4px 5px;padding:2px 0 2px 13px;border-left:2px solid rgba(var(--acc),.35);max-height:320px;overflow:auto;font:13px/1.55 var(--sans);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-dim);scrollbar-width:thin}
+.cxThink pre{margin:4px 0 4px 5px;padding:2px 0 2px 13px;border-left:2px solid rgba(var(--acc),.35);max-height:320px;overflow:auto;font:13px/1.55 var(--sans);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-dim)}
 .cxAsk pre{flex:1 0 100%;max-height:260px;overflow:auto;margin:0;padding:9px 11px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:var(--r,4px);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--cx-text)}
 .cxTools[aria-pressed=true]{color:rgb(var(--acc));border-color:rgba(var(--acc),.4)}
 .cxGate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px solid rgba(var(--acc),.4);border-radius:var(--r,4px);background:rgba(var(--acc),.08);font:13px var(--sans)}

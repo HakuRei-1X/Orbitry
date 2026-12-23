@@ -5,11 +5,49 @@ import {pipeline} from 'node:stream/promises';
 // llama.cpp server for the model named in the request, starting that server first if it is asleep or stopped.
 // Listens on 127.0.0.1 only and needs Tandem's per-launch key, so other programs cannot use it.
 import http from 'node:http';
+import fs from 'node:fs';
+import { closed } from './private.mjs';
 import { models, ensureModel, installedModels, thinkBudget } from './local-chat.mjs';
 
 export const LOCAL_PREFIX = 'local:';
 const DROP = /^(list_mcp_resources|list_mcp_resource_templates|read_mcp_resource|mcp__node_repl.*|get_goal|create_goal|update_goal|web_search|view_image)$/;
 export const localSpec = id => String(id || '').startsWith(LOCAL_PREFIX) ? installedModels().find(m => m.id === String(id).slice(LOCAL_PREFIX.length)) || null : null;
+
+// Claude Code only says "not found" when an edit cannot be made. A small model then sends the same edit until it is stopped.
+// This adds what it needs: that the change is already there, or what the file really says at that place.
+const words = s => s.replace(/^\s*\d+\t/, '').replace(/\s+/g, '');
+export function helpEdits(messages) {
+  if (!Array.isArray(messages)) return false;
+  const calls = new Map(), seen = new Map(); let changed = false;
+  for (const m of messages) for (const c of Array.isArray(m?.content) ? m.content : []) {
+    if (c?.type === 'tool_use' && /^(Edit|Write)$/.test(c.name)) calls.set(c.id, c);
+    if (c?.type !== 'tool_result' || !calls.has(c.tool_use_id)) continue;
+    const call = calls.get(c.tool_use_id), i = call.input || {}, key = JSON.stringify(i);
+    if (!c.is_error) { seen.clear(); continue; }
+    const times = (seen.get(key) || 0) + 1; seen.set(key, times);
+    const said = typeof c.content === 'string' ? c.content : (c.content || []).map(x => x?.text || '').join('');
+    let add = '';
+    if (/String to replace not found/.test(said)) add = whereNow(i);
+    else if (/old_string and new_string are exactly the same/.test(said)) add = 'The file already says this, so there is nothing to change here. Do not send this edit again. Go on with what is left, or finish with your report.';
+    if (times > 1) add += (add ? '\n' : '') + 'You sent this exact edit ' + times + ' times and it was refused each time. Do something else now.';
+    if (add) { c.content = said + '\n' + add; changed = true; }
+  }
+  return changed;
+}
+function whereNow(i) {
+  const f = i.file_path, old = String(i.old_string ?? ''), put = String(i.new_string ?? ''); let now = '';
+  try { if (typeof f !== 'string' || closed(f) || fs.statSync(f).size > 2e6) return ''; now = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'); } catch { return ''; }
+  const lines = now.split('\n'), flat = lines.map(words), want = s => s.split('\n').map(words).filter(Boolean), a = want(old), b = want(put);
+  // Where do these lines stand, spaces and blank lines aside?
+  const at = l => { for (let s = 0; l.length && s < flat.length; s++) { if (flat[s] !== l[0]) continue; let k = 0, e = s; for (; e < flat.length && k < l.length; e++) if (flat[e]) { if (flat[e] !== l[k]) break; k++; } if (k === l.length) return [s, e]; } };
+  const show = (s, e) => lines.slice(s, e).join('\n').slice(0, 1500), is = at(a);
+  if (is) return 'The spaces are different. In the file it is exactly this, so copy it as old_string:\n' + show(...is);
+  if (at(b)) return 'This change is already in the file. Do not send it again. Go on with what is left, or finish with your report.';
+  // Otherwise the place that shares the most with it.
+  const bits = s => new Set(s.toLowerCase().match(/[a-z_]\w+|\d+/g) || []), mine = bits(old), span = Math.max(1, Math.min(12, old.split('\n').length)); let best = 0, from = -1;
+  if (mine.size) for (let s = 0; s < lines.length; s++) { let n = 0; const here = bits(lines.slice(s, s + span).join('\n')); for (const w of mine) if (here.has(w)) n++; const v = n / mine.size; if (v > best) { best = v; from = s; } }
+  return best >= .5 ? 'The file has changed or says something else. The closest place now is:\n' + show(Math.max(0, from - 1), from + span + 1) + '\nIf this already does what the task asks, skip it. Otherwise copy old_string from these lines.' : 'That text is not in the file. Use Read on the file before the next edit.';
+}
 
 let lastId = '';
 // Small models can think for thousands of words before a simple step. Chats and team workers get a short budget.
@@ -35,6 +73,7 @@ export function startLocalProxy(port, key) {
       json.tools = json.tools.filter(t => !DROP.test(t.name || t.type || ''));
       if (json.tools.length !== n) body = Buffer.from(JSON.stringify(json));
     }
+    if (helpEdits(json.messages)) body = Buffer.from(JSON.stringify(json));
     // Claude Code asks for its "haiku" helper model too. Route anything unknown to the model in use, so a second
     // model never loads into VRAM next to it; with none in use yet, the first installed agent model.
     const installed = installedModels();

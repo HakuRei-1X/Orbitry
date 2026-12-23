@@ -39,7 +39,7 @@ if($LASTEXITCODE){throw "Wallpaper layer compile failed"}
 $base=Join-Path $PWD ("PrivateSetup\"+(Get-Date -Format yyyyMMdd-HHmmss))
 $d="$base\app"
 New-Item -ItemType Directory -Path "$d\board\icon","$d\tandem-sync" | Out-Null
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /r:System.Web.Extensions.dll /r:WPF\UIAutomationClient.dll /r:WPF\UIAutomationTypes.dll /r:WPF\WindowsBase.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.Web.WebView2.Core.dll /win32icon:board\icon\tandem.ico "/out:$d\Tandem.exe" AgentBoard.cs PageView.cs Wallpaper.cs Workshop.cs FrameSurface.cs SceneWindow.cs ComputerControl.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /r:System.Web.Extensions.dll /r:WPF\UIAutomationClient.dll /r:WPF\UIAutomationTypes.dll /r:WPF\WindowsBase.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.Web.WebView2.Core.dll /win32icon:board\icon\tandem.ico "/out:$d\Tandem.exe" AgentBoard.cs Notice.cs Quiet.cs PageView.cs Wallpaper.cs Workshop.cs FrameSurface.cs SceneWindow.cs ComputerControl.cs
 if($LASTEXITCODE){throw "Desktop compile failed"}
 Copy-Item Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.WinForms.dll,WebView2Loader.dll $d
 Copy-Item PrivateSetup\scene-target\release\tandem_scene.dll "$d\tandem-scene.dll"
@@ -72,11 +72,11 @@ function SetupInfo($title,$file){
 SetupInfo 'Tandem Uninstall' "$base\UninstallInfo.cs"
 SetupInfo 'Tandem Setup' "$base\SetupInfo.cs"
 # Same source without the payload: the uninstaller that Installed apps runs.
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /win32icon:board\icon\tandem.ico "/out:$d\Uninstall.exe" TandemSetup.cs "$base\UninstallInfo.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /win32icon:board\icon\tandem.ico "/out:$d\Uninstall.exe" TandemSetup.cs Notice.cs "$base\UninstallInfo.cs"
 if($LASTEXITCODE){throw "Uninstaller compile failed"}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($d,"$base\payload.zip")
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /win32icon:board\icon\tandem.ico "/resource:$base\payload.zip,payload.zip" "/out:$base\TandemSetup.exe" TandemSetup.cs "$base\SetupInfo.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /win32icon:board\icon\tandem.ico "/resource:$base\payload.zip,payload.zip" "/out:$base\TandemSetup.exe" TandemSetup.cs Notice.cs "$base\SetupInfo.cs"
 if($LASTEXITCODE){throw "Setup compile failed"}
 $p=Start-Process -FilePath "$base\TandemSetup.exe" -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait
 if($p.ExitCode){throw "Extraction failed"}

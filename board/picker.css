@@ -4,7 +4,7 @@ select{appearance:none;-webkit-appearance:none;padding-right:26px!important;curs
 select.pickOpen{border-color:rgba(var(--acc),.65)!important}
 .pickMenu{position:fixed;z-index:2147483000;display:flex;flex-direction:column;gap:1px;box-sizing:border-box;max-width:min(460px,92vw);overflow:auto;overscroll-behavior:contain;padding:5px;color:#d4d5dc;
   background:#1b1c21;border:1px solid #ffffff1c;border-radius:2px;box-shadow:0 14px 40px #000a;backdrop-filter:blur(14px);
-  animation:pickIn .09s linear;scrollbar-width:thin}
+  animation:pickIn .09s linear}
 .pickMenu[popover]{inset:auto;margin:0;width:max-content;height:auto}
 @keyframes pickIn{from{opacity:0}}
 .pickMenu .pickLabel{flex:none;padding:6px 10px 5px;font:600 12px var(--sans,system-ui);color:#a9abb5}
@@ -28,10 +28,25 @@ dialog .pickMenu button:hover,.pickMenu button.spellActive{background-color:#fff
 .tdFolder{width:min(420px,calc(100vw - 16px))}.tdFolder h3{margin:0 0 10px;font:600 14px var(--sans)}
 .tdPath,.tdNew{display:flex;gap:6px}.tdPath input,.tdNew input{flex:1;min-width:0;height:32px;box-sizing:border-box;margin:0;padding:0 10px;border:1px solid #ffffff24;border-radius:var(--r,4px);background:#101114;color:#f4f4f7;font:13px var(--sans);outline:0}.tdPath input:focus,.tdNew input:focus{border-color:rgba(var(--acc),.7)}
 .tdFolder .tdUp{display:grid;place-items:center;width:32px;height:32px;border:1px solid #ffffff24}
-.tdList{height:min(250px,40vh);margin:8px -6px;padding:0 6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}.tdList h4{margin:8px 8px 3px;font:600 12px var(--sans);color:var(--mn-dim,#a3a5af)}.tdList h4:first-child{margin-top:2px}
+.tdList{height:min(250px,40vh);margin:8px -6px;padding:0 6px;overflow:auto;overscroll-behavior:contain}.tdList h4{margin:8px 8px 3px;font:600 12px var(--sans);color:var(--mn-dim,#a3a5af)}.tdList h4:first-child{margin-top:2px}
 .tdFolder .tdRow{display:flex;align-items:center;gap:9px;width:100%;min-height:30px;padding:5px 8px;font-weight:400}.tdRow svg{color:#a9abb5}.tdRow span{flex:0 1 auto;min-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tdRow small{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--mn-dim,#a3a5af);font:12px var(--sans)}
 .tdPop button:not(:disabled,.tdUse):hover{background:var(--mn-hover,#ffffff12)}
 .tdEmpty{margin:8px;color:var(--mn-dim,#a3a5af)}.tdErr{margin:0 0 8px;color:#ffb4ab}.tdNew{margin-bottom:8px}
 .tdFolder footer{display:flex;align-items:center;gap:6px}.tdFolder footer span{flex:1}.tdFolder :is(footer,.tdNew) button{height:32px;padding:0 11px;border:1px solid #ffffff24;white-space:nowrap}.tdFolder footer .tdUse{border-color:transparent;background:rgb(var(--acc));color:#141418}
 .tdColor{width:236px}.tdSv{position:relative;height:150px;border-radius:var(--r,4px);cursor:crosshair;touch-action:none;background:linear-gradient(#0000,#000),linear-gradient(90deg,#fff,hsl(var(--h) 100% 50%))}.tdSv i{position:absolute;width:14px;height:14px;margin:-7px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0008;pointer-events:none}
 .tdPop .tdHue{appearance:none;display:block;width:100%!important;height:14px!important;margin:12px 0 0!important;padding:0;border:0;border-radius:var(--r,4px)!important;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)!important;cursor:pointer}.tdPop .tdHue::-webkit-slider-runnable-track{height:14px;background:none!important}.tdPop .tdHue::-webkit-slider-thumb{appearance:none;width:8px!important;height:20px!important;margin-top:-3px!important;border:2px solid #fff!important;border-radius:2px!important;background:#0004!important;box-shadow:0 0 0 1px #0008}.tdHue:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}
+
+.tdFiles{width:min(560px,calc(100vw - 16px))}.tdFiles .tdList{height:min(340px,48vh)}.tdFiles .tdFind{flex:0 1 150px}.tdFiles .tdRow{min-height:36px}.tdFiles .tdRow img{width:26px;height:26px;object-fit:cover;flex:none;border-radius:2px;background:#ffffff0d}.tdFiles .tdRow>svg{margin:0 5px}
+.tdFiles .tdRow span{flex:1 1 auto}.tdFiles .tdRow small{flex:0 0 auto}.tdFiles .tdRow[aria-pressed=true]{background:rgba(var(--acc),.2)}.tdCount{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mn-dim,#a3a5af);font:12px var(--sans)}
+.tdNeed{position:fixed;inset:auto;margin:0;z-index:2147483000;padding:6px 10px;border:1px solid #ffb4ab66;border-radius:var(--r,4px);background:var(--mn-bg,#1b1b1f);color:#ffb4ab;font:13px var(--sans,system-ui);box-shadow:var(--mn-shadow,0 8px 24px #000a)}
+/* The browser's own boxes, arrows, bars and sliders, in Tandem's style. */
+:where(input[type=checkbox]){appearance:none;box-sizing:border-box;flex:none;display:inline-grid;place-items:center;width:16px;height:16px;margin:0;border:1px solid #ffffff4d;border-radius:3px;background:#0003;cursor:pointer;vertical-align:-3px}
+:where(input[type=checkbox]:not(.motionSetting *,.pfSwitch *))::before{content:'';width:9px;height:9px;clip-path:polygon(14% 47%,0 62%,40% 100%,100% 20%,85% 6%,38% 70%);background:#141418;opacity:0}
+:where(input[type=checkbox]:checked){border-color:transparent;background:rgb(var(--acc))}:where(input[type=checkbox]:checked)::before{opacity:1}:where(input[type=checkbox]:disabled){opacity:.45;cursor:default}
+:where(input[type=range]:not(.tdHue)){appearance:none;height:16px;background:none;cursor:pointer}
+:where(input[type=range]:not(.tdHue))::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#ffffff2b}
+:where(input[type=range]:not(.tdHue))::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-4px;border:0;border-radius:3px;background:rgb(var(--acc))}
+:where(progress){appearance:none;height:6px;border:0;border-radius:3px;overflow:hidden;background:#ffffff1f}:where(progress)::-webkit-progress-bar{background:none}:where(progress)::-webkit-progress-value{border-radius:3px;background:rgb(var(--acc))}
+:where(input[type=number])::-webkit-inner-spin-button{appearance:none}
+:where(details>summary){list-style:none}:where(details>summary)::-webkit-details-marker{display:none}
+:where(details:not(.hlp,.activity)>summary:not(.own))::before{content:'';display:inline-block;width:6px;height:6px;margin:0 9px 2px 2px;border:solid currentColor;border-width:0 1.500px 1.500px 0;transform:rotate(-45deg);opacity:.7}:where(details[open]:not(.hlp,.activity)>summary)::before{transform:rotate(45deg)}

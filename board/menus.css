@@ -75,7 +75,7 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #profileDlg :is(button,input,select,textarea):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
 #profileDlg [hidden]{display:none!important}
 /* Connect an AI (connect.js) */
-#connectDlg{width:min(560px,94vw);max-height:88vh;overflow:auto;box-sizing:border-box;padding:22px;background:var(--mn-bg);color:var(--mn-text);border:1px solid var(--mn-line);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans);scrollbar-width:thin}
+#connectDlg{width:min(560px,94vw);max-height:88vh;overflow:auto;box-sizing:border-box;padding:22px;background:var(--mn-bg);color:var(--mn-text);border:1px solid var(--mn-line);border-radius:var(--r-lg,6px);font:14px/1.5 var(--sans)}
 #connectDlg::backdrop{background:#0009}
 #connectDlg header{display:flex;align-items:center;justify-content:space-between}
 #connectDlg h2{margin:0;font-size:18px}
@@ -100,7 +100,7 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #connectDlg .cxCxForm{padding:6px 10px 16px}
 #connectDlg .cnModelsTop{display:flex;align-items:center;gap:10px}#connectDlg .cnModelsTop small{flex:1;min-width:0;color:var(--mn-dim);font:13px var(--sans)}
 #connectDlg .cnRefresh{height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--mn-line);color:inherit;font:600 13px var(--sans);cursor:pointer}#connectDlg .cnRefresh:hover{background:var(--mn-hover)}
-#connectDlg .cnModels{display:grid;gap:10px;max-height:320px;overflow:auto;scrollbar-width:thin}
+#connectDlg .cnModels{display:grid;gap:10px;max-height:320px;overflow:auto}
 #connectDlg .cnModel{display:grid;grid-template-columns:minmax(0,1fr) 150px 150px;gap:10px;align-items:end}
 #connectDlg .cnModel>div{display:grid;min-width:0;align-self:center}#connectDlg .cnModel b{overflow-wrap:anywhere;font:600 14px var(--sans)}#connectDlg .cnModel small{color:var(--mn-dim);font:12px var(--sans)}
 @media(max-width:560px){#connectDlg .cnModel{grid-template-columns:1fr 1fr}#connectDlg .cnModel>div{grid-column:1/-1}}

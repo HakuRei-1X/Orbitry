@@ -23,10 +23,12 @@ class Setup {
   try { File.AppendAllText(log, DateTime.Now.ToString("s")+" "+message+Environment.NewLine); }
   catch { /* Diagnostics must never block setup. */ }
  }
- static DialogResult Ask(string message, MessageBoxButtons buttons, MessageBoxIcon icon) {
-  if(silent) return buttons==MessageBoxButtons.YesNoCancel||buttons==MessageBoxButtons.YesNo?DialogResult.Yes:DialogResult.OK;
-  return MessageBox.Show(message,"Tandem Setup",buttons,icon,MessageBoxDefaultButton.Button1,MessageBoxOptions.DefaultDesktopOnly);
+ // The last button is the main one: Enter and a silent run take it. Escape and the close button take the first one.
+ static string Ask(string message,params string[] buttons) {
+  if(silent) return buttons[buttons.Length-1];
+  return buttons[Notice.Choose(null,"Tandem Setup",message,buttons,buttons.Length-1,0,buttons.Length-1)];
  }
+ [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
  static string Arg(string[] args,string name){ int i=Array.IndexOf(args,name); return i>=0&&i+1<args.Length?args[i+1]:null; }
  static string Norm(string p){ return Path.GetFullPath(p).TrimEnd('\\')+"\\"; }
 
@@ -106,13 +108,13 @@ class Setup {
   if(update&&test){ Record("Existing folder preserved"); return 2; }
   if(update){
    var r=Ask(File.Exists(exe)
-     ?"Tandem is already installed. Update it to this version?\nYour chats and settings are kept. Tandem closes if it is open.\n\n"+dir+"\n\nYes: update    No: open the installed version"
+     ?"Tandem is already installed. Update it to this version?\n\nYour chats and settings are kept. Tandem closes if it is open.\n\n"+dir
      :"Install Tandem into this folder? Chats and settings already there are kept.\n\n"+dir,
-     File.Exists(exe)?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,MessageBoxIcon.Question);
-   if(r==DialogResult.No) return Launch(dir,exe);
-   if(r!=DialogResult.Yes&&r!=DialogResult.OK){ Record("Cancelled"); return 1; }
+     File.Exists(exe)?new[]{"Cancel","Open without updating","Update"}:new[]{"Cancel","Install"});
+   if(r=="Open without updating") return Launch(dir,exe);
+   if(r=="Cancel"){ Record("Cancelled"); return 1; }
    Stop(Running(dir));
-  }else if(!test&&Ask("Install Tandem for this Windows account?\n\n"+dir+"\n\nAdds Tandem to the Start menu, the desktop and Installed apps. Requires Windows 10 or 11 (x64) and Microsoft Edge WebView2.",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK){ Record("Cancelled"); return 1; }
+  }else if(!test&&Ask("Install Tandem for this Windows account?\n\n"+dir+"\n\nAdds Tandem to the Start menu, the desktop and Installed apps. Requires Windows 10 or 11 (x64) and Microsoft Edge WebView2.","Cancel","Install")=="Cancel"){ Record("Cancelled"); return 1; }
 
   Record("Extracting Tandem");
   using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
@@ -146,7 +148,7 @@ class Setup {
    else warning="\nFind it in the Start menu under All apps, or on your desktop.\n";
   }
   if(test||silent) return 0;
-  if(Ask("Tandem "+(update?"updated":"installed")+" successfully.\n\n"+dir+"\n"+warning+"\nOpen Tandem now?",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes) return 0;
+  if(Ask("Tandem "+(update?"updated":"installed")+" successfully.\n\n"+dir+"\n"+warning+"\nOpen Tandem now?","Close","Open Tandem")=="Close") return 0;
   return Launch(dir,exe);
  }
 
@@ -164,9 +166,9 @@ class Setup {
  static int Uninstall(string dir,bool deleteData){
   if(!File.Exists(Path.Combine(dir,"Tandem.exe"))&&!File.Exists(Path.Combine(dir,Manifest))) throw new IOException("Tandem is not installed in "+dir);
   if(!silent){
-   var r=Ask("Remove Tandem?\n\nYes: remove Tandem and keep your chats and settings (a later install picks them up)\nNo: remove Tandem and delete your chats and settings too\n\n"+dir+"\n\nDownloaded local models are not removed.",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
-   if(r==DialogResult.Cancel){ Record("Uninstall cancelled"); return 1; }
-   deleteData=r==DialogResult.No;
+   var r=Ask("Remove Tandem?\n\nIf you keep your chats and settings, a later install picks them up. Downloaded local models are not removed.\n\n"+dir,"Cancel","Remove everything","Remove, keep my chats");
+   if(r=="Cancel"){ Record("Uninstall cancelled"); return 1; }
+   deleteData=r=="Remove everything";
   }
   Stop(Running(dir));
   foreach(var l in Links()) if(Ours(l,dir)) try { File.Delete(l); } catch {}
@@ -194,11 +196,12 @@ class Setup {
   // This program cannot delete itself while running: a hidden cmd finishes after it exits.
   string selfIn=self.StartsWith(root,StringComparison.OrdinalIgnoreCase)?"del /f /q \""+self+"\" & ":"";
   Process.Start(new ProcessStartInfo("cmd.exe","/c ping -n 3 127.0.0.1 >nul & "+selfIn+"rmdir \""+dir.TrimEnd('\\')+"\" 2>nul"){CreateNoWindow=true,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden});
-  if(!silent) Ask("Tandem was removed."+(deleteData?"":"\nYour chats and settings are still in\n"+dir),MessageBoxButtons.OK,MessageBoxIcon.Information);
+  if(!silent) Ask("Tandem was removed."+(deleteData?"":"\n\nYour chats and settings are still in\n"+dir),"OK");
   return 0;
  }
 
  [STAThread] static int Main(string[] args) {
+  SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
   bool test=args.Contains("--verify"), remove=args.Contains("--uninstall");
   silent=args.Contains("--silent"); linksIn=Arg(args,"--links");
   string stage=remove?"Uninstalling":"Starting setup";
@@ -216,7 +219,7 @@ class Setup {
    return Install(dir,test,here);
   }catch(Exception ex){
    Record(stage+" failed: "+ex.Message);
-   if(!test&&!silent) MessageBox.Show(stage+" failed.\n\n"+ex.Message+"\n\nSetup log: "+log,"Tandem Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);
+   if(!test) Ask(stage+" failed.\n\n"+ex.Message+"\n\nSetup log: "+log,"OK");
    return 2;
   }
  }
