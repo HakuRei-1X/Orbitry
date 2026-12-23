@@ -12,7 +12,7 @@
   const check=(on,text,fn)=>{const l=el('label','tnCheck'),i=el('input');i.type='checkbox';i.checked=on;i.onchange=()=>fn(i.checked);l.append(i,text);return l};
   const name=(value,fallback,fn,lock)=>{const i=el('input','tnName');i.value=value||fallback;i.maxLength=40;i.spellcheck=false;i.autocomplete='off';i.disabled=lock;i.title='Click to rename';i.setAttribute('aria-label','Name of '+(value||fallback));
     i.onkeydown=e=>{if(e.key==='Enter')i.blur()};i.onchange=()=>{const v=i.value.trim();fn(v===fallback?'':v)};return i};
-  let texts=null,asking=false;
+  let texts=null,asking=false,skillList=null,askingSkills=false;
   function area(value,holder,fn,label){const a=el('textarea');a.rows=5;a.maxLength=6000;a.spellcheck=true;a.setAttribute('writingsuggestions','false');a.dataset.gramm='false';a.value=value;a.placeholder=holder;a.setAttribute('aria-label',label);a.onchange=()=>fn(a.value.trim());return a}
   function fold(n,key,title,make){
     const d=el('details'),s=el('summary','',title);d.append(s);d.open=!!n.open?.[key];const fill=()=>{if(d.open&&d.children.length<2)d.append(make())};
@@ -45,6 +45,17 @@
       box.append(a,row(el('small','','Used in every chat with a team.'),r));return box;
     });
   }
+  function skillsFold(n,E,phase,picked,lock){
+    return fold(n,'skills','Skills',()=>{
+      const box=el('div','tnText');
+      if(!skillList){box.append(el('small','','Loading…'));if(!askingSkills){askingSkills=true;E.skillsList().then(r=>{skillList=r}).catch(()=>{}).finally(()=>{askingSkills=false;n.sig='';n.again()})}return box}
+      const have=new Set(picked||[]);
+      for(const s of skillList){const c=check(have.has(s.name),s.name+(s.description?' — '+s.description:''),v=>E.setSkills(phase,v?[...have,s.name]:[...have].filter(x=>x!==s.name)));c.firstChild.disabled=lock;box.append(c)}
+      if(!skillList.length)box.append(el('small','','No skills yet. Create one with "Skill from this work" in the Summary node.'));
+      box.append(el('small','','The checked skills are added to this phase\'s instructions in every team run.'));
+      return box;
+    });
+  }
   function tasks(n,E,t,crew,lock,busy){
     const list=t.team.tasks||[],box=el('div','tnTasks');
     if(list.length)box.append(el('small','tnLead','Your tasks. Each goes to the model you choose.'));
@@ -75,18 +86,18 @@
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
     if(team){
-      const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts],n=>{
+      const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,!!skillList,team.skills?.[k]],n=>{
         const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
-        return [row(name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock)];
+        return [row(name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock)];
       },parts.cards.get(k)||[])};
       steps('plan');
       if(!no.planner)core('planner',()=>{const c=check(team.approve!==false,'Show me the plan before building',v=>E.team(o=>{o.approve=v}));c.firstChild.disabled=lock;return c});
       steps('build');
       const crew=team.builders.map(by);
-      use('builder',[names.builder,crew.map(P),team.tasks,!!texts],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
+      use('builder',[names.builder,crew.map(P),team.tasks,!!texts,!!skillList,team.skills?.builder],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
         ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
         crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders.push(c.id)},c)));a.disabled=lock;return a})(),
-        tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock)],[parts.kan,...(parts.cards.get('builder')||[])]);
+        tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock),skillsFold(n,E,'builder',team.skills?.builder||[],lock)],[parts.kan,...(parts.cards.get('builder')||[])]);
       steps('audit');
       if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??'auto'),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
       steps('end');
@@ -99,7 +110,8 @@
     if(list.length>1||parts.sum)use('sum',[E.sum,E.sum.by&&E.ring(E.sum.by)],n=>{
       const s=E.sum,c=check(s.on,'On',v=>{if(v&&!s.by)return E.pickSum(n);E.setSum({on:v})});c.classList.add('tnSwitch');
       return [row(name(s.name,'Summary',v=>E.setSum({name:v})),c),el('p','',s.by?'When everyone has answered, this model sums it up.':'Off. Choose a model to sum up what everyone said.'),row(who(E,s.by,false,a=>E.pickSum(a))),
-        fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text,'',v=>E.setSum({text:v}),'Summary instructions'),r=btn('tnSmall','Reset',()=>E.setSum({text:''}));r.disabled=!s.custom;box.append(a,row(el('small','','Used in every chat.'),r));return box})];
+        fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text,'',v=>E.setSum({text:v}),'Summary instructions'),r=btn('tnSmall','Reset',()=>E.setSum({text:''}));r.disabled=!s.custom;box.append(a,row(el('small','','Used in every chat.'),r));return box}),
+        row(btn('tnSmall','Skill from this work',()=>E.skillWork(),'Write a SKILL.md from what this chat just did'))];
     },[parts.sum]);
     for(const k of b.tree.keys())if(!out.some(n=>n.dataset.node===k))b.tree.delete(k);
     return out;

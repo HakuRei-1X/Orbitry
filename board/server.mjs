@@ -17,7 +17,7 @@ import {extraTurn,extraPrompt,extrasBusy,editDiff} from './extras.mjs';
 import {createJobs} from './jobs.mjs';
 import {createOpencode} from './opencode.mjs';
 const jobs=createJobs();
-import {createTeam,createProfiles,ABOUT,chatFolder,validHash} from './team.mjs';
+import {createTeam,createSkills,createProfiles,ABOUT,chatFolder,validHash} from './team.mjs';
 import {askAgent} from './crossagent.mjs';
 import * as ckpt from './checkpoints.mjs';
 import {createVersions} from './versions.mjs';
@@ -58,7 +58,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const HOME = os.homedir();
 const localHistory=createLocalHistory(path.join(HERE,'local-chats'));
 const chatLog=createChatLog(path.join(HERE,'chats'));
-const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json'));
+const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json')),skills=createSkills(path.join(HERE,'skills'));
 // Rust backend (../core). Ported routes go there first and fall back to Node if it is down.
 startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
 const localAgent=createAgent(path.join(process.env.LOCALAPPDATA||HOME,'Tandem','local-agent-'+PORT+'.json'));
@@ -313,7 +313,10 @@ function quotaFallback(a,job,progress=''){
   note('Usage limit reached. Passing this request to '+to.name+'.');
   send(to,preface(to,false)+context+job.typed,job.typed,{unified:true,retried:true,sharedId:job.sharedId,images:job.images,thumbs:m?.thumbs,fullPaths:m?.fullPaths});
 }
-const pub = a => ({ computerUse:!!a.computerUse, parentId:hmeta.parents?.[a.sessionId||a.draft]||null, blockedUntil:blockedUntil(a), chatId:a.sessionId||a.draft,title:hmeta.names[a.sessionId||a.draft]||'',permission:a.permission, source:a.proc ? a.run.policy.source : null, waiting:a.run?.approvals?.size || 0, ram: a.proc ? a.ram || 0 : 0, cwd: agentCwd(a), key: a.key, name: a.name, sessionId: a.sessionId, model: a.model, effort: a.effort, liveModel: a.liveModel, usage: a.usage, state: a.state, stateText: a.stateText, started: a.started, tokens: a.tokens, busy: !!a.proc, chatOnly: !!a.chatOnly, queued: !!a.queue, queuedCount: (a.queue ? 1 : 0) + (a.later?.length || 0), paused: !!a.paused, hasReply: !!a.lastReply, handTokens: a.lastReply ? Math.ceil(trimReply(a.lastReply).length / 4) : 0, activity: a.activity, ctx: a.ctx, autoCompact: a.autoCompact, compacting: !!a.proc && a.kind !== 'chat', carry: !!a.carry });
+const pub = a => ({ computerUse:!!a.computerUse, parentId:hmeta.parents?.[a.sessionId||a.draft]||null, blockedUntil:blockedUntil(a), chatId:a.sessionId||a.draft,title:hmeta.names[a.sessionId||a.draft]||'',permission:a.permission, source:a.proc ? a.run.policy.source : null, waiting:a.run?.approvals?.size || 0, ram: a.proc ? a.ram || 0 : 0, cwd: agentCwd(a), key: a.key, name: a.name, sessionId: a.sessionId, model: a.model, effort: a.effort, liveModel: a.liveModel, usage: a.usage, state: a.state, stateText: a.stateText, started: a.started, tokens: a.tokens, busy: !!a.proc, chatOnly: !!a.chatOnly, queued: !!a.queue, queuedCount: (a.queue ? 1 : 0) + (a.later?.length || 0), paused: !!a.paused, hasReply: !!a.lastReply, handTokens: a.lastReply ? Math.ceil(trimReply(a.lastReply).length / 4) : 0, activity: a.activity, ctx: a.ctx, autoCompact: a.autoCompact, compacting: !!a.proc && a.kind !== 'chat', carry: !!a.carry, sessionEvery:chatEvery(a) });
+// "Allow all for this chat" belongs to the chat that was open, until Tandem restarts.
+const chatEvery=a=>!!(a.run?.every||a.everyIn?.has(a.sessionId||a.draft));
+const anyEvery=()=>harness.session()||Object.values(agents).some(a=>a.run?.every||a.everyIn?.size);
 
 let saveT = null, histDirty = true, histT = null;
 function persist() {
@@ -785,7 +788,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
   const rule=ruleFor(title,cmd,details,agentCwd(a));
-  if (a.run.policy.source!=='discord' && (rule.id==='all-commands'&&harness.every() || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); return answer(true); }
+  if (a.run.policy.source!=='discord' && (rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); return answer(true); }
   const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label,command:rule.id==='all-commands'};
   const request={id,key,view,answer,rule};
   requests.set(id,request); approvalViews.set(key,view);
@@ -809,6 +812,7 @@ function saveSession(a, id) {
   if (a.run?.isolated || !id || typeof id!=='string') return;
   if(a.prefacePending) { a.prefaced=id; a.toolsSession=id; a.prefacePending=false; persist(); }
   if(id===a.sessionId)return;
+  if(chatEvery(a))(a.everyIn||=new Set()).add(id);
   if(a.draft) {
     for(const map of [hmeta.names,hmeta.pinned,hmeta.hidden,hmeta.parents]) {
       if(Object.hasOwn(map,a.draft)){ map[id]=map[a.draft]; delete map[a.draft]; }
@@ -2079,6 +2083,17 @@ const server = http.createServer(async (req, res) => {
       }
       return json({error:'Unknown action.'},400);
     }
+    // The skills repository: list, read, save and delete the SKILL.md files in board/skills.
+    case '/skills': {
+      if(!local)return json({error:'Desktop only'},403);
+      if(b.action==='list')return json({skills:skills.list()});
+      if(b.action==='read')return json(skills.read(String(b.name||'')));
+      if(b.action==='save'){const r=skills.save({name:b.name,text:b.text});return json(r,r.error?400:200)}
+      if(b.action==='delete')return json(skills.remove(String(b.name||'')));
+      if(b.action==='search')return json({skills:skills.search(String(b.q||''))});
+      if(b.action==='folder'){const dir=path.join(HERE,'skills');try{fs.mkdirSync(dir,{recursive:true})}catch{}spawn('explorer.exe',[dir],{detached:true,stdio:'ignore',windowsHide:false}).unref();return json({ok:true})}
+      return json({error:'Unknown action.'},400);
+    }
     // The text of files you attached, for models that cannot open files themselves.
     case '/attached': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2154,6 +2169,7 @@ const server = http.createServer(async (req, res) => {
       const request=a && [...a.run.approvals.values()].find(x=>x.key===b.key);
       if(!a?.proc || !request || a.stopping)return json({error:'This request has expired.'},409);
       if(b.allow&&b.always){const k=ruleKey(a);allowRules[k]=[...new Set([...(allowRules[k]||[]),request.rule.id])];try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch{}}
+      if(b.allow&&b.session===true&&request.rule.id==='all-commands'){a.run.every=true;const id=a.sessionId||a.draft;if(id)(a.everyIn||=new Set()).add(id);emitAgent(a)}
       dismissApproval(a,request,b.allow);return json({ok:true});
     }
     case '/allowrules': {
@@ -2168,7 +2184,8 @@ const server = http.createServer(async (req, res) => {
         const k=String(b.remove.key),left=allowRules[k].filter(x=>x!==b.remove.id);if(left.length)allowRules[k]=left;else delete allowRules[k];
         try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch(e){return json({error:'Could not save: '+e.message},500)}
       }
-      return json({rules:allowRules,every:harness.every()});
+      if(b.sessionOff){harness.session(true);for(const a of Object.values(agents)){if(a.run)a.run.every=false;a.everyIn=null;emitAgent(a)}}
+      return json({rules:allowRules,every:harness.every(),session:anyEvery()});
     }
     case '/send': {
       const text = String(b.text || '').trim(); if (!text) return json({ ok: false });

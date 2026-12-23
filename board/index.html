@@ -263,6 +263,7 @@ a.ref, code.ref { cursor: pointer; color: #f0b9a3; text-decoration: none; border
 textarea.ghosted::placeholder { color: #8a8a94; font-style: italic; }
 .pane.mem.on { display: flex; flex-direction: column; gap: 8px; } .memhead { display: flex; align-items: center; gap: 10px; } .memhead b { font-size: 14px; } .mempath { font: 11px var(--mono); color: var(--faint); margin-top: 2px; word-break: break-all; } .memst { font-size: 12px; color: var(--dim); }
 #memText { flex: 1; min-height: 0; resize: none; background: rgba(0,0,0,.25); border: 1px solid var(--line2); border-radius: var(--r-lg,6px); color: #dcdce2; font: 13px/1.6 var(--mono); padding: 12px 14px; outline: none; } #memText:focus { border-color: rgba(255,255,255,.22); }
+.pane.skills.on { display: flex; flex-direction: column; gap: 8px; overflow: auto; } .skList { display: flex; flex-direction: column; gap: 6px; } .skItem { border: 1px solid var(--line); border-radius: var(--r,4px); padding: 8px 10px; font-size: 13px; background: rgba(0,0,0,.18); cursor: pointer; } .skIdea { cursor: default; } .skIdea pre { margin: 8px 0; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 var(--mono); color: var(--dim); } .skItem:hover { border-color: var(--line2); } .skDesc { font-size: 12px; color: var(--dim); margin-top: 2px; word-break: break-word; } .skEdit { display: flex; flex-direction: column; gap: 8px; } .skEdit textarea { width: 100%; min-height: 160px; resize: vertical; background: rgba(0,0,0,.25); border: 1px solid var(--line2); border-radius: var(--r-lg,6px); color: #dcdce2; font: 13px/1.6 var(--mono); padding: 10px 12px; outline: none; } .skEdit textarea:focus { border-color: rgba(255,255,255,.22); } .skRow { display: flex; align-items: center; gap: 8px; } .skRow .btn { height: 26px; padding: 0 10px; font-size: 12px; }
 .checks { font: 13px/1.6 var(--mono); white-space: pre-wrap; color: #d0d0d8; }
 .empty { color: var(--faint); text-align: center; margin-top: 40px; font-size: 13px; }
 
@@ -565,6 +566,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
         <button class="tab" data-tab="diff">Diff</button>
         <button class="tab" data-tab="checks">Checks</button>
         <button class="tab" data-tab="memory">Memory <span class="badge" id="membadge" hidden>new</span></button>
+        <button class="tab" data-tab="skills">Skills <span class="badge" id="skbadge" hidden>new</span></button>
         <button class="tab" data-tab="perms">Permissions</button>
       </div>
       <div class="pane on" id="pane-shared" aria-label="Chat log"><div class="cxDockCol"></div></div>
@@ -576,6 +578,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
       <div class="pane" id="pane-perms" aria-label="What each model may do"></div>
       <div class="pane mem" id="pane-memory"><section id="learned" aria-label="What your AIs remember"></section><div class="memhead"><div><b>Shared memory</b><div class="mempath" id="memPath"></div></div><span class="sp"></span><span class="memst" id="memSt"></span><button class="btn primary" id="memSave" disabled>Save</button></div>
         <div class="acnote">Both agents get this at the start of each session and update it as they learn things. Edit it yourself any time.</div><textarea writingsuggestions="false" data-gramm="false" id="memText" spellcheck="true"></textarea></div>
+      <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Skills</b><div class="mempath">board/skills</div></div><span class="sp"></span><button class="btn" id="skOpen" title="Open the board/skills folder in Explorer">Open folder</button><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
     </aside>
 </div>
 <div class="pop" id="pop" hidden></div>
@@ -969,7 +972,7 @@ function renderFiles(name) {
   }
   if (!name || name==='checks') $('#checks').textContent = S.files.checks || 'No checks yet.';
 }
-$$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'perms') window.tandemPermits.load(); $$('.tab').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
+$$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'skills') Skills.show(); if (tab === 'perms') window.tandemPermits.load(); $$('.tab').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
 
 // ---------- messages ----------
 function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; const c = document.querySelector('.cxComposer')?.getBoundingClientRect(); if (c?.height) el.style.bottom = innerHeight - c.top + 10 + 'px'; document.body.appendChild(el); setTimeout(() => el.remove(), 3200); }
@@ -1136,8 +1139,14 @@ const approvals=(()=>{
     el.dataset.key=first.key+list.length;
     el.innerHTML=`<div role="alert"><b>${named?esc(NAMES[first.agent]||first.agent)+': ':''}${esc(first.title)}</b> · ${esc(first.source)} ${list.length>1?'(' +list.length+ ' requests)':''}</div>
       <pre>${esc(first.details)}</pre><div class="acnote">${esc(first.cwd)}</div>
-      <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`${first.command?'<button class="btn" data-every title="In every project, for every model. Risky commands still ask. Change it in Permissions.">Allow every command</button>':''}<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
+      <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`${first.command?'<button class="btn" data-every title="In every project, for every model. Risky commands still ask. Change it in Permissions.">Allow every command</button><button class="btn" data-session title="Only in this chat, until Tandem restarts. Risky commands still ask.">Allow all in this chat</button>':''}<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
     const every=$('[data-every]',el);if(every)every.onclick=()=>window.tandemPermits.setEvery(true);
+    const sess=$('[data-session]',el);if(sess)sess.onclick=async()=>{
+      $$('button',el).forEach(x=>x.disabled=true);
+      try{const r=await(await post('/answer',{key:first.key,allow:true,session:true})).json();if(!r.ok)toast(r.error||'Request expired.');else {toast('Commands in this chat run without asking until Tandem restarts. Risky ones still ask.');if(tab==='perms')window.tandemPermits.load()}}
+      catch{toast('Could not submit permission. Try again.')}
+      finally{if(el.dataset.key?.startsWith(first.key))$$('button',el).forEach(x=>x.disabled=false);}
+    };
     $$('[data-answer]',el).forEach(b=>b.onclick=async()=>{
       $$('button',el).forEach(x=>x.disabled=true);
       try{
@@ -1365,6 +1374,56 @@ const Mem = (() => {
   save.onclick = async () => { const text = ta.value; try { const m = await (await post('/memory', { text })).json(); base = text; set(m); toast('Shared memory saved'); } catch { toast('Could not save'); } };
   setInterval(() => { if (!dirty()) paint(); }, 30000);
   return { load, set, show() { $('#membadge').hidden = true; load(); window.tandemLearned?.load(); } };
+})();
+
+// ---------- skills ----------
+const Skills = (() => {
+  const listEl = $('#skList'), st = $('#skSt'); let open = null;
+  $('#skOpen').onclick=async()=>{try{const r=await(await post('/skills',{action:'folder'})).json();if(r.error)toast(r.error)}catch{toast('Could not open the folder.')}};
+  const hideEdit = () => { if (open) { open.remove(); open = null; } };
+  function row(s) {
+    const el = document.createElement('div'); el.className = 'skItem';
+    el.innerHTML = '<b>' + esc(s.name) + '</b>' + (s.description ? '<div class="skDesc">' + esc(s.description) + '</div>' : '');
+    el.onclick = () => edit(s.name);
+    return el;
+  }
+  async function edit(name) {
+    hideEdit();
+    try {
+      const r = await (await post('/skills', { action: 'read', name })).json();
+      if (r.error) { st.textContent = r.error; return; }
+      const ed = document.createElement('div'); ed.className = 'skEdit';
+      ed.innerHTML = '<textarea spellcheck="false"></textarea><div class="skRow"><button class="btn primary">Save</button><button class="btn">Delete</button><span class="sp"></span><button class="btn">Close</button></div>';
+      const ta = $('textarea', ed), [save, del, close] = ed.querySelectorAll('.skRow .btn');
+      ta.value = r.text;
+      save.onclick = async () => { try { const res = await (await post('/skills', { action: 'save', name, text: ta.value })).json(); if (res.error) { st.textContent = res.error; return; } hideEdit(); toast('Skill saved'); load(); } catch { toast('Could not save'); } };
+      del.onclick = async () => { if (!await askUser('Delete the skill "' + name + '"? Other files in its folder stay.')) return; try { const res = await (await post('/skills', { action: 'delete', name })).json(); if (res.error) { st.textContent = res.error; return; } hideEdit(); toast('Skill deleted'); load(); } catch { toast('Could not delete'); } };
+      close.onclick = hideEdit;
+      open = ed; listEl.appendChild(ed); ta.focus();
+    } catch { st.textContent = 'Could not load'; }
+  }
+  // Models only suggest. Nothing becomes a skill until you save it here.
+  const ideas = () => { try { const l = JSON.parse(localStorage.tandemSkillIdeas || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+  const keep = l => { localStorage.tandemSkillIdeas = JSON.stringify(l.slice(-10)); };
+  function suggest(x) { keep([...ideas().filter(i => i.name !== x.name), x]); if (tab === 'skills') { if (!open) load(); } else $('#skbadge').hidden = false; }
+  function idea(x, has) {
+    const el = document.createElement('div'); el.className = 'skItem skIdea';
+    el.innerHTML = '<b>' + esc(x.name) + '</b><div class="skDesc">' + (has ? 'Suggested by ' + esc(x.by || 'a model') + '. Replaces the skill you have.' : 'Suggested by ' + esc(x.by || 'a model')) + '</div><pre></pre><div class="skRow"><button class="btn primary">' + (has ? 'Replace' : 'Save') + '</button><button class="btn">Discard</button></div>';
+    $('pre', el).textContent = x.text; const [yes, no] = el.querySelectorAll('.btn'), drop = () => { keep(ideas().filter(i => i.name !== x.name)); load(); };
+    yes.onclick = async () => { yes.disabled = true; try { const r = await (await post('/skills', { action: 'save', name: x.name, text: x.text })).json(); if (r.error) { st.textContent = r.error; yes.disabled = false; return; } toast('Skill saved'); drop(); } catch { toast('Could not save'); yes.disabled = false; } };
+    no.onclick = drop; return el;
+  }
+  async function load() {
+    hideEdit();
+    try {
+      const r = await (await post('/skills', { action: 'list' })).json();
+      if (r.error) { st.textContent = r.error; listEl.replaceChildren(); return; }
+      const skills = r.skills || [];
+      st.textContent = skills.length === 1 ? '1 skill' : skills.length + ' skills';
+      listEl.replaceChildren(...ideas().map(x => idea(x, skills.some(s => s.name === x.name))), ...skills.map(row));
+    } catch { st.textContent = 'Could not load'; }
+  }
+  return { suggest, show() { $('#skbadge').hidden = true; load(); } };
 })();
 
 // ---------- Discord ----------

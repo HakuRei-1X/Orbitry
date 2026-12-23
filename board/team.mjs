@@ -31,6 +31,61 @@ export function createTeam(dir){
   return {roles,save};
 }
 
+// Skills repository: board/skills/<name>/SKILL.md files the user and the team create and reuse.
+export function createSkills(dir){
+  // Tandem's own instructions live in the same folder, and Windows keeps some names for itself.
+  const OWN=/^(ask-user|team-.*|con|prn|aux|nul|com\d|lpt\d)$/,NAME={test:n=>/^[a-z0-9][a-z0-9-]{0,39}$/.test(n)&&!OWN.test(n)};
+  const BAD={error:'Use a skill name of a-z, 0-9 and dashes. Names that start with team- and ask-user belong to Tandem.'};
+  const FM=/^\uFEFF?---\r?[\s\S]*?\r?\n---\r?\n/;
+  const file=n=>path.join(dir,n,'SKILL.md');
+  const descOf=fm=>{const m=fm.match(/^description:\s*(.*)$/m);return m?m[1].trim():''};
+  function list(){
+    try{
+      return fs.readdirSync(dir,{withFileTypes:true}).filter(d=>d.isDirectory()&&NAME.test(d.name)&&fs.existsSync(path.join(dir,d.name,'SKILL.md')))
+        .map(d=>({name:d.name,description:descOf(fs.readFileSync(file(d.name),'utf8').match(FM)?.[0]||'')}))
+        .sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+    }catch{return []}
+  }
+  function read(name){
+    if(!NAME.test(String(name||'')))return BAD;
+    let raw;try{raw=fs.readFileSync(file(name),'utf8')}catch{return {error:'That skill does not exist.'}}
+    return {name,description:descOf(raw.match(FM)?.[0]||''),text:raw.replace(FM,'').trim()};
+  }
+  function save(b){
+    const name=String(b.name||'');
+    if(!NAME.test(name))return BAD;
+    const text=typeof b.text==='string'?b.text.trim():'';
+    if(!text||text.length>6000)return {error:'Use up to 6,000 characters.'};
+    let description='';
+    try{const fm=fs.readFileSync(file(name),'utf8').match(FM);if(fm)description=descOf(fm[0])}catch{}
+    if(!description)description=(text.split('\n').find(l=>l.trim())||'').trim().slice(0,200);
+    fs.mkdirSync(path.dirname(file(name)),{recursive:true});
+    fs.writeFileSync(file(name),'---\nname: '+name+'\ndescription: '+description+'\n---\n'+text+'\n');
+    return {ok:true,skills:list()};
+  }
+  function remove(name){
+    if(!NAME.test(String(name||'')))return BAD;
+    fs.rmSync(file(name),{force:true});try{fs.rmdirSync(path.dirname(file(name)))}catch{} // Other files you put there stay.
+    return {ok:true,skills:list()};
+  }
+  // Keyword search: whole words shared with the skill's name (2 points) or description (1), top 3 from 3 points.
+  // Words that fit any request say nothing about which skill belongs to it.
+  const COMMON=new Set('about add after all also and any app are ask before build but button can change check code create does each edit file fix for from get give have how into its itself just let like list look make model more must need new not one only other output page per project report result run same see set should show skill some task test text than that the their them then there these they this three tool two under use user was what when where which will with work write you your'.split(' '));
+  const words=x=>new Set(String(x).toLowerCase().split(/[^a-z0-9]+/).map(w=>w.length>4?w.replace(/(?:ing|ed|es|s)$/,''):w).filter(w=>w.length>2&&!COMMON.has(w)));
+  function search(q){
+    const asked=words(q||'');if(!asked.size)return [];
+    const hits=[];
+    for(const s of list()){
+      const name=words(s.name),about=words(s.description);let score=0;
+      for(const w of asked)score+=(name.has(w)?2:0)+(about.has(w)?1:0);
+      if(score>=3)hits.push({s,score});
+    }
+    hits.sort((a,b)=>b.score-a.score||(a.s.name<b.s.name?-1:1));
+    return hits.slice(0,3).map(({s})=>({...s,text:(read(s.name).text||'').slice(0,4000)}));
+  }
+  return {list,read,save,remove,search};
+}
+
 // A chat's project folder: an existing absolute folder, or the fallback when the chat has none.
 export function chatFolder(cwd,fallback){
   if(typeof cwd==='string'&&cwd){
