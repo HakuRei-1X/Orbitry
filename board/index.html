@@ -80,7 +80,7 @@ button { cursor: pointer; border: 0; background: none; }
 .gh .ra { display: flex; gap: 6px; margin-top: 8px; align-items: center; flex-wrap: wrap; } .gh input { height: 28px; border-radius: var(--r,4px); border: 1px solid var(--line2); background: rgba(0,0,0,.3); color: var(--fg); padding: 0 9px; font: 12px var(--mono); outline: none; width: 110px; }
 .gh pre { margin: 8px 0 0; font: 11px/1.45 var(--mono); color: #cfcfd6; white-space: pre-wrap; max-height: 120px; overflow: auto; background: rgba(0,0,0,.3); border-radius: var(--r,4px); padding: 7px 9px; -webkit-user-select: text; user-select: text; }
 .upd { font-size: 12px; color: var(--amber); white-space: nowrap; }
-.mcheck { margin-left: 6px; width: 18px; height: 18px; border-radius: var(--r,4px); color: var(--a-dim); display: inline-grid; place-items: center; vertical-align: -4px; } .mcheck:hover { background: rgba(255,255,255,.1); color: var(--a-fg); } .mcheck.spin svg { animation:spin .8s linear infinite; }
+.mcheck { margin-left: 6px; width: 18px; height: 18px; border-radius: var(--r,4px); color: var(--a-dim); display: inline-grid; place-items: center; vertical-align: -4px; } .mcheck:hover { background: rgba(255,255,255,.1); color: var(--a-fg); } .mcheck.spin svg { animation:breathe 1.6s ease-in-out infinite; }
 html.hosted #app { padding-top: 0; }
 .wctl { display: inline-flex; gap: 2px; margin-left: 4px; } .top { user-select: none; }
 .appmenu { position: fixed; z-index: 60; min-width: 170px; background: #1d1d22; border: 1px solid var(--line2); border-radius: var(--r-lg,6px); padding: 5px; box-shadow: 0 14px 40px rgba(0,0,0,.5); animation:rise .09s linear; }
@@ -197,15 +197,15 @@ html:not([data-theme=dark]) .pop { background: color-mix(in srgb, rgb(var(--acc)
 .working { display: none; align-items: center; gap: 10px; padding: 4px 24px 10px; font: 14px var(--sans); min-height: 44px; }
 .agent.busy .working { display: flex; flex-wrap:wrap; row-gap:3px; } .working .el{font-variant-numeric:tabular-nums}
 
-@keyframes pulse{0%,50%,100%{opacity:1}80%{opacity:.35}}
+@keyframes pulse{50%{opacity:.4}}
 
 @keyframes shim { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 
 
 .working .el { color: var(--a-dim); font-size: 13px; white-space: nowrap; }
 .working .act { color: var(--a-dim); font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
-.dotty { width: 8px; height: 8px; border-radius: 50%; background: #e8e8ea; animation: breathe 1.2s ease-in-out infinite; flex: none; }
-@keyframes breathe{0%,50%,100%{opacity:1}80%{opacity:.35}}
+.dotty { width: 8px; height: 8px; border-radius: 50%; background: #e8e8ea; animation: breathe 2s ease-in-out infinite; flex: none; }
+@keyframes breathe{50%{opacity:.4}}
 
 
 
@@ -254,7 +254,7 @@ html:not([data-theme=dark]) .pop { background: color-mix(in srgb, rgb(var(--acc)
 .crow2.error .tx { color: #ffb3a8; } .crow2 .det { grid-column: 2 / span 2; color: #ff9e91; white-space: pre-wrap; font-size: 11px; opacity: .85; max-height: 60px; overflow: hidden; }
 .si { width: 14px; height: 14px; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
 .si.ok { color: var(--green); } .si.error { color: var(--red); } .si.stopped, .si.ended { color: var(--faint); }
-.ring { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(242,196,109,.25); border-top-color: var(--amber); animation:spin .8s linear infinite; }
+.ring { width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--amber); animation:breathe 2s ease-in-out infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .diff { font: 12px/1.55 var(--mono); white-space: pre; color: #c9c9d1; } .diff .a { background: rgba(70,180,120,.16); display: block; } .diff .r { background: rgba(230,80,100,.16); display: block; } .diff .c { display: block; } .diff i { font-style: normal; user-select: none; } .diff .a > i { color: var(--mint); } .diff .r > i { color: var(--pink); } .diff .h { color: rgb(var(--acc)); display: block; }
 a.ref, code.ref { cursor: pointer; color: #f0b9a3; text-decoration: none; border-bottom: 1px dashed rgba(240,185,163,.45); } a.ref:hover, code.ref:hover { color: #fff; border-bottom-color: #fff; }
@@ -293,12 +293,12 @@ textarea.ghosted::placeholder { color: #8a8a94; font-style: italic; }
 .mark .rw, .mark .rc { transition:none; }
 .mark .lens { transform-box: fill-box; transform-origin: center;  }
 @keyframes lensIdle { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
-.brand.busy .mark .rw {  } .brand.busy .mark .rc {  } .brand.busy .mark .lens { animation: lensBusy 1.6s ease-in-out infinite; }
+.brand.busy .mark .rw {  } .brand.busy .mark .rc {  } .brand.busy .mark .lens { animation: lensBusy 2.4s ease-in-out infinite; }
 @keyframes ringL { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(1.6px); } } @keyframes ringR { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-1.6px); } }
-@keyframes lensBusy{0%,50%,100%{opacity:1}80%{opacity:.35}}
+@keyframes lensBusy{50%{opacity:.4}}
 .brand:hover .mark .rw { transform: translateX(-1.5px); } .brand:hover .mark .rc { transform: translateX(1.5px); }
 .mark .spk { transform-box: fill-box; transform-origin: center;  } .brand:hover .mark .spk {  }
-@keyframes twinkle{0%,50%,100%{opacity:1}80%{opacity:.35}}
+@keyframes twinkle{50%{opacity:.4}}
 .state i {  } .busy .state i { animation-duration: .9s; }
 @keyframes glow { 50% { opacity: .4; box-shadow: 0 0 1px currentColor; } }
 .agent.busy {  } @keyframes busyb { 50% { border-color: var(--a-glow); } }
@@ -1305,7 +1305,12 @@ document.addEventListener('contextmenu', e => {
     return appMenu(e.clientX, e.clientY, [
       { label: 'Cut', key: 'Ctrl+X', off: !has || ed.readOnly, run: () => { copy(part()); put(''); } },
       { label: 'Copy', key: 'Ctrl+C', off: !has, run: () => copy(part()) },
-      { label: 'Paste', key: 'Ctrl+V', off: ed.readOnly, run: () => navigator.clipboard.readText().then(put, () => toast('Press Ctrl+V to paste')) },
+      { label: 'Paste', key: 'Ctrl+V', off: ed.readOnly, run: async () => {
+        try {
+          const text = await navigator.clipboard.readText(); if (text) return put(text);
+          for (const it of await navigator.clipboard.read()) { const kind = it.types.find(x => x.startsWith('image/')); if (!kind) continue; const d = new DataTransfer(); d.items.add(new File([await it.getType(kind)], 'picture.png', { type: kind })); ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return; }
+        } catch { toast('Press Ctrl+V to paste'); }
+      } },
       '-', { label: 'Select all', key: 'Ctrl+A', run: () => { ed.focus(); ed.select(); } }]);
   }
   const items = [];
@@ -1742,7 +1747,6 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
 #app .m.agent .md,#app .m.user,#personal .fnTry{font-family:var(--sans)!important;font-size:var(--chat-size)!important;line-height:var(--chat-height)!important}
 
 
-@keyframes thinkingLoop{to{transform:rotate(360deg)}}
 
 #app .chat .m.user .bub{font:var(--chat-size)/var(--chat-height) var(--sans)}
 

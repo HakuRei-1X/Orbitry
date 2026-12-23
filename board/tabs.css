@@ -1,7 +1,7 @@
 /* Chats space (tabs.js): sidebar of saved chats + centred conversation. T3 Code-style controls in Tandem's own theme (glass, lines, wallpaper accent). */
 #spaces [data-space=chats][aria-pressed=true]{color:rgb(var(--acc));background:#9d86ff24}
-#spaces [data-space=chats].busy:after{content:'';width:6px;height:6px;border-radius:50%;background:rgb(var(--acc));margin-left:-2px;animation:cxPulse 1.2s ease-in-out infinite}
-@keyframes cxPulse{0%,50%,100%{opacity:1}80%{opacity:.35}}
+#spaces [data-space=chats].busy:after{content:'';width:6px;height:6px;border-radius:50%;background:rgb(var(--acc));margin-left:-2px;animation:cxPulse 2s ease-in-out infinite}
+@keyframes cxPulse{50%{opacity:.4}}
 
 html:not(.inTab) #tabPage{display:none}
 
@@ -30,7 +30,7 @@ html:not(.inTab) #tabPage{display:none}
 .cxTxt b{font:600 13px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cxTxt small{font:12px/1.35 var(--sans);color:var(--cx-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cxItem time{font:11px var(--sans);color:var(--cx-dim)}
-.cxBusy{width:7px;height:7px;border-radius:50%;background:var(--cx-accent);animation:cxPulse 1.2s ease-in-out infinite;margin-right:4px}
+.cxBusy{width:7px;height:7px;border-radius:50%;background:var(--cx-accent);animation:cxPulse 2s ease-in-out infinite;margin-right:4px}
 .cxItem .cxDel{position:absolute;right:6px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:var(--r,4px);display:none;place-items:center;color:var(--cx-dim);background:var(--a-bg,#26272c);font-size:15px;line-height:1;cursor:pointer}
 .cxItem:hover .cxDel,.cxItem:focus-within .cxDel{display:grid}
 .cxItem .cxDel:hover{color:#ffb4ab}
@@ -71,9 +71,9 @@ html:not(.inTab) #tabPage{display:none}
 .xMeta button:hover{color:var(--cx-text)}
 .xErr{color:#ffb4ab}
 .cxDots{display:inline-flex;gap:4px;vertical-align:middle;margin-right:8px}
-.cxDots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3;animation:cxDot 1s infinite}
+.cxDots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3;animation:cxDot 2s ease-in-out infinite}
 .cxDots i:nth-child(2){animation-delay:.15s}.cxDots i:nth-child(3){animation-delay:.3s}
-@keyframes cxDot{0%,50%,100%{opacity:1}80%{opacity:.35}}
+@keyframes cxDot{50%{opacity:.4}}
 .cxNote{color:var(--cx-dim);font-size:13px}
 
 .cxStatus{max-width:780px;width:100%;margin:0 auto;padding:0 28px 4px;min-height:18px;font:12px var(--sans);color:var(--cx-dim);box-sizing:border-box}
@@ -394,7 +394,7 @@ html:not(.still) dialog[open]{animation:fbPop .16s ease-out!important}
 html:not(.still) :is(.pop:not([hidden]),.pickMenu:not([hidden]),.appmenu:not([hidden]),.cxMenu:not([hidden])){animation:fbDrop .13s ease-out!important}
 html:not(.still) dialog[open]::backdrop{animation:fbFade .16s ease-out}
 html:not(.still) .pane.on{animation:fbFade .14s ease-out}
-html:not(.still) .cxThink.now button::after{animation:cxPulse 1.2s infinite}
+html:not(.still) .cxThink.now button::after{animation:cxPulse 2s ease-in-out infinite}
 html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 }
 @keyframes fbIn{from{opacity:0;translate:0 5px}}@keyframes fbPop{from{opacity:0;scale:.98}}@keyframes fbDrop{from{opacity:0;translate:0 -4px}}@keyframes fbFade{from{opacity:0}}

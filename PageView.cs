@@ -63,7 +63,9 @@ sealed class PageView {
     // No find bar, print window or zoom box. The usual keys for a page are kept.
     st.AreBrowserAcceleratorKeysEnabled=false;
     w.KeyDown+=(o,e)=>{ try{
-      if(e.KeyCode==Keys.F5 || e.Control && e.KeyCode==Keys.R)core.Reload();
+      if(e.Control && !e.Shift && e.KeyCode==Keys.F){ if(s==now){board.Focus();Report(new {type="pageFind",id=s.Id});} }
+      else if(e.Control && e.Shift && e.KeyCode==Keys.S){ if(s==now)Report(new {type="pageMark",id=s.Id}); }
+      else if(e.KeyCode==Keys.F5 || e.Control && e.KeyCode==Keys.R)core.Reload();
       else if(e.Alt && e.KeyCode==Keys.Left && core.CanGoBack)core.GoBack();
       else if(e.Alt && e.KeyCode==Keys.Right && core.CanGoForward)core.GoForward();
       else return; e.Handled=true;
@@ -84,9 +86,34 @@ sealed class PageView {
         Report(new {type="pageError",id=s.Id,error="This page could not load. Check your connection or open in Brave."});return;}
       Tell(s);
     };
+    try{ var find=core.Find; find.MatchCountChanged+=(o,e)=>FoundAt(s,find); find.ActiveMatchIndexChanged+=(o,e)=>FoundAt(s,find); }catch{}
     core.HistoryChanged+=(o,e)=>{ if(!w.IsDisposed && s.Loaded)Tell(s); };
     core.ProcessFailed+=(o,e)=>{ bool mine=s==now; s.Loaded=false; host.BeginInvoke(new Action(()=>Close(s))); if(mine)Report(new {type="pageError",error="Page stopped. Press Reload to open it again."}); };
   }
+  // Where the visible parts of a page are and what they are called, so one can be clicked on its picture. What was typed is left out.
+  const string Things=@"(()=>{const out=[],W=innerWidth,H=innerHeight,cut=(s,n)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,n);
+for(const e of document.querySelectorAll('body *')){if(out.length>=1500)break;const r=e.getBoundingClientRect();
+if(r.width<6||r.height<6||r.right<0||r.bottom<0||r.left>W||r.top>H||(r.width>W*.96&&r.height>H*.96)||/^(SCRIPT|STYLE|BR|OPTION|PATH|G)$/i.test(e.tagName))continue;
+const st=getComputedStyle(e);if(st.visibility==='hidden'||st.opacity==='0')continue;
+const field=/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)||e.isContentEditable;
+out.push([r.left/W,r.top/H,r.width/W,r.height/H,e.tagName.toLowerCase(),cut(e.id,40),cut(typeof e.className==='string'?e.className.split(/\s+/).slice(0,2).join('.'):'',50),cut(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.getAttribute('alt')||(field?'':e.textContent.length<400?e.textContent:''),60)]);}
+return out;})()";
+  Site finding;
+  async Task Find(Site s,string text,string way) {
+    CoreWebView2Find find;
+    try{ find=s.Web.CoreWebView2.Find; }catch{ Report(new {type="pageError",error="Finding text needs a newer WebView2."}); return; }
+    if(finding!=null && finding!=s && !finding.Web.IsDisposed)try{finding.Web.CoreWebView2.Find.Stop();}catch{}
+    if(String.IsNullOrEmpty(text)){ finding=null; find.Stop(); Report(new {type="pageFound",id=s.Id,at=0,of=0}); return; }
+    if(way=="next")find.FindNext(); else if(way=="back")find.FindPrevious();
+    else {
+      var o=s.Web.CoreWebView2.Environment.CreateFindOptions();
+      o.FindTerm=text.Length>200?text.Substring(0,200):text; o.SuppressDefaultFindDialog=true; o.ShouldHighlightAllMatches=true;
+      if(finding==s)find.Stop(); finding=s; told=""; await find.StartAsync(o);
+    }
+    FoundAt(s,find);
+  }
+  string told="";
+  void FoundAt(Site s,CoreWebView2Find find) { try{ if(s!=now || finding!=s)return; int at=find.ActiveMatchIndex, of=find.MatchCount; string say=s.Id+at+"/"+of; if(say==told)return; told=say; Report(new {type="pageFound",id=s.Id,at=at,of=of}); }catch{} }
   public async void Handle(string raw) {
     try {
       var msg=Api.Parse(raw);string op=Api.S(msg,"op");
@@ -125,6 +152,7 @@ sealed class PageView {
       if(op=="back" && core.CanGoBack)core.GoBack();
       else if(op=="forward" && core.CanGoForward)core.GoForward();
       else if(op=="refresh")core.Reload();
+      else if(op=="find")await Find(now0,Api.S(msg,"text"),Api.S(msg,"way"));
       else if(op=="capture" && !busy && now.Loaded && now.Id==Api.S(msg,"id")){
         busy=true;
         try {
@@ -132,6 +160,8 @@ sealed class PageView {
           if(!Allowed(source) || (agent!="claude" && agent!="codex"))return;
           int count=Api.B(msg,"motion")?3:1, original=now0.Generation;
           var frames=new List<string>();
+          object things=null;
+          if(count==1)try{ string found=await core.ExecuteScriptAsync(Things); if(found.Length<600000)things=json.DeserializeObject(found); }catch{}
           for(int i=0;i<count;i++){
             if(i>0)await Task.Delay(320);
             if(original!=now0.Generation || now!=now0 || !show || !now0.Loaded || now0.Web.IsDisposed || !now0.Web.Visible || core.Source!=source) throw new InvalidOperationException();
@@ -152,7 +182,7 @@ sealed class PageView {
               }
             }
           }
-          Report(new {type="capture",agent=agent,id=now0.Id,frames=frames,origin=new Uri(source).GetLeftPart(UriPartial.Authority)});
+          Report(new {type="capture",agent=agent,id=now0.Id,frames=frames,things=things,origin=new Uri(source).GetLeftPart(UriPartial.Authority)});
         } finally {busy=false;}
       }
     } catch(Exception) { Report(new {type="pageError",error="Page changed or capture was unavailable. Wait for the site to load, then retry."}); }

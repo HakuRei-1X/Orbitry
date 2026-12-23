@@ -20,9 +20,9 @@ const Display = (() => {
   pane.innerHTML = '<div class="dsTabs"><div id="dtabs" role="tablist" aria-label="Open in Display"></div><button type="button" class="dsBtn" id="dnew" title="New tab" aria-label="New tab">' + I.plus + '</button></div>' +
     '<div class="dsBar"><button type="button" class="dsBtn" id="dback" title="Back" aria-label="Back">' + I.back + '</button><button type="button" class="dsBtn" id="dfwd" title="Forward" aria-label="Forward">' + I.fwd + '</button><button type="button" class="dsBtn" id="dreload" title="Reload" aria-label="Reload">' + I.reload + '</button>' +
     '<label class="dsAddr"><span id="dkind" aria-hidden="true"></span><input id="daddr" writingsuggestions="false" data-gramm="false" spellcheck="false" autocomplete="off" aria-label="Search, web address or file path" placeholder="Search Brave or enter a URL"></label>' +
-    '<button type="button" id="dadd" class="dsAdd" title="Add what is shown to your next message">' + I.plus + '<span>Add to chat</span></button><button type="button" class="dsBtn" id="dmore" aria-haspopup="menu" title="More" aria-label="More">' + I.more + '</button><button type="button" class="dsBtn" id="dwide" title="Fill the window" aria-label="Fill the window">' + I.wide + '</button><input type="file" id="dpick" hidden></div>' +
-    '<div class="dview" id="dview"></div><div class="dsFoot" id="dfoot" hidden></div><div class="dsFoot dsCrop" id="shotTools" hidden><span>Drag to choose a part</span><button type="button" class="whole" title="Enter">Whole page</button><button type="button" class="cancel" title="Esc">Cancel</button></div>';
-  const dv = $('#dview'), foot = $('#dfoot'), addr = $('#daddr'), tools = $('#shotTools'), add = $('#dadd');
+    '<button type="button" id="dadd" class="dsAdd" title="Point at something, draw or write on the page, then add it to your message (Ctrl+Shift+S)">' + I.plus + '<span>Add to chat</span></button><button type="button" class="dsBtn" id="dmore" aria-haspopup="menu" title="More" aria-label="More">' + I.more + '</button><button type="button" class="dsBtn" id="dwide" title="Fill the window" aria-label="Fill the window">' + I.wide + '</button><input type="file" id="dpick" hidden></div>' +
+    '<div class="dview" id="dview"></div><div class="dsFoot" id="dfoot" hidden></div>';
+  const dv = $('#dview'), foot = $('#dfoot'), addr = $('#daddr'), add = $('#dadd');
 
   // ---------- tabs ----------
   const read = (k, d) => { try { return JSON.parse(localStorage[k] || 'null') || d; } catch { return d; } };
@@ -99,7 +99,7 @@ const Display = (() => {
     if (menuEl) return shutMenu(true); const b = e.currentTarget, r = b.getBoundingClientRect(), t = current(), web = t && isWeb(t.src), local = t && !isUrl(t.src);
     menu(r.right - 230, r.bottom + 6, [['Open a file from this PC…', () => $('#dpick').click()], ['Open the project folder', () => open(home())],
       web && ['Open in ' + (window.externalBrowser?.() || 'your browser'), outside], local && [t.dir ? 'Open in Explorer' : 'Open with its own app', outside], local && !t.dir && ['Show its folder', () => open(parentOf(t.src))],
-      t && !isBlob(t.src) && ['Copy ' + (web ? 'address' : 'path'), () => copy(activeUrl || t.src)], native && ['Add 3 pictures, a moment apart', () => capture(true), ready], ['Browser settings', () => window.showProfile('browser')]], b);
+      t && !isBlob(t.src) && ['Copy ' + (web ? 'address' : 'path'), () => copy(activeUrl || t.src)], native && ['Find in page', openFind, ready], native && ['Add 3 pictures, a moment apart', () => capture(true), ready], ['Browser settings', () => window.showProfile('browser')]], b);
   };
   // Play, place and sound for a video or a recording.
   function controls(el) {
@@ -143,60 +143,117 @@ const Display = (() => {
   function endShot(frames){
     if(!taking)return;
     const {overlay}=taking;
-    taking=null;overlay?.remove();pane.classList.remove('cropping');tools.hidden=true;updateShots();schedule();
-    $('.whole',tools).onclick=$('.cancel',tools).onclick=null;
+    taking=null;overlay?.remove();pane.classList.remove('cropping');updateShots();schedule();
     if(!frames)return;
     window.tandemTabs.attach({pics:frames}).then(added);
   }
-  // The site is a native WebView above the board. Keep its exact footprint while cropping.
-  function selectArea(frames){
-    const shot=taking,ov=document.createElement('div');
-    shot.overlay=ov;ov.className='shotSel';ov.tabIndex=0;
-    ov.setAttribute('aria-label','Drag to crop. Enter attaches the full view. Escape cancels.');
-    ov.innerHTML='<img alt=""><div class="band" hidden></div>';
-    $('img',ov).src=frames[0];
-    const band=$('.band',ov);
-    hostPage('hide');dv.append(ov);tools.hidden=false;pane.classList.add('cropping');ov.focus({preventScroll:true});
-    $('.whole',tools).onclick=()=>endShot(frames);
-    $('.cancel',tools).onclick=()=>endShot();
-    ov.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){e.preventDefault();endShot(frames)}};
-    let start;
-    const point=e=>{
-      const b=ov.getBoundingClientRect();
-      return [Math.max(0,Math.min(b.width,e.clientX-b.left)),Math.max(0,Math.min(b.height,e.clientY-b.top))];
-    };
-    ov.onpointerdown=e=>{
-      if(e.button!==0||!e.isPrimary)return;
-      start=point(e);ov.setPointerCapture(e.pointerId);
-    };
-    ov.onpointercancel=()=>{start=null;band.hidden=true};
-    const drawBand=e=>{
-      if(!start||!e.isPrimary)return;
-      const [x,y]=point(e),[a,b]=start;
-      const rect=[Math.min(x,a),Math.min(y,b),Math.abs(x-a),Math.abs(y-b)];
-      band.hidden=false;
-      ['left','top','width','height'].forEach((k,i)=>band.style[k]=rect[i]+'px');
-      return rect;
-    };
-    ov.onpointermove=drawBand;
-    ov.onpointerup=async e=>{
-      if(!start||!e.isPrimary)return;
-      const [x,y,w,h]=drawBand(e);start=null;
-      if(w<8||h<8){band.hidden=true;return}
-      const bounds=ov.getBoundingClientRect();
-      try{
-        const cropped=await Promise.all(frames.map(async src=>{
-          const im=new Image();im.src=src;await im.decode();
-          const sx=im.naturalWidth/bounds.width,sy=im.naturalHeight/bounds.height;
-          const c=document.createElement('canvas');
-          c.width=Math.max(1,Math.round(w*sx));c.height=Math.max(1,Math.round(h*sy));
-          c.getContext('2d').drawImage(im,x*sx,y*sy,w*sx,h*sy,0,0,c.width,c.height);
-          return c.toDataURL('image/jpeg',.92);
+  // The page stands still as a picture: point at parts of it, draw, write, or cut a piece out. Then it goes to the chat.
+  const MARK = '#ff4d3d', TOOLS = [
+    ['pick', 'Select', 'Click something to mark it, or drag to cut out a part', '<path d="m3 2.500 10.500 4.200-4.600 1.700-1.700 4.600z"/>'],
+    ['pen', 'Draw', 'Draw', '<path d="M3 13l.7-3L10.800 2.900a1.200 1.200 0 0 1 1.700 0l.6.6a1.200 1.200 0 0 1 0 1.700L6 12.300z"/>'],
+    ['box', 'Box', 'Box', '<path d="M2.800 3.500h10.400v9H2.800z"/>'],
+    ['text', 'Text', 'Text', '<path d="M3 3.500h10M8 3.500v9.500"/>']];
+  function selectArea(frames, found) {
+    const shot = taking, ov = document.createElement('div'); shot.overlay = ov; ov.className = 'shotSel'; ov.tabIndex = 0;
+    ov.setAttribute('aria-label', 'Picture of the page. Enter adds it to your message. Escape cancels.');
+    ov.innerHTML = '<img alt=""><canvas></canvas><div class="hit" hidden></div><div class="band" hidden></div><div class="markBar" role="toolbar" aria-label="Mark the picture">' +
+      TOOLS.map(([id, name, tip, d]) => '<button type="button" data-tool="' + id + '" aria-label="' + name + '" title="' + tip + '">' + svg(d) + '</button>').join('') +
+      '<button type="button" data-do="undo" aria-label="Undo" title="Undo" disabled>' + svg('<path d="M5.500 3 2.500 6l3 3M3 6h6.500a3.500 3.500 0 0 1 0 7H6"/>') + '</button><i></i><button type="button" data-do="close" aria-label="Cancel" title="Cancel">' + I.x + '</button><button type="button" class="go" data-do="add">Add</button></div>';
+    const img = $('img', ov), cv = $('canvas', ov), band = $('.band', ov), hit = $('.hit', ov), bar = $('.markBar', ov), marks = []; img.src = frames[0];
+    // What the site calls its parts is only text here. Anything else it might send is dropped.
+    const word = (s, n) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f<>"`]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '';
+    const things = (Array.isArray(found) ? found : []).filter(t => Array.isArray(t) && t.slice(0, 4).every(Number.isFinite)).slice(0, 1500).map(t => ({ r: t.slice(0, 4), tag: word(t[4], 20), id: word(t[5], 40), cls: word(t[6], 50), text: word(t[7], 60) }));
+    let tool = 'pick', start = null, live = null, writing = null;
+    hostPage('hide'); dv.append(ov); pane.classList.add('cropping'); ov.focus({ preventScroll: true });
+    const size = () => { const b = ov.getBoundingClientRect(); return [b.width, b.height, b]; };
+    // Marks keep places as parts of the whole, so they fit the screen and the full-size picture alike.
+    function draw(x, W, H, k) {
+      x.lineJoin = x.lineCap = 'round'; let n = 0;
+      const line = go => { x.strokeStyle = '#ffffffd9'; x.lineWidth = 5.5 * k; go(); x.stroke(); x.strokeStyle = MARK; x.lineWidth = 3 * k; go(); x.stroke(); };
+      for (const m of live ? [...marks, live] : marks) {
+        if (m.t === 'pen') line(() => { x.beginPath(); m.p.forEach(([a, b], i) => i ? x.lineTo(a * W, b * H) : x.moveTo(a * W, b * H)); if (m.p.length < 2) x.lineTo(m.p[0][0] * W + .1, m.p[0][1] * H); });
+        else if (m.t === 'text') { x.font = '600 ' + 18 * k + 'px "Segoe UI",sans-serif'; x.textBaseline = 'top'; m.s.split('\n').forEach((s, i) => { const y = m.y * H + i * 24 * k; x.strokeStyle = '#fffffff2'; x.lineWidth = 5 * k; x.strokeText(s, m.x * W, y); x.fillStyle = MARK; x.fillText(s, m.x * W, y); }); }
+        else {
+          const [a, b, w, h] = [m.r[0] * W, m.r[1] * H, m.r[2] * W, m.r[3] * H]; line(() => { x.beginPath(); x.rect(a, b, w, h); });
+          if (m.t === 'pick') { const d = 20 * k, l = Math.max(0, Math.min(W - d, a - d / 2)), t = Math.max(0, Math.min(H - d, b - d / 2)); x.fillStyle = MARK; x.fillRect(l, t, d, d); x.fillStyle = '#fff'; x.font = '700 ' + 13 * k + 'px "Segoe UI",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(++n, l + d / 2, t + d / 2 + k * .5); x.textAlign = 'left'; }
+        }
+      }
+    }
+    const paint = () => { const [w, h] = size(), d = devicePixelRatio || 1; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); } const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); draw(x, cv.width, cv.height, d); $('[data-do=undo]', bar).disabled = !marks.length; };
+    const use = id => { done(); tool = id; hit.hidden = true; ov.dataset.tool = id; for (const b of $$('[data-tool]', bar)) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); };
+    async function finish(cut) {
+      done(); const [w] = size();
+      try {
+        const pics = await Promise.all(frames.map(async src => {
+          const im = new Image(); im.src = src; await im.decode(); const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement('canvas'), r = cut || [0, 0, 1, 1];
+          if (!marks.length && !cut) return src;
+          c.width = Math.max(1, Math.round(r[2] * W)); c.height = Math.max(1, Math.round(r[3] * H)); const x = c.getContext('2d'); x.translate(-r[0] * W, -r[1] * H); x.drawImage(im, 0, 0); draw(x, W, H, W / w); return c.toDataURL('image/jpeg', .92);
         }));
-        if(taking===shot)endShot(cropped);
-      }catch{if(taking===shot){endShot();toast('That part could not be cut out.')}}
+        if (taking !== shot) return;
+        // What was clicked, by number, is written into your message where you can still change it.
+        const list = marks.filter(m => m.t === 'pick').map((m, i) => (i + 1) + '. ' + m.name + (m.note ? ': ' + m.note : ''));
+        if (list.length) { const box = window.tandemTabs.box, where = /^https?:/i.test(activeUrl) ? activeUrl.split(/[?#]/)[0].slice(0, 200) : ''; box.value = (box.value.trim() ? box.value.trimEnd() + '\n\n' : '') + (where ? 'On ' + where + '\n' : '') + list.join('\n'); box.dispatchEvent(new Event('input', { bubbles: true })); }
+        endShot(pics); if (list.length) window.tandemTabs.box.focus();
+      } catch { if (taking === shot) { endShot(); toast('The picture could not be made.'); } }
+    }
+    // A small field on the picture: a note for a clicked part, or text to write on it.
+    function done() { writing?.(); }
+    function write(x, y, hint, then) {
+      const f = document.createElement('input'), [w, h] = size(); f.className = 'markNote'; f.placeholder = hint; f.maxLength = 300; f.spellcheck = false; ov.append(f);
+      f.style.left = Math.max(6, Math.min(w - f.offsetWidth - 6, x)) + 'px'; f.style.top = Math.max(6, Math.min(h - f.offsetHeight - 6, y)) + 'px'; f.focus({ preventScroll: true });
+      let over = false; writing = keep => { if (over) return; over = true; writing = null; const s = f.value.trim(); f.remove(); then(keep === false ? '' : s); paint(); if (taking === shot) ov.focus({ preventScroll: true }); };
+      f.onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); writing?.(e.key === 'Enter'); } };
+      f.onpointerdown = e => e.stopPropagation(); f.onblur = () => writing?.();
+    }
+    const thingAt = (x, y) => { let best = null, least = 9; for (const t of things) { const [a, b, w, h] = t.r; if (x >= a && x <= a + w && y >= b && y <= b + h && w * h <= least) { best = t; least = w * h; } } return best; };
+    const nameOf = t => t.tag + (t.id ? '#' + t.id : t.cls ? '.' + t.cls : '') + (t.text ? ' “' + t.text + '”' : '');
+    const inside = r => { const a = Math.max(0, r[0]), b = Math.max(0, r[1]); return [a, b, Math.min(1, r[0] + r[2]) - a, Math.min(1, r[1] + r[3]) - b]; };
+    const place = (el, r) => { el.hidden = false; ['left', 'top', 'width', 'height'].forEach((k, i) => el.style[k] = r[i] * 100 + '%'); };
+    const point = e => { const [w, h, b] = size(); return [Math.max(0, Math.min(1, (e.clientX - b.left) / w)), Math.max(0, Math.min(1, (e.clientY - b.top) / h))]; };
+    const span = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])], big = r => { const [w, h] = size(); return r[2] * w >= 8 && r[3] * h >= 8; };
+    ov.onpointerdown = e => {
+      if (e.button !== 0 || !e.isPrimary || e.target.closest('.markBar')) return; e.preventDefault();
+      if (writing) return done(); const p = point(e);
+      if (tool === 'text') { const [w, h] = size(); return write(p[0] * w, p[1] * h, 'Text', s => { if (s) marks.push({ t: 'text', x: p[0], y: p[1], s }); }); }
+      start = p; ov.setPointerCapture(e.pointerId); if (tool === 'pen') { live = { t: 'pen', p: [p] }; paint(); }
     };
+    ov.onpointermove = e => {
+      if (!e.isPrimary) return; const p = point(e);
+      if (!start) { if (tool !== 'pick' || writing) return; const t = e.target.closest('.markBar') ? null : thingAt(...p); if (t) place(hit, inside(t.r)); else hit.hidden = true; return; }
+      if (tool === 'pen') { for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) live.p.push(point(q)); return paint(); }
+      const r = span(start, p); if (tool === 'box') { live = { t: 'box', r }; return paint(); }
+      if (big(r)) { hit.hidden = true; place(band, r); } else band.hidden = true;
+    };
+    ov.onpointercancel = () => { start = live = null; band.hidden = true; paint(); };
+    ov.onpointerup = e => {
+      if (!start || !e.isPrimary) return; const p = point(e), r = span(start, p), was = live; start = live = null; band.hidden = true;
+      if (tool === 'pen') { if (was) marks.push(was); return paint(); }
+      if (tool === 'box') { if (big(r)) marks.push({ t: 'box', r }); return paint(); }
+      if (big(r)) return finish(r);
+      const t = thingAt(...p); if (!t) return; const m = { t: 'pick', r: inside(t.r), name: nameOf(t), note: '' }; marks.push(m); hit.hidden = true; paint();
+      const [w, h] = size(); write(m.r[0] * w, (m.r[1] + m.r[3]) * h + 8, 'Note (optional)', s => { m.note = s; });
+    };
+    ov.onpointerleave = () => { hit.hidden = true; };
+    bar.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) { use(b.dataset.tool); return ov.focus({ preventScroll: true }); } const a = b.dataset.do; if (a === 'close') endShot(); else if (a === 'add') finish(); else { done(); marks.pop(); paint(); } };
+    ov.onkeydown = e => {
+      if (e.target !== ov || e.isComposing) return; if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); return finish(); }
+      if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); marks.pop(); return paint(); }
+    };
+    new ResizeObserver(() => ov.isConnected && paint()).observe(ov); use('pick'); paint();
   }
+
+  // ---------- find in page ----------
+  const findBar = document.createElement('div'); findBar.className = 'dsFind'; findBar.hidden = true;
+  findBar.innerHTML = '<input spellcheck="false" autocomplete="off" aria-label="Find in page" placeholder="Find in page"><output></output><button type="button" class="dsBtn" data-way="back" title="Previous" aria-label="Previous">' + svg('<path d="m4 10 4-4 4 4"/>') + '</button><button type="button" class="dsBtn" data-way="next" title="Next" aria-label="Next">' + svg('<path d="m4 6 4 4 4-4"/>') + '</button><button type="button" class="dsBtn" data-way="close" title="Close" aria-label="Close">' + I.x + '</button>';
+  dv.before(findBar); const findIn = $('input', findBar), findOut = $('output', findBar); let findWait = 0;
+  const seek = way => hostPage('find', { id: native?.id, text: findIn.value, way: way || 'new' });
+  function openFind() { if (!native || !ready || taking) return; findBar.hidden = false; findIn.focus(); findIn.select(); if (findIn.value) seek(); }
+  function closeFind() { clearTimeout(findWait); if (findBar.hidden) return; findBar.hidden = true; findOut.textContent = ''; hostPage('find', { text: '' }); }
+  findIn.oninput = () => { clearTimeout(findWait); findWait = setTimeout(seek, 150); };
+  findIn.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); seek(e.shiftKey ? 'back' : 'next'); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); } };
+  findBar.onclick = e => { const w = e.target.closest('button')?.dataset.way; if (w === 'close') closeFind(); else if (w && findIn.value) seek(w); };
+  pane.addEventListener('keydown', e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && native) { e.preventDefault(); openFind(); } });
+  addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 's' && tab === 'display' && native) { e.preventDefault(); if (!e.repeat) capture(false); } });
   pane.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&taking){e.preventDefault();endShot()}
   });
@@ -224,8 +281,11 @@ const Display = (() => {
       activeUrl = d.url; ready = true; clearTimeout(slowNote); pane.classList.remove('dsLoading'); msg(dv, ''); showAddr();
       native.hasBack = d.back; native.hasForward = d.forward; paintNav();
     }
-    if (d.type === 'pageLoading') { ready = false; pane.classList.add('dsLoading'); endShot(); }
-    if (d.type === 'capture' && taking?.agent === d.agent && taking.id === d.id && !taking.overlay) { if (tab === 'display' && dv.clientWidth && dv.clientHeight) selectArea(d.frames); else endShot(); }
+    if (d.type === 'pageFind') return openFind();
+    if (d.type === 'pageMark') return capture(false);
+    if (d.type === 'pageFound') { findOut.textContent = findBar.hidden || !findIn.value ? '' : d.of > 0 ? Math.max(1, d.at) + ' / ' + d.of : 'Nothing found'; return; }
+    if (d.type === 'pageLoading') { closeFind(); ready = false; pane.classList.add('dsLoading'); endShot(); }
+    if (d.type === 'capture' && taking?.agent === d.agent && taking.id === d.id && !taking.overlay) { if (tab === 'display' && dv.clientWidth && dv.clientHeight) selectArea(d.frames, d.things); else endShot(); }
     updateShots();
   });
 
@@ -266,12 +326,12 @@ const Display = (() => {
   function dispose() { const f = dead; dead = null; try { f?.(); } catch {} }
   async function render(keep) {
     const id = ++draw, live = () => id === draw, v = dv, top = keep ? (v.firstElementChild?.scrollTop || v.scrollTop) : 0;
-    renderTabs(); dispose(); endShot(); native = null; ready = false; activeUrl = ''; grab = null; clearTimeout(slowNote); pane.classList.remove('dsLoading');
+    renderTabs(); dispose(); endShot(); closeFind(); native = null; ready = false; activeUrl = ''; grab = null; clearTimeout(slowNote); pane.classList.remove('dsLoading');
     const t = current(); if (!t || !isWeb(t.src) || !HOST) hostPage('hide'); footer(); showAddr(); paintNav(); updateShots(); watch.stamp = null;
     if (!t) return start(v);
     if (!isUrl(t.src) && !FILE_BASE) return msg(v, 'Connecting…');
     const src = t.src, url = isUrl(src) ? src : fileSrc(src), kind = kindOf(t.name || src);
-    if (isWeb(src) && HOST) { native = t; msg(v, ''); slowNote = setTimeout(() => { if (live() && !ready) { pane.classList.add('dsLoading'); msg(v, 'Opening ' + titleOf(src) + '…'); } }, 150); return position(); }
+    if (isWeb(src) && HOST) { native = t; lastPage = ''; msg(v, ''); slowNote = setTimeout(() => { if (live() && !ready) { pane.classList.add('dsLoading'); msg(v, 'Opening ' + titleOf(src) + '…'); } }, 150); return position(); }
     if (isWeb(src) && !kind) { v.innerHTML = '<iframe referrerpolicy="no-referrer"></iframe>'; $('iframe', v).src = src; return footer('A blank page means the site does not allow this.', [['Open in your browser', outside]]); }
     const attachable = isBlob(src) || isUrl(src) ? null : 'file';
     if (kind === 'image') return picture(v, t, url, live);

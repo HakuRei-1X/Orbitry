@@ -218,17 +218,11 @@ html.nativeWall.liquid #app :is(.top){backdrop-filter:none!important}
 
 #wallLoad{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;gap:10px;background:radial-gradient(ellipse at center,rgba(12,12,16,.55),rgba(12,12,16,.25) 60%,transparent);pointer-events:none;opacity:0;transition:opacity .35s}
 #wallLoad.on{opacity:1}
-/* Run these only while the loader shows. wldots changes content, so it restyles the page on every display frame, even when invisible. */
-#wallLoad.on svg{animation:wlspin 2.4s ease-in-out infinite}
-#wallLoad.on svg circle:last-child{animation:wlbreathe 1.6s ease-in-out infinite;transform-origin:29.8px 24px}
+#wallLoad.on svg{animation:wlspin 2s ease-in-out infinite}
 #wallLoad b{font:600 14px var(--sans);color:#eef0f6;letter-spacing:.2px}
-#wallLoad b::after{content:'';display:inline-block;width:1.2em;text-align:left}
-#wallLoad.on b::after{animation:wldots 1.2s steps(4) infinite}
 #wallLoad small{font:12px var(--sans);color:rgba(238,240,246,.6)}
-@keyframes wlspin{50%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}
-@keyframes wlbreathe{50%{transform:translateX(-3px)}}
-@keyframes wldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
-@media(prefers-reduced-motion:reduce){#wallLoad *,#wallLoad.on b::after{animation:none!important}}
+@keyframes wlspin{50%{opacity:.4}}
+@media(prefers-reduced-motion:reduce){#wallLoad *{animation:none!important}}
 
 
 

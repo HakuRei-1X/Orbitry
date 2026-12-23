@@ -11,7 +11,7 @@
 #welcomeDlg button{flex:none;min-width:76px;height:32px;padding:0 13px;border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:var(--fg);font:550 13px var(--sans);cursor:pointer}#welcomeDlg button:hover{background:rgba(var(--acc),.12)}#welcomeDlg button[hidden]{display:none}
 #welcomeDlg button.primary{background:rgb(var(--acc));color:#141418;border-color:transparent;font-weight:650}#welcomeDlg :is(button,input):focus-visible{outline:1px solid rgb(var(--acc));outline-offset:1px}
 .wlErr{margin:12px 0 0;color:#ff9e91}#welcomeDlg footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 22px;border-top:1px solid var(--line);background:var(--canvas-bar)}.wlCount{color:var(--dim)}
-@media(prefers-reduced-motion:no-preference){.wlBody li.wait>i{animation:wlWait 1s steps(2) infinite}@keyframes wlWait{50%{opacity:.25}}}
+@media(prefers-reduced-motion:no-preference){.wlBody li.wait>i{animation:wlWait 2s ease-in-out infinite}@keyframes wlWait{50%{opacity:.4}}}
 
 .stepDlg{width:min(620px,94vw);max-width:none;padding:0;border:1px solid var(--line2);border-radius:var(--r-lg,6px);background:var(--canvas-bg);color:var(--fg);font:14px/1.45 var(--sans);overflow:hidden}.stepDlg::backdrop{background:#000a}.stepDlg [hidden]{display:none!important}
 .stepDlg header{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--canvas-bar)}.stepDlg header i{width:8px;height:8px;background:rgb(var(--acc))}.stepDlg.ok header i{background:#6fd08c}.stepDlg.bad header i{background:#ff7d6e}.stepDlg header span{margin-left:auto;color:var(--dim)}
@@ -21,4 +21,4 @@
 .stepDlg footer{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line);background:var(--canvas-bar)}.stepDlg footer span{flex:1}
 .stepDlg button{height:32px;padding:0 13px;border:1px solid var(--line2);border-radius:var(--r,4px);background:none;color:var(--fg);font:550 13px var(--sans);cursor:pointer}.stepDlg button:hover{background:rgba(var(--acc),.12)}.stepDlg button.primary{border-color:transparent;background:rgb(var(--acc));color:#141418;font-weight:650}
 .stepDlg :is(button,input,pre):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
-@media(prefers-reduced-motion:no-preference){.stepDlg:not(.ok,.bad) header i{animation:wlWait 1s steps(2) infinite}}
+@media(prefers-reduced-motion:no-preference){.stepDlg:not(.ok,.bad) header i{animation:wlWait 2s ease-in-out infinite}}
