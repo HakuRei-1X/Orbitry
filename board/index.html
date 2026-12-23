@@ -1136,8 +1136,9 @@ const approvals=(()=>{
     el.dataset.key=first.key+list.length;
     el.innerHTML=`<div role="alert"><b>${named?esc(NAMES[first.agent]||first.agent)+': ':''}${esc(first.title)}</b> · ${esc(first.source)} ${list.length>1?'(' +list.length+ ' requests)':''}</div>
       <pre>${esc(first.details)}</pre><div class="acnote">${esc(first.cwd)}</div>
-      <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
-    $$('button',el).forEach(b=>b.onclick=async()=>{
+      <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`${first.command?'<button class="btn" data-every title="In every project, for every model. Risky commands still ask. Change it in Permissions.">Allow every command</button>':''}<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
+    const every=$('[data-every]',el);if(every)every.onclick=()=>window.tandemPermits.setEvery(true);
+    $$('[data-answer]',el).forEach(b=>b.onclick=async()=>{
       $$('button',el).forEach(x=>x.disabled=true);
       try{
         const r=await(await post('/answer',{key:first.key,allow:b.dataset.answer!=='deny',always:b.dataset.answer==='always'})).json();

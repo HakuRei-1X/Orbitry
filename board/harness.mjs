@@ -220,5 +220,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
       end({done:true});
     }catch(e){end({error:run.problem||e.message})}
   }
-  return {turn,answer,share:{runs,allow,inside,hidden:HIDDEN,gate},allowed:(cwd,remove)=>allow.list(cwd,remove),busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
+  return {turn,answer,share:{runs,allow,inside,hidden:HIDDEN,gate},allowed:(cwd,remove)=>allow.list(cwd,remove),
+    // Every command that is not risky runs without a question. What is asked at this moment is answered with it.
+    every(on){const now=allow.every(on);if(on===true)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
 }

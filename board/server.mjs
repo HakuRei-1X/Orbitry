@@ -785,8 +785,8 @@ function requestApproval(a,id,title,details,answer,cmd) {
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
   const rule=ruleFor(title,cmd,details,agentCwd(a));
-  if (a.run.policy.source!=='discord' && ruleAllowed(allowRules[ruleKey(a)]||[],rule)) { autoNote(a,rule.label); return answer(true); }
-  const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label};
+  if (a.run.policy.source!=='discord' && (rule.id==='all-commands'&&harness.every() || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); return answer(true); }
+  const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label,command:rule.id==='all-commands'};
   const request={id,key,view,answer,rule};
   requests.set(id,request); approvalViews.set(key,view);
   request.timer=setTimeout(()=>dismissApproval(a,request,false),5*60*1000);
@@ -2174,12 +2174,17 @@ const server = http.createServer(async (req, res) => {
     }
     case '/allowrules': {
       if(!local)return json({error:'Use the desktop app.'},403);
+      if(typeof b.every==='boolean'){
+        if(b.every&&b.confirmed!==true)return json({error:'Confirm this in Tandem.'},403);
+        harness.every(b.every);
+        if(b.every)for(const a of Object.values(agents))if(a.run&&a.run.policy.source!=='discord')for(const r of [...a.run.approvals.values()])if(r.rule.id==='all-commands')dismissApproval(a,r,true);
+      }
       if(b.clear){allowRules={};try{fs.writeFileSync(RULES_FILE,'{}');}catch{}}
       else if(b.remove&&Object.hasOwn(allowRules,String(b.remove.key))){
         const k=String(b.remove.key),left=allowRules[k].filter(x=>x!==b.remove.id);if(left.length)allowRules[k]=left;else delete allowRules[k];
         try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch(e){return json({error:'Could not save: '+e.message},500)}
       }
-      return json({rules:allowRules});
+      return json({rules:allowRules,every:harness.every()});
     }
     case '/send': {
       const text = String(b.text || '').trim(); if (!text) return json({ ok: false });

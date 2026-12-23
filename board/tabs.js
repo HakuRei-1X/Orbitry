@@ -1269,11 +1269,11 @@
     const always=a.kind==='command'&&a.always,progs=always?.programs;
     const g=document.createElement('div');g.className='cxGate cxAsk';g.setAttribute('role','group');
     const title={command:'Run this command?',edit:'Change this file?',web:'Open this web page?'}[a.kind]||'Allow this?';g.setAttribute('aria-label',title);
-    g.innerHTML='<b></b><pre></pre><span></span><button type="button">Don’t allow</button>'+(always?'<button type="button"></button>':'')+'<button type="button" class="go">'+(a.kind==='command'?'Run once':'Allow')+'</button>';
+    g.innerHTML='<b></b><pre></pre><span></span><button type="button">Don’t allow</button>'+(always?'<button type="button"></button>':'')+(always?'<button type="button">Allow every command</button>':'')+'<button type="button" class="go">'+(a.kind==='command'?'Run once':'Allow')+'</button>';
     $('b',g).textContent=title;$('pre',g).textContent=a.kind==='edit'?a.text+'\n\n'+(a.old!==undefined?a.old.split('\n').map(l=>'- '+l).join('\n')+'\n':'')+a.put.split('\n').map(l=>'+ '+l).join('\n'):a.text;
     $('span',g).textContent=a.kind==='command'?(a.where?'Runs in '+a.where+'. ':'')+'A command can reach your whole PC, not only this folder.'+(always?'':' This one can do lasting damage, so it always asks.'):'';
     const bs=$$('button',g),say=s=>async()=>{bs.forEach(b=>b.disabled=true);const d=await(await post('/harness',{action:'answer',run:a.run,id:a.id,say:s})).json().catch(()=>({error:'Tandem did not answer.'}));if(d.error){toast(d.error);bs.forEach(b=>b.disabled=false)}};
-    bs[0].onclick=say('no');if(always){bs[1].textContent=progs?'Always allow '+names(progs)+' here':'Always allow this one here';bs[1].title=(progs?'Any '+names(progs)+' command':'This exact command')+' in this project, for every local and connected model. Take it back in Permissions.';bs[1].onclick=say('always')}bs.at(-1).onclick=say('once');return g;
+    bs[0].onclick=say('no');if(always){bs[1].textContent=progs?'Always allow '+names(progs)+' here':'Always allow this one here';bs[1].title=(progs?'Any '+names(progs)+' command':'This exact command')+' in this project, for every local and connected model. Take it back in Permissions.';bs[1].onclick=say('always')}if(always){const b=bs.at(-2);b.title='In every project, for every model. Risky commands still ask. Change it in Permissions.';b.onclick=()=>window.tandemPermits.setEvery(true)}bs.at(-1).onclick=say('once');return g;
   }
   // How full a model's context was at its last reply. about: Tandem counted it itself.
   const short=n=>n<1000?String(n):(n/1000).toFixed(n<9950?1:0).replace(/\.0$/,'')+'K';
