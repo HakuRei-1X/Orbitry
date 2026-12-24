@@ -26,9 +26,14 @@
 .tnNode :is(button,input,textarea,summary,select):focus-visible{outline:2px solid #fff;outline-offset:1px}
 .tnSet .tnGrip{display:inline-grid;place-items:center;flex:none;width:18px;height:24px;margin-left:-4px;padding:0;border-color:transparent;color:var(--dim);cursor:grab;touch-action:none}.tnGrip svg{width:10px;height:16px}.tnSet .tnGrip:hover{color:var(--fg)}
 .tnSorting>.tnNode{transition:transform .14s ease-out}.tnSorting>.tnNode.tnDrag{z-index:5;transition:none;background:var(--paper,#18181b);box-shadow:0 0 0 1px var(--line2),0 8px 22px #0008;will-change:transform}.tnSorting .tnGrip{cursor:grabbing}.tnSorting>.tnNode::before{opacity:.35}
+.tnDrag[data-drop]::after{content:attr(data-drop);position:absolute;right:34px;top:2px;padding:2px 8px;border-radius:var(--r,4px);background:rgb(var(--acc));color:#141418;font:600 12px/18px var(--sans);pointer-events:none}
 html.still .tnSorting>.tnNode{transition:none}
 .tnKids .tvSumCard{margin:0;padding:0}.tnNode [hidden]{display:none!important}
 /* How full a model's context is: a small circle on every model. */
 .cxRing{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;padding:0!important;border:0!important;border-radius:var(--r,4px);background:none;color:rgb(var(--acc));cursor:pointer}
 .cxRing svg{width:16px;height:16px}.cxRing.none circle+circle{display:none}.cxRing:hover{background:rgba(var(--acc),.14)}.cxRing.hot{color:#ff7d6e}.cxRing:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .ctxOwn{display:flex;gap:6px;align-items:center;margin:0 0 10px}.ctxOwn[hidden]{display:none}.ctxOwn input{width:90px;height:28px;padding:0 8px;box-sizing:border-box;border:1px solid var(--line2);border-radius:var(--r,4px);background:#0000002e;color:inherit;font:13px var(--sans)}
+
+/* Instructions, skills and memory of a role share one line. An open one takes the full width. */
+.tnFolds{display:flex;flex-wrap:wrap;gap:4px 16px;width:100%}.tnFolds>details{width:auto}.tnFolds>details[open]{width:100%}.tnFolds summary:hover{color:var(--fg)}
+.tnSet .tnFolder{flex:1 1 0;text-align:left}

@@ -46,20 +46,24 @@
   function drag(b,key,E,g,e){
     const keys=[...b.roles],from=keys.indexOf(key),nodes=keys.map(k=>b.tree.get(k)),me=nodes[from];if(from<0||nodes.some(n=>!n?.isConnected))return;
     let box=me.parentElement;while(box&&!(box.scrollHeight>box.clientHeight+1&&/auto|scroll/.test(getComputedStyle(box).overflowY)))box=box.parentElement;
-    const s0=box?.scrollTop||0,rects=nodes.map(n=>n.getBoundingClientRect()),h=rects[from].height,mids=rects.map(r=>r.top+Math.min(r.height/2,60)),y0=e.clientY;let y=y0,to=from,raf=0,on=false,gone=false;
+    const s0=box?.scrollTop||0,rects=nodes.map(n=>n.getBoundingClientRect()),h=rects[from].height,mids=rects.map(r=>r.top+r.height/2),y0=e.clientY;let y=y0,to=from,raf=0,on=false,gone=false,no=false;
+    const tag=()=>{const w=no?CORE_STAY:key.startsWith('s:')?WHEN.find(([k])=>k===E.whens(moved(keys,from,to)).find(s=>'s:'+s.id===key)?.when)?.[1]||'':'';if(w)me.dataset.drop=w;else delete me.dataset.drop};
     g.setPointerCapture(e.pointerId);
     const step=()=>{
       raf=0;if(gone)return;if(!on){if(Math.abs(y-y0)<4)return;on=true;me.classList.add('tnDrag');me.parentElement.classList.add('tnSorting')}
       let more=false;if(box){const r=box.getBoundingClientRect(),v=y<r.top+40?-10:y>r.bottom-40?10:0,was=box.scrollTop;if(v){box.scrollTop+=v;more=box.scrollTop!==was}}
-      const by=y-y0+(box?box.scrollTop-s0:0),at=y0+by;me.style.transform='translateY('+by+'px)';
-      let n=0;for(let i=0;i<mids.length;i++)if(i!==from&&at>mids[i])n++;
+      const by=y-y0+(box?box.scrollTop-s0:0),top=rects[from].top+by,low=top+h;me.style.transform='translateY('+by+'px)';
+      // Another role makes room once the card covers half of it.
+      let n=from;while(n<mids.length-1&&low>mids[n+1])n++;while(n>0&&top<mids[n-1])n--;const want=n;
       // The nearest place that is allowed.
       while(n!==from&&!fits(moved(keys,from,n)))n+=n>from?-1:1;
+      const fresh=n!==to||no!==(want!==n)||!me.dataset.drop;no=want!==n;
       if(n!==to){to=n;nodes.forEach((x,i)=>{if(i!==from)x.style.transform=i>from&&i<=to?'translateY('+-h+'px)':i<from&&i>=to?'translateY('+h+'px)':''})}
+      if(fresh)tag();
       if(more)raf=requestAnimationFrame(step);
     };
     const end=save=>{if(gone)return;gone=true;cancelAnimationFrame(raf);g.onpointermove=g.onpointerup=g.onpointercancel=g.onlostpointercapture=null;removeEventListener('keydown',esc,true);
-      me.parentElement?.classList.remove('tnSorting');me.classList.remove('tnDrag');for(const x of nodes)x.style.transform='';if(save&&on&&to!==from)E.order(moved(keys,from,to))};
+      me.parentElement?.classList.remove('tnSorting');me.classList.remove('tnDrag');delete me.dataset.drop;for(const x of nodes)x.style.transform='';if(save&&on&&to!==from)E.order(moved(keys,from,to));else if(save&&on&&no)toast(CORE_STAY)};
     const esc=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();end(false)}};addEventListener('keydown',esc,true);
     g.onpointermove=ev=>{y=ev.clientY;raf||=requestAnimationFrame(step)};g.onpointerup=ev=>{y=ev.clientY;cancelAnimationFrame(raf);step();end(true)};g.onpointercancel=g.onlostpointercapture=()=>end(false);
   }
@@ -98,7 +102,8 @@
       const c=check(!!t.team.learns?.[k],'It can add to this itself',v=>E.setLearns(k,v));c.firstChild.disabled=lock;box.append(a,c,el('small','','Only this agent gets it, in every run of this team.'));return box;
     });
   }
-  function tasks(n,E,t,crew,lock,busy){
+  const folds=(...k)=>{const d=el('div','tnFolds');d.append(...k);return d};
+  function tasks(n,E,t,crew,lock,busy,more){
     const list=t.team.tasks||[],box=el('div','tnTasks');
     if(list.length)box.append(el('small','tnLead','Your tasks. Each goes to the model you choose.'));
     list.forEach((x,i)=>{
@@ -109,7 +114,7 @@
     });
     const add=btn('tnAdd','+ Add a task',()=>{E.task(list.length,{title:'',who:'',files:[]});setTimeout(()=>[...n.querySelectorAll('.tnTask>input:first-child')].at(-1)?.focus())},'Write a task yourself and choose who does it');add.disabled=lock||list.length>=8;
     const go=btn('tnGo','Run these tasks',()=>E.runTasks());go.disabled=busy;
-    box.append(row(add,list.length?go:null));return box;
+    box.append(row(more,add,list.length?go:null));return box;
   }
   function paint(b,t,ctx,parts){
     const E=ctx.edit,busy=!!ctx.busy,lock=false,team=t.mode==='team'&&t.team,list=t.type==='group'?t.members:[t.member],by=id=>list.find(m=>m.id===id),out=[],names=team?.names||{},P=m=>m&&[m.id,m.label,m.effort,E.ring(m)];
@@ -125,13 +130,13 @@
       const at=pickBox(s.when,WHEN,v=>E.step(s.id,{when:v}),'When '+s.name+' works');at.disabled=lock;
       const x=btn('tnX','',()=>E.step(s.id,null),'Remove '+s.name);x.innerHTML=X;x.disabled=lock;const files=check(!!s.edit,'May change files',v=>E.step(s.id,{edit:v}));files.firstChild.disabled=lock;
       return [row(grip(b,'s:'+s.id,s.name,E),name(s.name,'Helper',v=>E.step(s.id,{name:v||'Helper'}),lock),x),row(who(E,by(s.who),lock,a=>E.pick(a,[s.who],c=>E.step(s.id,{who:c.id},c))),at),
-        fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box}),skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],lock),memoryFold(n,E,t,'s:'+s.id,s.name,lock)];
+        folds(fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box}),skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],lock),memoryFold(n,E,t,'s:'+s.id,s.name,lock))];
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
     if(team){
       const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,kit(k)],n=>{
         const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
-        return [row(grip(b,k,names[k]||label,E),name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock),memoryFold(n,E,t,k,names[k]||label,lock)];
+        return [row(grip(b,k,names[k]||label,E),name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),folds(instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock),memoryFold(n,E,t,k,names[k]||label,lock))];
       },parts.cards.get(k)||[])};
       steps('plan');
       if(!no.planner)core('planner',()=>{const c=check(team.approve!==false,'Show me the plan before building',v=>E.team(o=>{o.approve=v}));c.firstChild.disabled=lock;return c});
@@ -139,8 +144,7 @@
       const crew=team.builders.map(by);
       use('builder',[names.builder,crew.map(P),team.tasks,!!texts,crew.map(m=>m&&kit('w:'+m.id))],n=>[row(grip(b,'builder',names.builder||'Workers',E),name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
         ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{E.moveKit(v,'w:'+v.builders[i],'w:'+c.id);v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
-        crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.addWorker(a));a.disabled=lock;return a})(),
-        tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock),...crew.filter(Boolean).flatMap(m=>{const one=crew.length>1?m.label:'',k='w:'+m.id;return [skillsFold(n,E,k,team.skills?.[k]||[],lock,one),memoryFold(n,E,t,k,m.label,lock,one)]})],[parts.kan,...(parts.cards.get('builder')||[])]);
+        tasks(n,E,t,crew.filter(Boolean),lock,busy,crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.addWorker(a));a.disabled=lock;return a})()),folds(instructions(n,E,'builder',names.builder||'Workers',lock),...crew.filter(Boolean).flatMap(m=>{const one=crew.length>1?m.label:'',k='w:'+m.id;return [skillsFold(n,E,k,team.skills?.[k]||[],lock,one),memoryFold(n,E,t,k,m.label,lock,one)]}))],[parts.kan,...(parts.cards.get('builder')||[])]);
       steps('audit');
       if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??0),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
       steps('end');

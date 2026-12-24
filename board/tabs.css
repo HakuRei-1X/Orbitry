@@ -454,3 +454,41 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 .cxFresh{margin:8px 0 0;padding-left:10px;border-left:2px solid rgb(var(--acc));color:var(--dim);font:12px/1.5 var(--sans)}
 
 .cxFound{outline:1px solid rgb(var(--acc));outline-offset:6px;border-radius:4px}
+
+/* ---------- tidy: one line per model, quiet until you need it ---------- */
+.cxHead .cxUseMore{flex:none;height:30px;padding:0 10px;border:1px solid transparent;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer}
+.cxHead .cxUseMore:hover{background:var(--cx-soft);color:var(--cx-text)}.cxHead .cxUseMore[aria-expanded=true]{color:var(--cx-text);border-color:var(--cx-line)}
+#tabPage:is(.split,.noChat) .cxUseMore{display:none}
+#tabPage .cxMain>.cxUseBar{grid-template-columns:minmax(0,1fr);container-type:inline-size;max-height:172px;overflow-y:auto;scrollbar-width:thin}
+#tabPage .cxMain>.cxUseBar>.cxUse{display:flex;align-items:center;gap:6px;min-height:36px;padding:3px 16px;box-shadow:none}
+#tabPage .cxMain>.cxUseBar>.cxUse[hidden]{display:none}
+#tabPage .cxMain>.cxUseBar>.cxUse+.cxUse{border-top:1px solid color-mix(in srgb,var(--cx-line) 55%,transparent)}
+#tabPage .cxMain>.cxUseBar .cxUseTop{display:contents}
+#tabPage .cxMain>.cxUseBar .cxUseTop>*{order:4}
+#tabPage .cxMain>.cxUseBar .cxUse .cxUseName{order:1;flex:0 0 132px;min-width:0}
+#tabPage .cxMain>.cxUseBar .cxUse .cxUseName>span:last-child{display:inline}
+#tabPage .cxMain>.cxUseBar .cxUse .cxUseState{order:2;flex:0 0 64px;max-width:none;margin:0;display:block}
+#tabPage .cxMain>.cxUseBar .cxUse .cxUseTop>.sp{display:none}
+#tabPage .cxMain>.cxUseBar .cxUse .meters{order:3;flex:1 1 0;min-width:0;margin:0;gap:18px}
+#tabPage .cxMain>.cxUseBar.fresh .cxUse .meters{display:block;visibility:hidden;height:0;overflow:hidden}
+#tabPage:not(.useMore) .cxMain>.cxUseBar .meter .row{justify-content:flex-start;gap:7px;margin:0}
+#tabPage:not(.useMore) .cxMain>.cxUseBar .meter>:not(.row){display:none}
+#tabPage.useMore .cxMain>.cxUseBar{max-height:300px}#tabPage.useMore .cxMain>.cxUseBar>.cxUse{padding-block:8px}
+@container(max-width:640px){#tabPage .cxMain>.cxUseBar>.cxUse{flex-wrap:wrap}#tabPage .cxMain>.cxUseBar .cxUse .cxUseName{flex:1 1 90px}#tabPage .cxMain>.cxUseBar .cxUse .cxUseState{flex:0 1 auto}#tabPage .cxMain>.cxUseBar .cxUse .meters{order:9;flex:1 0 100%;padding-bottom:4px}}
+/* The buttons under a message come with the mouse or Tab. The last message always shows them. */
+@media(hover:hover){
+  .cxMsg:not(:last-child):not(:hover):not(:focus-within) .xMeta button:not(.cxStopOne){opacity:0;pointer-events:none}
+  .cxMsg:not(:hover):not(:focus-within) .cxWho .cxModelId{opacity:0}
+  .cxToChip:not(:hover):not(:focus-within) .cxNick:not([data-job]){opacity:.35}
+}
+.cxModelId{transition:opacity .13s ease-out}
+/* Who answers | how they work */
+.cxBar>.cxMode{position:relative;margin-left:10px}.cxBar>.cxMode::before{content:'';position:absolute;left:-9px;top:6px;bottom:6px;width:1px;background:var(--cx-line)}
+/* Top bar */
+#app .top .ghbtn{border-color:transparent;padding-inline:9px}#app .top .ghbtn:hover{border-color:var(--line2)}
+#app .top #dockBtn{position:relative;margin-left:8px}#app .top #dockBtn::before{content:'';position:absolute;left:-9px;top:6px;bottom:6px;width:1px;background:var(--line2)}
+/* Side panel: nine tabs fit in two even rows. */
+#foldLog{background:none}
+@container(min-width:400px) and (max-width:435px){#app .tabs:has(>[data-tab=shared]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app .tabs:has(>[data-tab=shared]:not([hidden]))>#foldLog{grid-column:6}}
+@container(min-width:436px){#app .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 21px;padding-block:5px}#app .tabs:has(>[data-tab=shared]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 21px}#app .tabs .tab{justify-content:center;padding-inline:2px;height:26px}#app .tabs>#foldLog{grid-column:-2;grid-row:1}}
+#tabPage.split .cxBar .cxToChip{max-width:200px}#tabPage .cxMain>.cxUseBar .cxUse .meters{margin-right:10px}
