@@ -44,15 +44,22 @@
   }
   const CORE_STAY='Planning comes before the workers, and checking after them.';
   function drag(b,key,E,g,e){
-    const keys=[...b.roles],from=keys.indexOf(key),nodes=keys.map(k=>b.tree.get(k)),me=nodes[from];if(from<0||nodes.some(n=>!n?.isConnected))return;
-    let box=me.parentElement;while(box&&!(box.scrollHeight>box.clientHeight+1&&/auto|scroll/.test(getComputedStyle(box).overflowY)))box=box.parentElement;
-    const s0=box?.scrollTop||0,rects=nodes.map(n=>n.getBoundingClientRect()),h=rects[from].height,mids=rects.map(r=>r.top+r.height/2),y0=e.clientY;let y=y0,to=from,raf=0,on=false,gone=false,no=false;
+    const keys=[...b.roles],from=keys.indexOf(key),nodes=keys.map(k=>b.tree.get(k)),me=nodes[from],list=me?.parentElement;if(from<0||nodes.some(n=>!n?.isConnected))return;
+    let box=list;while(box&&!(box.scrollHeight>box.clientHeight+1&&/auto|scroll/.test(getComputedStyle(box).overflowY)))box=box.parentElement;
+    const y0=e.clientY;let y=y0,last=y0,way=0,to=from,raf=0,on=false,gone=false,no=false,s0=0,rects,h,mids,base;
     const tag=()=>{const w=no?CORE_STAY:key.startsWith('s:')?WHEN.find(([k])=>k===E.whens(moved(keys,from,to)).find(s=>'s:'+s.id===key)?.when)?.[1]||'':'';if(w)me.dataset.drop=w;else delete me.dataset.drop};
+    const mid=()=>{const r=g.getBoundingClientRect();return r.top+r.height/2};
+    // Every role folds to its name, so that all fit in view, also in a long chat. The one you hold stays under the mouse.
+    const begin=()=>{
+      on=true;list.classList.add('tnSorting');me.classList.add('tnDrag');const pad=y0-mid();if(pad>0)list.style.marginTop=pad+'px';
+      s0=box?.scrollTop||0;rects=nodes.map(n=>n.getBoundingClientRect());h=rects[from].height;mids=rects.map(r=>r.top+r.height/2);base=y0-mid();
+    };
     g.setPointerCapture(e.pointerId);
     const step=()=>{
-      raf=0;if(gone)return;if(!on){if(Math.abs(y-y0)<4)return;on=true;me.classList.add('tnDrag');me.parentElement.classList.add('tnSorting')}
-      let more=false;if(box){const r=box.getBoundingClientRect(),v=y<r.top+40?-10:y>r.bottom-40?10:0,was=box.scrollTop;if(v){box.scrollTop+=v;more=box.scrollTop!==was}}
-      const by=y-y0+(box?box.scrollTop-s0:0),top=rects[from].top+by,low=top+h;me.style.transform='translateY('+by+'px)';
+      raf=0;if(gone)return;if(!on){if(Math.abs(y-y0)<4)return;begin()}
+      if(y!==last){way=Math.sign(y-last);last=y}
+      let more=false;if(box){const r=box.getBoundingClientRect(),v=way<0&&y<r.top+40?-10:way>0&&y>r.bottom-40?10:0,was=box.scrollTop;if(v){box.scrollTop+=v;more=box.scrollTop!==was}}
+      const by=base+y-y0+(box?box.scrollTop-s0:0),top=rects[from].top+by,low=top+h;me.style.transform='translateY('+by+'px)';
       // Another role makes room once the card covers half of it.
       let n=from;while(n<mids.length-1&&low>mids[n+1])n++;while(n>0&&top<mids[n-1])n--;const want=n;
       // The nearest place that is allowed.
@@ -62,8 +69,10 @@
       if(fresh)tag();
       if(more)raf=requestAnimationFrame(step);
     };
-    const end=save=>{if(gone)return;gone=true;cancelAnimationFrame(raf);g.onpointermove=g.onpointerup=g.onpointercancel=g.onlostpointercapture=null;removeEventListener('keydown',esc,true);
-      me.parentElement?.classList.remove('tnSorting');me.classList.remove('tnDrag');delete me.dataset.drop;for(const x of nodes)x.style.transform='';if(save&&on&&to!==from)E.order(moved(keys,from,to));else if(save&&on&&no)toast(CORE_STAY)};
+    const end=save=>{if(gone)return;gone=true;cancelAnimationFrame(raf);g.onpointermove=g.onpointerup=g.onpointercancel=g.onlostpointercapture=null;removeEventListener('keydown',esc,true);if(!on)return;
+      list.classList.remove('tnSorting');list.style.marginTop='';me.classList.remove('tnDrag');delete me.dataset.drop;for(const x of nodes)x.style.transform='';
+      if(save&&to!==from)E.order(moved(keys,from,to));else if(save&&no)toast(CORE_STAY);
+      setTimeout(()=>b.tree.get(key)?.querySelector('.tnGrip')?.scrollIntoView({block:'center'}),30)};
     const esc=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();end(false)}};addEventListener('keydown',esc,true);
     g.onpointermove=ev=>{y=ev.clientY;raf||=requestAnimationFrame(step)};g.onpointerup=ev=>{y=ev.clientY;cancelAnimationFrame(raf);step();end(true)};g.onpointercancel=g.onlostpointercapture=()=>end(false);
   }

@@ -37,3 +37,6 @@ html.still .tnSorting>.tnNode{transition:none}
 /* Instructions, skills and memory of a role share one line. An open one takes the full width. */
 .tnFolds{display:flex;flex-wrap:wrap;gap:4px 16px;width:100%}.tnFolds>details{width:auto}.tnFolds>details[open]{width:100%}.tnFolds summary:hover{color:var(--fg)}
 .tnSet .tnFolder{flex:1 1 0;text-align:left}
+/* While you drag, a role is only its name. */
+.tnSorting>.tnNode{padding-bottom:12px}.tnSorting>.tnNode :is(.tnKids,.tnSet>:not(:first-child)){display:none}
+html:has(.tnSorting) .tip{display:none}
