@@ -120,8 +120,8 @@ html.nativeWall.liquid #app :is(.top){backdrop-filter:none!important}
   background:rgba(12,13,17,var(--wall-shade,.33));border-color:#ffffff2b;backdrop-filter:none;
 }
 .live #app .panel.agent{background:rgba(12,16,23,var(--wall-shade,.33))}
-.live #app .panel.agent:focus-within{border-color:rgba(var(--wall-acc,161,180,203),.74)}
-.live #app .panel.agent .ahead{background:linear-gradient(90deg,rgba(var(--wall-acc,161,180,203),.14),transparent)}
+.live #app .panel.agent:focus-within{border-color:rgba(var(--wall-acc,200,201,206),.74)}
+.live #app .panel.agent .ahead{background:linear-gradient(90deg,rgba(var(--wall-acc,200,201,206),.14),transparent)}
 
 
 
@@ -552,7 +552,7 @@ dialog.tandemKeys{width:min(450px,92vw);max-height:90vh;overflow:auto}
 #tHome .homeMain nav>button{border:1px solid #36383e;background:#202226;border-radius:var(--r-lg,6px);padding:26px;font-size:24px}
 #tHome .homeMain nav>button:hover{background:#292c31;border-color:#585b63}
 #tHome .homeMain nav>button svg{width:44px;padding:9px;background:#382c27;border-radius:var(--r-lg,6px)}
-#tHome .homeMain nav>[data-go=local] svg{background:#203632}
+#tHome .homeMain nav>[data-go=local] svg{background:#38302a}
 #tHome .homeShelf{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:6%;margin-top:12px}
 #tHome h2{font:600 17px var(--sans);margin:0 0 10px}
 #tHome .homeExtras{display:grid;gap:0;padding:0}

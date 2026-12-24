@@ -310,7 +310,7 @@
     const v=m.role==='auditor'?verdict(m.text):'',vb=$('.tvVerdict',h);vb.hidden=!v;flag(vb,'v',v);put(vb,v==='pass'?'✓ Passed':v==='fix'?'Needs fixes':'');
     const say=$('.tvBubble',r),body=$('.md',say),text=String(m.text||'');
     when(body,[text,wrong(m),!!m.streaming].join('\u0001'),()=>{
-      if(text)patch(body,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming)));
+      if(text)patch(body,(window.tandemTabs?.hue||((t,h)=>h))(t,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming))));
       else body.replaceChildren();
       if(m.error)body.append(make('p','tvErr',wrong(m)));
     });

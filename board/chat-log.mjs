@@ -11,10 +11,17 @@ function team(v, ids) {
   if (!v || typeof v !== 'object') return undefined;
   const ok = x => ids.has(x) ? x : '';
   return { planner: ok(v.planner), auditor: ok(v.auditor), builders: (Array.isArray(v.builders) ? v.builders : []).filter(x => ids.has(x)).slice(0, 4), fixes: v.fixes === 'auto' ? 'auto' : Math.min(5, Math.max(0, +v.fixes || 0)), approve: v.approve !== false,
+    ...kits(v),
     ...(v.no?.planner || v.no?.auditor ? { no: { ...(v.no.planner ? { planner: true } : {}), ...(v.no.auditor ? { auditor: true } : {}) } } : {}),
     ...(v.names && typeof v.names === 'object' ? { names: Object.fromEntries(ROLES.filter(k => typeof v.names[k] === 'string' && v.names[k]).map(k => [k, v.names[k].slice(0, 40)])) } : {}),
     ...(Array.isArray(v.steps) && v.steps.length ? { steps: v.steps.filter(s => s && /^[a-z0-9]{2,20}$/i.test(String(s.id))).slice(0, 8).map(s => ({ id: s.id, name: str(s.name, 40) || 'Helper', who: ok(s.who), when: ['plan', 'build', 'audit', 'end'].includes(s.when) ? s.when : 'audit', text: str(s.text, 6000) || '', ...(s.edit === true ? { edit: true } : {}) })) } : {}),
     ...(Array.isArray(v.tasks) && v.tasks.length ? { tasks: v.tasks.filter(Boolean).slice(0, 8).map(x => ({ title: str(x.title, 600) || '', who: ok(x.who), files: (Array.isArray(x.files) ? x.files : []).filter(f => typeof f === 'string').slice(0, 20).map(f => f.slice(0, 400)) })) } : {}) };
+}
+// Skills and memory of one agent in the team. Key: planner, auditor, w:<worker> or s:<your own role>.
+function kits(v) {
+  const pick = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([k]) => /^(planner|builder|auditor|[ws]:.{1,260})$/.test(k)).slice(0, 20).map(([k, x]) => [k, f(x)]).filter(([, x]) => x?.length || x === true));
+  const out = { skills: pick(v.skills, x => (Array.isArray(x) ? x : []).filter(n => /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(n))).slice(0, 12)), memory: pick(v.memory, x => str(x, 4000)), learns: pick(v.learns, x => x === true) };
+  return Object.fromEntries(Object.entries(out).filter(([, o]) => Object.keys(o).length));
 }
 function sessions(v) {
   const out = {};
@@ -37,7 +44,7 @@ const extra = m => ({
   ...(m.event === 'who' && Array.isArray(m.was) ? { was: m.was.slice(0, 8).filter(Boolean).map(x => ({ id: str(x.id, 260), label: str(x.label, 80) })) } : {}),
   ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 3).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
   ...(m.edits && +m.edits.files > 0 && ['codex', 'claude'].includes(m.src?.agent) ? { edits: { files: +m.edits.files, add: +m.edits.add || 0, del: +m.edits.del || 0 }, src: { agent: m.src.agent, id: +m.src.id || 0 } } : {}),
-  ...(m.use && (+m.use.in > 0 || +m.use.out > 0) ? { use: { in: +m.use.in || 0, out: +m.use.out || 0, ...(m.use.about ? { about: true } : {}) } } : {}),
+  ...(m.use && (+m.use.in > 0 || +m.use.out > 0) ? { use: { in: +m.use.in || 0, out: +m.use.out || 0, ...(+m.use.cached > 0 ? { cached: +m.use.cached } : {}), ...(m.use.about ? { about: true } : {}) } } : {}),
   ...(m.from ? { from: str(m.from, 40) } : {}), ...(m.ext ? { ext: str(m.ext, 80) } : {})
 });
 const queue = v => (Array.isArray(v) ? v : []).filter(q => q && typeof q.text === 'string').slice(0, 20).map(q => ({ id: str(q.id, 40), text: str(q.text, 20000), ...(Array.isArray(q.to) ? { to: q.to.filter(x => typeof x === 'string').slice(0, 8) } : {}) }));
@@ -55,7 +62,7 @@ export function cleanChat(c) {
   }));
   return { id: c.id, type: c.type, name: str(c.name, 60) || 'Chat', ...(c.type === 'group' ? { members } : { member: members[0] }),
     rounds: Math.min(5, Math.max(1, +c.rounds || 2)), ...(c.talk === true ? { talk: true } : {}), mode: ['turns', 'team'].includes(c.mode) ? c.mode : 'together',
-    team: team(c.team, new Set(members.map(m => m.id))), sessions: sessions(c.sessions), work: Object.fromEntries(Object.entries(c.work && typeof c.work === 'object' ? c.work : {}).filter(([k, v]) => k.length <= 260 && /^[0-9a-f-]{20,60}$/i.test(String(v))).slice(0, 8)), ...(['off', 'read', 'edit', 'ask'].includes(c.tools) ? { tools: c.tools } : {}), cwd: str(c.cwd, 400) || '', closed: c.closed === true, ...(c.pinned === true ? { pinned: true } : {}), ...(c.queue?.length ? { queue: queue(c.queue), held: c.held === true } : {}), from: str(c.from, 220),
+    team: team(c.team, new Set(members.map(m => m.id))), sessions: sessions(c.sessions), work: Object.fromEntries(Object.entries(c.work && typeof c.work === 'object' ? c.work : {}).filter(([k, v]) => k.length <= 300 && /^[0-9a-f-]{20,60}$/i.test(String(v))).slice(-24)), ...(['off', 'read', 'edit', 'ask'].includes(c.tools) ? { tools: c.tools } : {}), cwd: str(c.cwd, 400) || '', closed: c.closed === true, ...(c.pinned === true ? { pinned: true } : {}), ...(c.queue?.length ? { queue: queue(c.queue), held: c.held === true } : {}), from: str(c.from, 220),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),
     created: +c.created || Date.now(), updated: +c.updated || Date.now(), msgs };
 }

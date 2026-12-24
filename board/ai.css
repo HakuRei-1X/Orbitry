@@ -19,3 +19,6 @@ html:is(.still,.paused) .aiVerb{color:var(--cx-dim,#a3a5af)}
 :is(.cxMsg,.tvMsg,.tvCard)[data-ai] .cxThink.now button{color:rgb(var(--ai))}
 :is(.cxMsg,.tvMsg,.tvCard)[data-ai] .cxThink pre{border-left-color:rgba(var(--ai),.4)}
 .cxUse.now[style*="--ai"] .cxUseState{color:rgb(var(--ai))!important}
+/* @Name in a message, in the colour of who it calls */
+.cxPing{padding:0 3px;border-radius:3px;font-weight:650;color:rgb(var(--ai,var(--acc)));background:rgba(var(--ai,var(--acc)),.16)}
+.cxBusy{margin-top:8px}.cxBusy[hidden]{display:none}

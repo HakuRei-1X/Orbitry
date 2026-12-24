@@ -2,7 +2,7 @@
 // omp never sees a provider key: it talks to a small server here, which adds the key. The same server is asked before
 // every tool call (harness-guard.mjs), so files outside the project folder and commands never run without a yes.
 import {qwenThink} from './local-chat.mjs';
-import {editDiff,stuckWatch,STUCK,failWatch,FAILED} from './extras.mjs';
+import {editDiff,stuckWatch,STUCK,failWatch,FAILED,ENOUGH} from './extras.mjs';
 import {closed,closedCommand} from './private.mjs';
 import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {pipeline} from 'node:stream/promises';
 export const MODES=['read','check','edit','ask']; // look only · look and run commands · change files, ask before commands · ask before every change
@@ -133,8 +133,18 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
     }
     return {ok:true};
   }
+  // The token limit for one reply: past it, the next step waits until the user says go on (true) or finish now (false).
+  function meter(run){
+    const spent=()=>run.use.in+run.use.out;if(run.wrap)return Promise.resolve(false);if(!run.limit||spent()<run.next)return Promise.resolve(true);
+    return run.waiting||=new Promise(done=>{
+      const id='limit'+randomBytes(4).toString('hex'),used=spent();run.gates.set(id,{ask:{kind:'tokens'},value:null,done(v){this.value=v;done(v)}});
+      run.send({ask:{id,kind:'tokens',text:run.name||'This model',used,limit:run.limit}});
+    }).then(v=>{run.waiting=null;run.wrap=v==='no';run.next=spent()+run.limit;return !run.wrap});
+  }
   async function gate(run,b){
     const id=String(b.id||''),tool=String(b.tool||'');if(!id||run.over)return {allow:false,reason:'This run has ended.'};
+    // Claude asks about its limit by itself, before this (extras.mjs).
+    if(run.cloud&&run.limit){let t;const go=await Promise.race([meter(run),new Promise(r=>{t=setTimeout(()=>r(null),20000)})]);clearTimeout(t);if(go===null)return {wait:true};if(!go)return {allow:false,reason:ENOUGH}}
     let g=run.gates.get(id);
     if(!g){
       if(TOOLS[tool]==='edit'&&!run.diffs.has(id))run.diffs.set(id,editDiff(tool,b.input,run.cwd)); // Before it runs, while the old code is still there.
@@ -180,7 +190,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
     let p;try{p=spawn(program,['acp','--model','tandem/chat','--no-title','--offline','--no-lsp','--no-skills','--no-rules','--no-context-files','--no-extensions','-e',guard,'--tools',mode==='read'?'read,grep,glob':mode==='check'?'read,grep,glob,bash':'read,grep,glob,edit,write,bash','--approval-mode','write','--system-prompt',path.join(home,'system.md')],{cwd,env:e,windowsHide:true})}catch{return json({error:'Could not start omp.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     let ready;const hello=new Promise(r=>ready=r);
-    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},effort:String(b.effort||''),ctx,problem:'',over:false,hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
+    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
     runs.set(token,run);run.send({run:run.id,...(b.before?{before:b.before}:{})});
     let n=0,said='',lastMsg='',err='',sid='';const waits=new Map(),put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')};
     const call=(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})});
@@ -223,7 +233,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
       end({done:true});
     }catch(e){end({error:run.problem||e.message})}
   }
-  return {turn,answer,share:{runs,allow,inside,hidden:HIDDEN,gate},allowed:(cwd,remove)=>allow.list(cwd,remove),
+  return {turn,answer,share:{runs,allow,inside,hidden:HIDDEN,gate,meter},allowed:(cwd,remove)=>allow.list(cwd,remove),
     // Every command that is not risky runs without a question. What is asked at this moment is answered with it.
     session(off){if(off){sessionEvery.clear();for(const r of runs.values())r.every=false}return sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
     every(on){const now=allow.every(on);if(on===true)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};

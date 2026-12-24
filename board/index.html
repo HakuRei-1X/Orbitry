@@ -137,8 +137,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .codex .m.user .bub { font-family: var(--sans); }
 :root { --acc: var(--wall-acc, 157,179,212); --tint: 0%; --canvas-bg: color-mix(in srgb, rgb(var(--acc)) var(--tint), #121317); --canvas-bar: color-mix(in srgb, rgb(var(--acc)) calc(var(--tint) + 3%), #16171b); }
 /* A wallpaper's colour comes first, then the season's. A colour picked in Colors wins over both. */
-html[data-theme=winter] { --acc: var(--wall-acc, 147,204,236); --tint: 6%; } html[data-theme=spring] { --acc: var(--wall-acc, 143,212,176); --tint: 6%; }
-html[data-theme=summer] { --acc: var(--wall-acc, 98,206,199); --tint: 6%; } html[data-theme=autumn] { --acc: var(--wall-acc, 232,158,108); --tint: 6%; }
+html[data-theme=winter] { --acc: var(--wall-acc, 196,204,218); --tint: 6%; } html[data-theme=spring] { --acc: var(--wall-acc, 143,212,176); --tint: 6%; }
+html[data-theme=summer] { --acc: var(--wall-acc, 240,176,104); --tint: 6%; } html[data-theme=autumn] { --acc: var(--wall-acc, 232,158,108); --tint: 6%; }
 html:not([data-theme=dark]) .pop { background: color-mix(in srgb, rgb(var(--acc)) 6%, rgba(30,30,34,.97)); }
 .codex { --mine: 140,175,235; } .claude { --mine: 232,132,95; }
 .codex, .claude { --mix: color-mix(in srgb, rgb(var(--acc)) 65%, rgb(var(--mine)) 35%);
@@ -1520,7 +1520,7 @@ function anchorPop(anchor,above=false){
 new ResizeObserver(positionPop).observe($('#pop'));
 window.addEventListener('resize',positionPop);
 const CAT_COLORS = { 'System tools': '#3b82f6', 'MCP tools': '#f97316', 'System prompt': '#10b981', 'Messages': '#9ca3af', 'Skills': '#a1a1aa', 'Memory files': '#71717a', 'Custom agents': '#6b7280', 'Autocompact buffer': '#52525b', 'Free space': '#2a2a30', 'Cached input': '#3b82f6', 'New input': '#10b981', 'Reasoning': '#a78bfa', 'Output': '#f97316' };
-const catColor = n => CAT_COLORS[n] || (/deferred/i.test(n) ? '#3f3f46' : '#77b9ba');
+const catColor = n => CAT_COLORS[n] || (/deferred/i.test(n) ? '#3f3f46' : '#a1a1aa');
 function openCtx(k, anchor) {
   if (popFor === k) return closeCtx();
   popFor = k; const r = anchor.getBoundingClientRect(); const pop = $('#pop');
@@ -1710,7 +1710,7 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
         summer:'<path d="M6 0Q6.4 5.7 12 6Q6.6 6.3 6 12Q5.6 6.3 0 6Q5.6 5.7 6 0" fill="currentColor"/>',
         autumn:'<path d="M1 10L0 5L3 6L4 1L7 4L11 0L10 5L12 6L8 9L9 11Z" fill="currentColor"/><path d="M0 12L8 5" stroke="#9b532c" stroke-width=".8"/>'
       }[season];
-      const colors={winter:['#d9edff','#b1d6f1'],spring:['#ffafbf','#ffd3da'],summer:['#fff0ae','#8cebe8'],autumn:['#eb9657','#fcbe66','#d47849']}[season];
+      const colors={winter:['#d9edff','#b1d6f1'],spring:['#ffafbf','#ffd3da'],summer:['#fff0ae','#ffc27a'],autumn:['#eb9657','#fcbe66','#d47849']}[season];
       const n=(season==='winter'?15:8)*1.5;
       const particles=Array.from({length:Math.round(n)},(_,i)=>{
         const k=1+i+index*17, at=3+((i*.618+index*.27)%1)*91;
@@ -2043,7 +2043,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    if(prefs.mono&&known(prefs.mono))css.setProperty('--mono',family(prefs.mono)+',Consolas,monospace');else css.removeProperty('--mono');
    css.setProperty('--chat-size',(Number(prefs.size)||15)+'px');
    css.setProperty('--chat-height',Number(prefs.spacing)||1.6);
-   const accent=/^#[\da-f]{6}$/i.test(prefs.accent)?readable(prefs.accent):'';
+   const accent=/^#[\da-f]{6}$/i.test(prefs.accent)&&prefs.accent.toLowerCase()!=='#6fd3cc'?readable(prefs.accent):'';
    const rgb=c=>c.slice(1).match(/../g).map(x=>parseInt(x,16)).join(',');
    const color=/^#[\da-f]{6}$/i.test(prefs.pointer)?prefs.pointer:themeHex();
    const size=Number(prefs.width)||32;
@@ -2127,7 +2127,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    };
  }
  // ---------- accent ----------
- const SWATCH=[['Sky','#7cc4ff'],['Periwinkle','#9aa8ff'],['Violet','#b79cff'],['Orchid','#e09bf2'],['Rose','#ff9fc1'],['Coral','#ff9484'],['Peach','#ffb27d'],['Gold','#f2c46d'],['Lime','#c2dd76'],['Mint','#84ddb0'],['Teal','#6fd3cc'],['Silver','#c9ced8']];
+ const SWATCH=[['Sky','#7cc4ff'],['Periwinkle','#9aa8ff'],['Violet','#b79cff'],['Orchid','#e09bf2'],['Rose','#ff9fc1'],['Coral','#ff9484'],['Peach','#ffb27d'],['Gold','#f2c46d'],['Lime','#c2dd76'],['Mint','#84ddb0'],['Orange','#ff9a4d'],['Silver','#c9ced8']];
  function accentView(){
    const now=()=>/^#[\da-f]{6}$/i.test(prefs.accent)?prefs.accent.toLowerCase():'',box=el(main,'div');box.className='acBox';
    const auto=el(box,'button');auto.type='button';auto.className='acAuto';auto.innerHTML='<i></i><span><b>Automatic</b><small>Follows your wallpaper or season</small></span>';

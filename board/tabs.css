@@ -168,7 +168,7 @@ html:not(.inTab) #tabPage{display:none}
 .live #app #tabPage :is(.cxComposer,.cxPaneForm){background:rgba(18,19,23,.67)}
 .live #app #tabPage :is(.cxCol,.cxPaneCol,.cxDockCol,.cxHead,.cxPane>header){text-shadow:0 1px 2px #000a}
 .live #app #tabPage .cxMsg .md{color:#fafafa}
-.live #app #tabPage :is(.cxMain,.cxPane):focus-within{border-color:rgba(var(--wall-acc,161,180,203),.6)}
+.live #app #tabPage :is(.cxMain,.cxPane):focus-within{border-color:rgba(var(--wall-acc,200,201,206),.6)}
 @media(max-width:1250px){#app #tabPage.panel:not(.logOff,.noChat,.sideOff){grid-template-columns:var(--side-w,220px) minmax(0,1fr) var(--dock-w,minmax(300px,30%))}#app #tabPage.panel:is(.logOff,.noChat):not(.sideOff){grid-template-columns:var(--side-w,220px) minmax(0,1fr)}}
 
 /* Two layouts, one frame: chat list | conversation (Unified) or a pane per model (Split) | group chat,

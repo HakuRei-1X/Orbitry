@@ -1,6 +1,6 @@
 // Extra models: one-off answers from any Claude or Codex model next to the two main agents. With a project folder they can work in it.
-import {randomBytes} from 'node:crypto';
-// No tools, no files, no saved session: each answer is a fresh process that only sees the transcript the board sends.
+import {randomBytes,randomUUID} from 'node:crypto';
+// Each answer is its own process. With tools it can go on from its own earlier session (b.session), so it does not look everything up again.
 import {ABOUT} from './team.mjs';
 import {thinkArgs} from './providers.mjs';
 import readline from 'node:readline';
@@ -25,6 +25,7 @@ import {claudeLock} from './private.mjs';
 const LOCAL_TOOLS='Read,Grep,Glob';
 // A team builder may also edit files, and every role may run commands. Tandem's gate decides about each of them.
 const BUILD_TOOLS='Read,Grep,Glob,Edit,Write';
+export const ENOUGH='The user\'s token limit for this reply is reached. Use no more tools. Answer now with what you have, and say plainly what is not done yet.';
 export const FAILED='Too many steps in a row failed, so it was stopped.';
 // Small models can also try one broken step after another. Ten failures without a single success is stuck too.
 export const failWatch=(limit=10)=>{let n=0;return ok=>(n=ok===false?n+1:0)>=limit};
@@ -34,12 +35,17 @@ export const extrasBusy=()=>running.size>0;
 const LEVELS=['read','edit','ask'],mayOf=(b,local)=>b.role?b.look===true?'read':b.role==='builder'?'edit':'check':LEVELS.includes(b.tools)?b.tools:local?'read':'';
 // Claude asks through its own input and output before it edits or runs anything, and the harness's gate decides.
 const gated=(b,local)=>b.provider==='claude'&&['edit','ask','check'].includes(mayOf(b,local));
-export function extraArgs(provider,model,local='',role='',pictures=[],may='',effort=''){
+export function extraArgs(provider,model,local='',role='',pictures=[],may='',effort='',keep=null){
+  // keep: {id,resume} saves this session under that id, or goes on with it. Without it nothing is saved.
+  const saved=!keep?['--no-session-persistence']:keep.resume?['--resume',keep.id]:['--session-id',keep.id];
   const hard=!local&&/^(minimal|low|medium|high|xhigh|max|ultra)$/.test(effort)?effort:'',claudeHard=hard?['--effort',hard]:[];
-  if(provider==='claude'&&['edit','ask','check'].includes(may))return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...claudeHard,'--input-format','stream-json','--permission-prompt-tool','stdio','--permission-mode','default','--model',local||model,'--tools',(may==='check'?LOCAL_TOOLS:BUILD_TOOLS)+',Bash','--no-session-persistence','--strict-mcp-config',...claudeLock()];
+  if(provider==='claude'&&['edit','ask','check'].includes(may))return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...claudeHard,'--input-format','stream-json','--permission-prompt-tool','stdio','--permission-mode','default','--model',local||model,'--tools',(may==='check'?LOCAL_TOOLS:BUILD_TOOLS)+',Bash',...saved,'--strict-mcp-config',...claudeLock()];
   if(may==='read')role='auditor';
-  if(provider==='claude')return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...claudeHard,...(pictures.length?['--input-format','stream-json']:[]),'--model',local||model,'--tools',role==='builder'?BUILD_TOOLS:local||role?LOCAL_TOOLS:'',...(local||role?['--allowedTools',LOCAL_TOOLS]:[]),...(role==='builder'?['--permission-mode','acceptEdits']:[]),'--no-session-persistence','--strict-mcp-config',...(local||role?claudeLock():[])];
-  return ['exec','--json','--ephemeral','--skip-git-repo-check','--sandbox',role==='builder'||may==='edit'?'workspace-write':'read-only','-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),...(hard?['-c','model_reasoning_effort='+hard]:[]),'-m',model,'-'];
+  if(provider==='claude')return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...claudeHard,...(pictures.length||keep?.live?['--input-format','stream-json']:[]),'--model',local||model,'--tools',role==='builder'?BUILD_TOOLS:local||role?LOCAL_TOOLS:'',...(local||role?['--allowedTools',LOCAL_TOOLS]:[]),...(role==='builder'?['--permission-mode','acceptEdits']:[]),...saved,'--strict-mcp-config',...(local||role?claudeLock():[])];
+  const box=role==='builder'||may==='edit'?'workspace-write':'read-only';
+  // Going on with a session has no --sandbox of its own, so the same setting is passed as config.
+  if(keep?.resume)return ['exec','resume','--json','--skip-git-repo-check','-c','sandbox_mode="'+box+'"','-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),...(hard?['-c','model_reasoning_effort='+hard]:[]),'-m',model,keep.id,'-'];
+  return ['exec','--json',...(keep?[]:['--ephemeral']),'--skip-git-repo-check','--sandbox',box,'-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),...(hard?['-c','model_reasoning_effort='+hard]:[]),'-m',model,'-'];
 }
 // Text pieces from one JSON line of either CLI: {delta} while streaming, {final} when the answer is complete.
 // How much of its context a one-step reply used. Replies with several steps add up, so those are not shown.
@@ -52,7 +58,7 @@ export function extraEvent(provider,o){
     if(o.type==='stream_event'&&o.event?.type==='content_block_delta'&&o.event.delta?.type==='text_delta')return {delta:o.event.delta.text};
     if(o.type==='stream_event'&&o.event?.delta?.type==='thinking_delta')return {think:String(o.event.delta.thinking||'')};
     if(o.type==='stream_event'&&o.event?.type==='content_block_start'&&o.event.content_block?.type==='thinking')return {think:'\n\n'};
-    if(o.type==='result')return o.is_error?{error:String(o.result||'Claude could not answer.')}:{final:String(o.result??''),ctx:claudeCtx(o),use:o.usage&&{in:(o.usage.input_tokens||0)+(o.usage.cache_read_input_tokens||0)+(o.usage.cache_creation_input_tokens||0),out:o.usage.output_tokens||0}};
+    if(o.type==='result')return o.is_error?{error:String(o.result||(Array.isArray(o.errors)&&o.errors.join(' '))||'Claude could not answer.')}:{final:String(o.result??''),ctx:claudeCtx(o),use:o.usage&&{in:(o.usage.input_tokens||0)+(o.usage.cache_read_input_tokens||0)+(o.usage.cache_creation_input_tokens||0),out:o.usage.output_tokens||0,cached:o.usage.cache_read_input_tokens||0}};
     return null;
   }
   const item=o.item||o.msg;
@@ -121,7 +127,7 @@ export function extraSteps(provider,o){
   if(o.type==='item.completed')out.push({stepDone:{id,ok:i.status!=='failed'}});
   return out;
 }
-export function extraPrompt(b,local=''){
+export function extraPrompt(b,local='',again=false){
   const max=Number.isFinite(b.max)&&b.max>0?Math.min(b.max,2e6):0; // The user's own context size, in tokens.
   const lines=(Array.isArray(b.transcript)?b.transcript:[]).slice(max?-2000:-24)
     .filter(m=>m&&typeof m.who==='string'&&typeof m.text==='string').map(m=>m.who.slice(0,40)+': '+m.text.slice(0,max?200000:4000));
@@ -134,11 +140,13 @@ export function extraPrompt(b,local=''){
   const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='check'&&b.provider==='claude'?' You can read and search files in the current project folder and run commands (the user is asked first when a command does more than look). Use commands to check facts, for example git, tests or a build, instead of guessing or telling the user to do it. Do not change files.]'
     :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet')+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.]'
     :(may==='read'||may==='check')&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
-  return [ABOUT,typeof b.notes==='string'?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
-    context?'[Conversation so far]\n'+context+'\n[End of conversation]':'',
+  return [again?'':ABOUT,typeof b.notes==='string'?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
+    context?(again?'[New in the conversation since your last reply]\n':'[Conversation so far]\n')+context+'\n[End of conversation]':'',
+    again&&Array.isArray(b.moved)&&b.moved.length?'[Files changed since your last reply. Read them again before you rely on them]\n'+b.moved.filter(x=>typeof x==='string').slice(0,40).map(x=>x.slice(0,200)).join('\n'):'',
     (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)].filter(Boolean).join('\n\n');
 }
 
+const using=new Set(); // Saved sessions somebody is answering in right now. Two at once would mix them up.
 export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[],share}){
   if(!['claude','codex'].includes(b.provider)||typeof b.model!=='string'||!MODEL.test(b.model))return json({error:'Choose a Claude or Codex model.'},400);
   if(typeof b.text!=='string'||!b.text.trim())return json({error:'Empty message.'},400);
@@ -146,14 +154,20 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   if(local&&b.provider!=='claude')return json({error:'Local agents run on Claude Code.'},400);
   if(running.size>=6)return json({error:'Too many extra answers at once.'},429);
   const exe=b.provider==='claude'?cfg.claude_exe:cfg.codex_exe;
-  let p;try{p=spawn(exe,extraArgs(b.provider,b.model,local,b.role,pictures,mayOf(b,local),b.effort),{cwd,env,windowsHide:true})}catch{return json({error:'Could not start '+b.provider+'.'},500)}
-  running.add(p);
+  const may=mayOf(b,local),old=/^[0-9a-f-]{36}$/i.test(b.session||'')&&!using.has(b.session)?b.session:'',keeps=b.keep===true&&!local&&!!may;
+  // The limit pauses Claude before its next step. Codex cannot be asked in the middle of a reply.
+  const limit=b.provider==='claude'&&!local&&may&&+b.limit>=1000?+b.limit:0;
+  const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit}:null;
+  let keep=session(!!old),p;const begin=()=>spawn(exe,extraArgs(b.provider,b.model,local,b.role,pictures,may,b.effort,keep),{cwd,env,windowsHide:true});
+  try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
+  running.add(p);if(keep)using.add(keep.id);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
   const send=o=>{if(!res.writableEnded)res.write('data: '+JSON.stringify(o)+'\n\n')};
   let done=false,text='',err='';const asks=gated(b,local)&&!!share,token=randomBytes(24).toString('hex');
   // The same questions, answers and saved permissions as the connected models have.
   const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
-  if(asks)share.runs.set(token,run);if(asks||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
+  const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0}});
+  if(asks||meter)share.runs.set(token,run);if(asks||meter||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
   const over=()=>{run.over=true;for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
   const finish=o=>{if(done)return;done=true;over();send(o);res.end()};
   async function permit(o){
@@ -163,32 +177,56 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     const {run_in_background,...put}=i;
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:g.allow?{behavior:'allow',updatedInput:put}:{behavior:'deny',message:g.reason||'Not allowed.'}}})+'\n');
   }
+  // Every step passes here first when there is a limit.
+  async function step(o){
+    const go=await meter(run);
+    if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:go?{}:{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:ENOUGH}}}})+'\n');
+  }
   const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch(),failing=failWatch();
   res.once('close',()=>{over();if(!done)stop()});
   const mins=asks?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
+  const listen=()=>{
+  const live=asks||!!meter;let steps=0,making='',beat=0;
   p.on('error',()=>finish({error:'Could not start '+b.provider+'.'}));
-  p.stdin.on('error',()=>{});const prompt=extraPrompt(b,local);
+  p.stdin.on('error',()=>{});const prompt=keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
+  if(meter)p.stdin.write(JSON.stringify({type:'control_request',request_id:'limit',request:{subtype:'initialize',hooks:{PreToolUse:[{matcher:null,hookCallbackIds:['limit'],timeout:3600}]}}})+'\n');
   // Claude takes pictures inside the message, Codex as files on its command line.
-  p.stdin[asks?'write':'end'](b.provider==='claude'&&(pictures.length||asks)?JSON.stringify({type:'user',message:{role:'user',content:[...(pictures.length?b.images:[]).map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
+  p.stdin[live?'write':'end'](b.provider==='claude'&&(pictures.length||live)?JSON.stringify({type:'user',message:{role:'user',content:[...(pictures.length?b.images:[]).map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
   p.stderr.on('data',d=>{err=(err+d).slice(-600)});
   readline.createInterface({input:p.stdout}).on('line',l=>{
     let o;try{o=JSON.parse(l)}catch{return}
-    if(asks&&o.type==='control_request')return void permit(o).catch(()=>stop());
-    if(asks&&o.type==='result')p.stdin.end();
+    if(live&&o.type==='control_request')return void (o.request?.subtype==='hook_callback'?step(o):permit(o)).catch(()=>stop());
+    if(live&&o.type==='result')p.stdin.end();
+    if(keep&&(o.type==='thread.started'||o.type==='system'&&o.subtype==='init')){const id=o.thread_id||o.session_id;if(/^[0-9a-f-]{36}$/i.test(id||'')){using.delete(keep.id);using.add(keep.id=id);send({session:id})}}
+    count(o);
+    // Writing a long edit takes a while. Say so, or it looks as if nothing happens.
+    if(o.event?.type==='content_block_start')making=o.event.content_block?.type==='tool_use'?String(o.event.content_block.name).slice(0,30):'';
+    if(making&&(o.event?.type==='content_block_start'||o.event?.delta?.type==='input_json_delta'&&Date.now()-beat>1500)){beat=Date.now();send({making})}
     if(o.type==='stream_event'&&o.event?.type==='message_start'&&text&&!text.endsWith('\n\n')){text+='\n\n';send({delta:'\n\n'})}
-    for(const x of extraSteps(b.provider,o)){const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
+    for(const x of extraSteps(b.provider,o)){steps++;const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
     const e=extraEvent(b.provider,o);if(!e)return;
-    if(e.ctx&&!local)send({ctx:e.ctx});
     if(e.use)send({use:e.use});
+    if(!local&&(e.ctx||e.use&&run.last)){const size=Math.max(0,...Object.values(o.modelUsage||{}).map(x=>+x?.contextWindow||0));send({ctx:e.ctx||{used:run.last+(run.lastOut||0),size}})}
     if(e.think!==undefined)send({think:e.think});
     else if(e.delta){text+=e.delta;send({delta:e.delta})}
     else if(e.snapshot&&e.snapshot.startsWith(text)&&e.snapshot.length>text.length){send({delta:e.snapshot.slice(text.length)});text=e.snapshot}
     else if(e.final!==undefined){if(e.final.startsWith(text)&&e.final.length>text.length)send({delta:e.final.slice(text.length)});text=e.final.length>=text.length?e.final:text}
     else if(e.error)err=e.error;
   });
-  p.on('close',code=>{clearTimeout(timer);running.delete(p);
+  p.on('close',code=>{running.delete(p);if(keep)using.delete(keep.id);
+    // The saved session is gone or cannot be used: start over with the whole conversation.
+    if(!done&&keep?.resume&&!text.trim()&&!steps&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);using.add(keep.id);return listen()}
+    clearTimeout(timer);
     if(text.trim())finish({done:true,text:text.trim()});
     else finish({error:(err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code).slice(0,300)})});
+  };
+  // What this reply has used so far. Each step sends the conversation again, so it adds up.
+  function count(o){
+    const e=o.type==='stream_event'?o.event:null,u=e?.type==='message_start'?e.message?.usage:null;
+    if(u){const all=(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0);run.use.in+=all;run.use.cached+=u.cache_read_input_tokens||0;run.last=all;if(!local&&all)send({use:{...run.use}})}
+    if(e?.type==='message_delta'&&e.usage?.output_tokens){run.lastOut=e.usage.output_tokens;run.use.out+=e.usage.output_tokens}
+  }
+  listen();
 }
 export function stopExtras(kill){for(const p of running)kill(p)}

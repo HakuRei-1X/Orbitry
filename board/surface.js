@@ -118,6 +118,7 @@
   // A small stratified sample avoids a GPU readback on live scenes.
   let nextSample=0, samples=0;
   video.crossOrigin=photo.crossOrigin='anonymous';
+  const GREY='200,201,206';
   function wallColor(pixels,w,h,bgra){
     const bins=new Map();
     for(let y=0;y<18;y++)for(let x=0;x<32;x++){
@@ -132,10 +133,13 @@
       v[0]+=weight;v[1]+=r*weight;v[2]+=g*weight;v[3]+=b*weight;
       bins.set(key,v);
     }
-    const best=[...bins.values()].sort((a,b)=>b[0]-a[0])[0];
-    if(!best)return '161,180,203';
-    const rgb=best.slice(1),lo=Math.min(...rgb),hi=Math.max(...rgb);
-    return rgb.map(c=>Math.round(144+98*(c-lo)/(hi-lo))).join(',');
+    // The strongest colour that is not cyan, as strong as it really is in the picture. A nearly grey picture gives grey.
+    const list=[...bins.values()].map(v=>({n:v[0],rgb:v.slice(1).map(c=>c/v[0])})),all=list.reduce((n,x)=>n+x.n,0);
+    const span=c=>Math.max(...c)-Math.min(...c),hueOf=([r,g,b])=>{const hi=Math.max(r,g,b),d=span([r,g,b])||1;return 60*((hi===r?(g-b)/d:hi===g?2+(b-r)/d:4+(r-g)/d)+6)%360};
+    const best=list.filter(x=>{const h=hueOf(x.rgb);return h<150||h>208}).sort((a,b)=>b.n-a.n)[0];
+    if(!best||all<6||best.n<all*.12)return GREY;
+    const lo=Math.min(...best.rgb),d=span(best.rgb),s=d/Math.max(...best.rgb);if(s<.18)return GREY;
+    const top=242,low=top-98*Math.min(1,s*1.6);return best.rgb.map(c=>Math.round(low+(top-low)*(c-lo)/d)).join(',');
   }
   function sampleWall(source,plane,w=canvas.width,h=canvas.height){
     if(samples>=2||performance.now()<nextSample)return;
@@ -151,7 +155,7 @@
       }
       root.style.setProperty('--wall-acc',color);
       if(color!==window.__lastAcc)post('/wallacc',{rgb:color}).then(r=>{if(r.ok)window.__lastAcc=color;}).catch(()=>{});
-    }catch{root.style.setProperty('--wall-acc','161,180,203');}
+    }catch{root.style.setProperty('--wall-acc',GREY);}
   }
   function paintFrame(d){
     if(!stream||stream.key!==d.stream)return;

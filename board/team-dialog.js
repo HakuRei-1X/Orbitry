@@ -46,15 +46,23 @@
       box.append(a,row(el('small','','Used in every chat with a team.'),r));return box;
     });
   }
-  function skillsFold(n,E,phase,picked,lock){
-    return fold(n,'skills','Skills',()=>{
+  function skillsFold(n,E,phase,picked,lock,whose=''){
+    return fold(n,'skills'+(whose&&phase),'Skills'+(whose&&' of '+whose)+(picked.length?' ('+picked.length+')':''),()=>{
       const box=el('div','tnText');
       if(!skillList){box.append(el('small','','Loading…'));if(!askingSkills){askingSkills=true;E.skillsList().then(r=>{skillList=r}).catch(()=>{}).finally(()=>{askingSkills=false;n.sig='';n.again()})}return box}
       const have=new Set(picked||[]);
       for(const s of skillList){const c=check(have.has(s.name),s.name+(s.description?' — '+s.description:''),v=>E.setSkills(phase,v?[...have,s.name]:[...have].filter(x=>x!==s.name)));c.firstChild.disabled=lock;box.append(c)}
-      if(!skillList.length)box.append(el('small','','No skills yet. Create one with "Skill from this work" in the Summary node.'));
-      box.append(el('small','','The checked skills are added to this phase\'s instructions in every team run.'));
+      if(!skillList.length)box.append(el('small','','No skills yet.'));
+      const add=btn('tnSmall','+ New skill',()=>E.skillWork(name=>{skillList=null;E.setSkills(phase,[...new Set([...have,name])])}),'Write a skill and give it to this agent');add.disabled=lock;
+      box.append(row(el('small','','Only this agent gets the checked skills.'),add));
       return box;
+    });
+  }
+  function memoryFold(n,E,t,k,label,lock,whose=''){
+    const text=t.team.memory?.[k]||'';
+    return fold(n,'memory'+(whose&&k),'Memory'+(whose&&' of '+whose)+(text?' (on)':''),()=>{
+      const box=el('div','tnText'),a=area(text,'What should '+label+' always remember?',v=>E.setMemory(k,v),'Memory of '+label);a.maxLength=4000;a.disabled=lock;
+      const c=check(!!t.team.learns?.[k],'It can add to this itself',v=>E.setLearns(k,v));c.firstChild.disabled=lock;box.append(a,c,el('small','','Only this agent gets it, in every run of this team.'));return box;
     });
   }
   function tasks(n,E,t,crew,lock,busy){
@@ -79,26 +87,27 @@
       const f=btn('tnFolder',E.folder||'Add a folder',b=>E.pickFolder(b),'Project folder');f.disabled=lock;
       return [row(el('b','','How they work'),seg),row(el('small','','Project folder'),f)];
     });
-    const step=s=>use('s:'+s.id,[s,P(by(s.who))],n=>{
+    const kit=(k,...more)=>[!!skillList,team.skills?.[k],team.memory?.[k],team.learns?.[k],...more];
+    const step=s=>use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>{
       const at=pickBox(s.when,WHEN,v=>E.step(s.id,{when:v}),'When '+s.name+' works');at.disabled=lock;
       const x=btn('tnX','',()=>E.step(s.id,null),'Remove '+s.name);x.innerHTML=X;x.disabled=lock;const files=check(!!s.edit,'May change files',v=>E.step(s.id,{edit:v}));files.firstChild.disabled=lock;
       return [row(name(s.name,'Helper',v=>E.step(s.id,{name:v||'Helper'}),lock),x),row(who(E,by(s.who),lock,a=>E.pick(a,[s.who],c=>E.step(s.id,{who:c.id},c))),at),
-        fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box})];
+        fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box}),skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],lock),memoryFold(n,E,t,'s:'+s.id,s.name,lock)];
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
     if(team){
-      const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,!!skillList,team.skills?.[k]],n=>{
+      const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,kit(k)],n=>{
         const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
-        return [row(name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock)];
+        return [row(name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock),memoryFold(n,E,t,k,names[k]||label,lock)];
       },parts.cards.get(k)||[])};
       steps('plan');
       if(!no.planner)core('planner',()=>{const c=check(team.approve!==false,'Show me the plan before building',v=>E.team(o=>{o.approve=v}));c.firstChild.disabled=lock;return c});
       steps('build');
       const crew=team.builders.map(by);
-      use('builder',[names.builder,crew.map(P),team.tasks,!!texts,!!skillList,team.skills?.builder],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
-        ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
+      use('builder',[names.builder,crew.map(P),team.tasks,!!texts,crew.map(m=>m&&kit('w:'+m.id))],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
+        ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{E.moveKit(v,'w:'+v.builders[i],'w:'+c.id);v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
         crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.addWorker(a));a.disabled=lock;return a})(),
-        tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock),skillsFold(n,E,'builder',team.skills?.builder||[],lock)],[parts.kan,...(parts.cards.get('builder')||[])]);
+        tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock),...crew.filter(Boolean).flatMap(m=>{const one=crew.length>1?m.label:'',k='w:'+m.id;return [skillsFold(n,E,k,team.skills?.[k]||[],lock,one),memoryFold(n,E,t,k,m.label,lock,one)]})],[parts.kan,...(parts.cards.get('builder')||[])]);
       steps('audit');
       if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??0),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
       steps('end');
