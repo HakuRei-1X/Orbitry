@@ -968,8 +968,8 @@
     const L=r.live,V=window.teamView,crowd=L.members,by=id=>crowd.find(m=>m.id===id),team=structuredClone(L.setup),lead=by(team.planner),audit=by(team.auditor),crew=team.builders.map(by);
     if(!teamOk(team,crowd))throw Error('Choose a model for every role in the Work tab first.');
     const checker=audit?.label||'The user',boss=lead&&!own;
-    const small=b=>b.kind!=='agent'&&(b.provider==='local'||isLocalAgent(b)),able=[...new Set(crew.map(b=>b.label+(isLocalAgent(b)?' (small model: one short, simple edit in one file; cannot run commands)':small(b)?' (small model: short, simple tasks)':'')))].join(', ');
-    // The worker the plan names gets the task, unless it cannot run the commands the task needs and somebody else can.
+    const small=b=>b.kind!=='agent'&&(b.provider==='local'||isLocalAgent(b)),able=[...new Set(crew.map(b=>b.label+(isLocalAgent(b)?' (small model: one short, simple edit in one file)':small(b)?' (small model: short, simple tasks)':'')))].join(', ');
+    // The worker the plan names gets the task, unless it is a small local model, the task needs commands and somebody else can take it.
     const RUNS=/\b(?:cargo|npm|npx|pnpm|yarn|pytest|dotnet|gradle|mvn|cmake|msbuild|powershell|start-process|go (?:test|build|run)|run (?:the |all )?(?:tests?|build|commands?))\b/i,hands=crew.filter(c=>!isLocalAgent(c));let dealt=0;
     const deal=list=>list.map(({worker,...x})=>{
       let who=worker&&crew.find(c=>sameName(c.label,worker.replace(/\s*\(.*$/,'').replace(/^@/,'')));
@@ -1241,9 +1241,9 @@
   // Work Tandem asks for itself (summaries, memory): only the prompt goes along, not the chat.
   const aside=m=>m.event==='recap'||m.event==='learn';
   async function askExtra(t,mem,m,ctl){
-    const local=isLocalAgent(mem),mode=own(mem)?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
+    const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):undefined,role:m.role,before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):undefined,role:m.role,look:!!m.role&&(mem.tools||t.tools)==='read',before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
@@ -1297,18 +1297,18 @@
   }
   // Qwen on this PC can answer fast or think first. The choice is kept per model.
   // ---------- real tools for local and connected models (harness.mjs) ----------
-  const TOOL_MODES={off:['Chat only','No files and no commands'],read:['Look only','Reads files in the project folder'],edit:['Can work','Edits files in the project folder. Asks before every command'],ask:['Asks first','Asks before every edit and every command']};
+  const TOOL_MODES={off:['Chat only','No files and no commands'],read:['Look only','Reads files in the project folder'],edit:['Can work','Edits files in the project folder. Asks before commands that do more than look'],ask:['Asks first','Asks before every edit, and before commands that do more than look']};
   let kit={ready:false,sizes:{}};
   const loadKit=async()=>{try{const d=await(await post('/harness',{action:'status'})).json();if(d.sizes){kit=d;if(showing())paintPage()}}catch{}};
   // A picked Claude or GPT model runs on its own program, which brings the tools.
   const own=m=>m.kind!=='agent'&&(m.provider==='claude'||m.provider==='codex');
   const toolable=m=>m.kind!=='agent'&&(m.provider==='cloud'||m.provider==='local'||own(m));
   // Connected models and local agents work by default. A plain local chat stays quick until you turn it on.
-  const oc=m=>m.provider==='cloud'&&String(m.model).startsWith('opencode:'),kitFor=m=>kit.ready||oc(m)||own(m); // OpenCode brings its own tools.
+  const oc=m=>m.provider==='cloud'&&String(m.model).startsWith('opencode:'),kitFor=m=>kit.ready||oc(m)||own(m)||isLocalAgent(m)&&!window.tandemGuide?.missing('claude'); // OpenCode brings its own tools.
   const toolMode=(t,mem)=>{if(!kitFor(mem)||!toolable(mem))return 'off';const want=mem.tools||t.tools;if(own(mem))return mem.provider==='codex'&&want==='ask'?'read':want||'edit';if(oc(mem))return want==='off'?'read':want||'edit';return isLocalAgent(mem)?(want&&want!=='off'?want:want?'read':'edit'):want||(mem.provider==='cloud'?'edit':'off')};
-  const works=(t,mem,m)=>!own(mem)&&(!!t.cwd||isLocalAgent(mem))&&!aside(m)&&!m.win&&!m.pics?.length&&(m.role?toolable(mem)&&kitFor(mem)&&(!isLocalAgent(mem)||!!window.tandemGuide?.missing('claude')):toolMode(t,mem)!=='off');
+  const works=(t,mem,m)=>!own(mem)&&(!!t.cwd||isLocalAgent(mem))&&!aside(m)&&!m.win&&!m.pics?.length&&(!isLocalAgent(mem)||kit.ready)&&(m.role?toolable(mem)&&kitFor(mem)&&(!isLocalAgent(mem)||!!window.tandemGuide?.missing('claude')):toolMode(t,mem)!=='off');
   async function askHarness(t,mem,m,ctl){
-    const mode=m.role==='builder'?'edit':m.role||m.look?'read':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
+    const mode=m.role==='builder'?'edit':m.look?'read':m.role?(mem.tools||t.tools)==='read'?'read':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
     const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,text:persona(mem,roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}

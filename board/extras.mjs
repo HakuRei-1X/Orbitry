@@ -23,15 +23,19 @@ export function stuckWatch(limit=6,window=30){
 import {claudeLock} from './private.mjs';
 // Local agents (model local:<id>) run Claude Code on the llama.cpp model with read-only file tools.
 const LOCAL_TOOLS='Read,Grep,Glob';
-// A team builder may also edit files. acceptEdits keeps those edits inside the project folder; it still cannot run commands.
+// A team builder may also edit files, and every role may run commands. Tandem's gate decides about each of them.
 const BUILD_TOOLS='Read,Grep,Glob,Edit,Write';
+export const FAILED='Too many steps in a row failed, so it was stopped.';
+// Small models can also try one broken step after another. Ten failures without a single success is stuck too.
+export const failWatch=(limit=10)=>{let n=0;return ok=>(n=ok===false?n+1:0)>=limit};
 export const extrasBusy=()=>running.size>0;
 // What a model may do. A team role decides first; without one the user's own choice (b.tools) counts. '' is chat only.
-const LEVELS=['read','edit','ask'],mayOf=(b,local)=>b.role==='builder'?'edit':b.role||local?'read':LEVELS.includes(b.tools)?b.tools:'';
+// 'check' looks and runs commands but edits nothing: planners and auditors, unless the user said Look only.
+const LEVELS=['read','edit','ask'],mayOf=(b,local)=>b.role==='builder'?'edit':b.role?b.look===true?'read':'check':LEVELS.includes(b.tools)?b.tools:local?'read':'';
 // Claude asks through its own input and output before it edits or runs anything, and the harness's gate decides.
-const gated=(b,local)=>b.provider==='claude'&&!local&&['edit','ask'].includes(mayOf(b,local));
+const gated=(b,local)=>b.provider==='claude'&&['edit','ask','check'].includes(mayOf(b,local));
 export function extraArgs(provider,model,local='',role='',pictures=[],may=''){
-  if(provider==='claude'&&!local&&(may==='edit'||may==='ask'))return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...thinkArgs(),'--input-format','stream-json','--permission-prompt-tool','stdio','--permission-mode','default','--model',model,'--tools',BUILD_TOOLS+',Bash','--no-session-persistence','--strict-mcp-config',...claudeLock()];
+  if(provider==='claude'&&['edit','ask','check'].includes(may))return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),'--input-format','stream-json','--permission-prompt-tool','stdio','--permission-mode','default','--model',local||model,'--tools',(may==='check'?LOCAL_TOOLS:BUILD_TOOLS)+',Bash','--no-session-persistence','--strict-mcp-config',...claudeLock()];
   if(!role&&may==='read')role='auditor';
   if(provider==='claude')return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...(pictures.length?['--input-format','stream-json']:[]),'--model',local||model,'--tools',role==='builder'?BUILD_TOOLS:local||role?LOCAL_TOOLS:'',...(local||role?['--allowedTools',LOCAL_TOOLS]:[]),...(role==='builder'?['--permission-mode','acceptEdits']:[]),'--no-session-persistence','--strict-mcp-config',...(local||role?claudeLock():[])];
   return ['exec','--json','--ephemeral','--skip-git-repo-check','--sandbox',role==='builder'||may==='edit'?'workspace-write':'read-only','-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),'-m',model,'-'];
@@ -126,9 +130,9 @@ export function extraPrompt(b,local=''){
   const others=(Array.isArray(b.members)?b.members:[]).map(x=>clean(x,90)).filter(x=>x&&x!==me).slice(0,12);
   const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name or @Role makes that member reply automatically, so do it only when you need their answer.')
     :'[You are '+model+', chatting with the user in Tandem. Answer the latest message directly.';
-  const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='edit'&&local?' You can read, search, edit and create files in the current project folder. You cannot run commands: leave those parts out and say so in your report. When you have what you need, make the edit instead of searching again.]'
-    :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked before each one)':' in a sandbox')+'. Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.]'
-    :may==='read'&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
+  const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='check'&&b.provider==='claude'?' You can read and search files in the current project folder and run commands (the user is asked first when a command does more than look). Use commands to check facts, for example git, tests or a build, instead of guessing or telling the user to do it. Do not change files.]'
+    :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet')+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.]'
+    :(may==='read'||may==='check')&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
   return [ABOUT,typeof b.notes==='string'?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
     context?'[Conversation so far]\n'+context+'\n[End of conversation]':'',
     (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)].filter(Boolean).join('\n\n');
@@ -158,7 +162,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     const {run_in_background,...put}=i;
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:g.allow?{behavior:'allow',updatedInput:put}:{behavior:'deny',message:g.reason||'Not allowed.'}}})+'\n');
   }
-  const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch();
+  const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch(),failing=failWatch();
   res.once('close',()=>{over();if(!done)stop()});
   const mins=asks?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
@@ -172,7 +176,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(asks&&o.type==='control_request')return void permit(o).catch(()=>stop());
     if(asks&&o.type==='result')p.stdin.end();
     if(o.type==='stream_event'&&o.event?.type==='message_start'&&text&&!text.endsWith('\n\n')){text+='\n\n';send({delta:'\n\n'})}
-    for(const x of extraSteps(b.provider,o)){const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}}
+    for(const x of extraSteps(b.provider,o)){const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
     const e=extraEvent(b.provider,o);if(!e)return;
     if(e.ctx&&!local)send({ctx:e.ctx});
     if(e.use)send({use:e.use});

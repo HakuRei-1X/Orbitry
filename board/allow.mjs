@@ -4,7 +4,7 @@
 import fs from 'node:fs';import path from 'node:path';
 
 const RISKY_WORDS=/(^|[\s;&|("'\/\\`{])(rm|unlink|rimraf|shred|truncate|dd|mkfs(?:\.\w+)?|del-cli|trash|eval|ssh|scp|psexec|clear-recyclebin|register-scheduledtask|chmod|chown|del|erase|rmdir|rd|remove-item|ri|format|format-volume|diskpart|shutdown|restart-computer|stop-computer|reg|takeown|icacls|cacls|sudo|runas|clear-content|bcdedit|vssadmin|wbadmin|cipher|schtasks|sc|net|netsh|wmic|taskkill|stop-process|kill|iex|invoke-expression|set-executionpolicy|set-mppreference|add-mppreference|start-process|new-service|set-service|set-itemproperty|new-itemproperty|remove-itemproperty|disable-computerrestore|mshta|rundll32|regsvr32|certutil|bitsadmin)(\.exe)?(?=$|[\s;&|)"'`}])/i;
-const RISKY_MORE=/\bgit\b(\s+-C\s+\S+)?(\s+-c\s+\S+)*\s+(push|reset|clean|rebase|checkout\s+--|restore|branch\s+-D|filter-branch|gc\s+--prune)|\b(npm|pnpm|yarn)\s+publish|\bgh\s+(release|repo\s+delete|pr\s+merge)|-(e|en|enc|encodedcommand)\s+[A-Za-z0-9+\/=]{20,}|\b(iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(iex|sh|bash|powershell|pwsh|cmd)|\b(HKLM|HKCU|HKEY_)|Defender|MpPreference|firewall|\b(set-content|out-file|move-item|mv)\b/i;
+const RISKY_MORE=/\bgit\b(\s+-C\s+\S+)?(\s+-c\s+\S+)*\s+(push|reset|clean|rebase|checkout\s+--|restore|branch\s+-D|filter-branch|gc\s+--prune)|\b(npm|pnpm|yarn)\s+publish|\bgh\s+(release(?!\s+(list|view)\b)|repo\s+delete|pr\s+merge)|-(e|en|enc|encodedcommand)\s+[A-Za-z0-9+\/=]{20,}|\b(iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(iex|sh|bash|powershell|pwsh|cmd)|\b(HKLM|HKCU|HKEY_)|Defender|MpPreference|firewall|\b(set-content|out-file|move-item|mv)\b/i;
 // Other ways to delete or overwrite, code that deletes, and text that is decoded or piped into something that runs it.
 const RISKY_CODE=/\bfind\b.*\s-(delete|exec|execdir|ok)\b|\brobocopy\b.*\/(mir|purge|move|mov)\b|\bxargs\b|\bgit\b.*\b(stash\s+(drop|clear)|checkout\s+(-f|--force|\.)|switch\s+(-f|--force)|push)|\b(docker|podman)\b.*\b(rm|rmi|prune|down)\b|\b(kubectl|terraform|aws|az|gcloud)\b.*\b(delete|destroy|rm)\b|\bdrop\s+(table|database|schema)\b|(rmsync|rmdirsync|unlinksync|writefilesync|rmtree|removedirs|child_process|subprocess|fromcharcode|frombase64string)|\b(os\.(remove|unlink|rmdir|system|popen)|shutil\.move|pathlib|fs\.(rm|unlink|rmdir|writefile))\b|::(delete|move|writealltext|writeallbytes)\b|\.delete\(|base64\s+(-d|-D|--decode)|\|\s*(sudo\s+)?(ba|z|da)?sh\b|\|\s*(cmd|powershell|pwsh|node|python\d?|py|perl|ruby)(\.exe)?\s*(-\s*)?($|[;&|])/i;
 export const RISKY={test:c=>RISKY_WORDS.test(c)||RISKY_MORE.test(c)||RISKY_CODE.test(c)};
@@ -25,6 +25,30 @@ export function programs(cmd,cwd=''){
   }
   return out.size?[...out]:null;
 }
+// Commands that only look, inside the project, run without a question. Everything that is not plainly on this list still asks.
+const LOOKS={git:/^(status|diff|log|show|blame|rev-parse|ls-files|describe|branch( (-a|-v|-vv|-r|--list|--show-current))*|remote( -v)?|tag( -l)?)$/,plain:/^(ls|pwd|cat|head|tail|wc)$/,version:/^(node|npm|git|python|cargo|rustc|dotnet|java)$/};
+// Settings of a repository can make "git status" start another program. Then git asks like everything else.
+function quietGit(cwd){
+  for(let d=path.resolve(cwd);;){const g=path.join(d,'.git');let s;try{s=fs.statSync(g)}catch{}
+    if(s){if(!s.isDirectory())return false;try{return !/fsmonitor|external|textconv|pager|include|hookspath|\bclean\b|smudge|process|alias|program|sshcommand|promisor|partialclone|worktreeconfig/i.test(fs.readFileSync(path.join(g,'config'),'utf8'))}catch{return false}}
+    const up=path.dirname(d);if(up===d)return false;d=up}
+}
+export function looks(cmd,cwd){
+  // Models often start with "cd <this project> &&".
+  const go=/^\s*cd\s+("([^"]+)"|'([^']+)'|([^\s"']+))\s*&&\s*/.exec(String(cmd||''));if(go){const to=(go[2]||go[3]||go[4]).replace(/^\/([a-z])\//i,'$1:/');if(/^[a-z]:/i.test(to)&&path.resolve(to).toLowerCase()===path.resolve(cwd).toLowerCase())cmd=cmd.slice(go[0].length)}
+  if(!programs(cmd,cwd)||/["'*?\[\]~#!]/.test(cmd))return false;let root;try{root=fs.realpathSync.native(cwd).toLowerCase()}catch{return false}
+  // A link inside the project must not lead out of it.
+  const here=a=>{try{const p=fs.realpathSync.native(path.resolve(cwd,a)).toLowerCase();return p===root||p.startsWith(root.endsWith(path.sep)?root:root+path.sep)}catch{return false}};
+  return cmd.split(/&&|\|\||[;|]/).every(part=>{
+    if(part.includes('&'))return false;const [p,...w]=part.trim().split(/\s+/),flags=w.filter(x=>x.startsWith('-')),names=w.filter(x=>!x.startsWith('-'));
+    if(LOOKS.version.test(p)&&w.length===1&&w[0]==='--version')return true;
+    if(LOOKS.plain.test(p))return !flags.some(x=>/^(-[a-zA-Z]*[fF]|--(follow|retry|files0-from))/.test(x))&&names.every(x=>/^\d+$/.test(x)&&/^(head|tail)$/.test(p)||here(x));
+    if(p==='git'&&w[0]==='--no-pager'){w.shift();flags.shift()}
+    // Only options known to look: git also takes shortened ones, and some write a file or start a program.
+    if(p!=='git'||!w.length||!flags.every(x=>/^(-\d+|-[nabpsuwvr]|-sb|-vv|--|--(stat|shortstat|numstat|oneline|short|porcelain|cached|staged|name-only|name-status|graph|all|list|show-current|decorate|no-color|abbrev-ref|show-toplevel|tags|branch|no-patch|patch|merges|no-merges|follow|(since|until|author|grep|max-count|unified)=[\w.:\/-]+))$/.test(x)))return false;
+    const whole=/^(branch|remote|tag)$/.test(w[0]);return LOOKS.git.test(whole?w.join(' '):w[0])&&quietGit(cwd);
+  });
+}
 export function createAllow(file){
   let all={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')all=v}catch{}
   const key=cwd=>path.resolve(cwd).toLowerCase(),word=(where,text)=>where+'\n'+text;
@@ -34,7 +58,7 @@ export function createAllow(file){
     every(on){if(typeof on==='boolean'){if(on)all['*']={every:true};else delete all['*'];save()}return all['*']?.every===true},
     // What the "Always" button would remember: programs, the exact words, or nothing for a risky command.
     offer(cwd,text){if(RISKY.test(text))return null;const p=programs(text,cwd);return p?{programs:p}:{exact:true}},
-    covers(cwd,where,text){if(RISKY.test(text))return false;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!where.startsWith('..')&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
+    covers(cwd,where,text){if(RISKY.test(text))return false;if(!where&&looks(text,cwd))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!where.startsWith('..')&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
     add(cwd,where,text){const o=this.offer(cwd,text);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
     list(cwd,remove){
       if(!cwd)return [];const r=of(cwd);

@@ -123,7 +123,7 @@
       const c=el('button','btn pmPc','Computer use…');c.type='button';c.onclick=e=>{e.stopPropagation();permissionMenu(m.provider,c,true)};
       r.append(el('p','',note),c);return r;
     }
-    if(window.tandemTabs.permits.team&&x.role)note='In a team its role decides: workers and roles that may change files edit the project, the others only read.';
+    if(window.tandemTabs.permits.team&&x.role)note='In a team its role decides: workers and roles that may change files edit the project, the others read and run commands with your OK.';
     else if(!x.can)note='Only talks here. In a team it can work on files.';
     else if(!x.ready){note='Needs the tools add-on before it can use files or commands.';const c=el('button','btn','Set it up');c.type='button';c.onclick=()=>window.showWelcome();h.append(c)}
     else{

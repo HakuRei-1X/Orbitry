@@ -2055,7 +2055,7 @@ const server = http.createServer(async (req, res) => {
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
       b.notes=b.aside===true?'':learned.note(folder);
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
-      if(b.role||ls||!b.cwd||b.aside===true)b.tools=undefined;
+      if(b.role||!b.cwd||b.aside===true)b.tools=undefined;
       if(!b.role)b.before=['edit','ask'].includes(b.tools)?await Promise.race([ckpt.snapshot(folder,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):undefined;
       return extraTurn(b,res,json,{share:harness.share,spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
     }
@@ -2124,7 +2124,7 @@ const server = http.createServer(async (req, res) => {
       if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
       // A checkpoint first, so Versions can bring the folder back.
       b.before=b.mode!=='read'?await Promise.race([ckpt.snapshot(cwd,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):null;
-      if(b.provider==='cloud'&&String(b.model).startsWith('opencode:'))return opencode.turn(b,res,json,{cwd,prompt,again,mode:['read','edit','ask'].includes(b.mode)?b.mode:'read'});
+      if(b.provider==='cloud'&&String(b.model).startsWith('opencode:'))return opencode.turn(b,res,json,{cwd,prompt,again,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'});
       return harness.turn(b,res,json,{cwd,prompt,again,localSpec:spec});
     }
     case '/learn': {

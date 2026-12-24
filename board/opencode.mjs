@@ -4,7 +4,7 @@ import fs from 'node:fs';import path from 'node:path';import readline from 'node
 import {closedCall,closed} from './private.mjs';
 export function createOpencode({exe,env,spawn,kill,about,home,share}){
   const {runs,allow,inside,hidden}=share;let known={at:0,models:[]},asking=null;
-  const rules=mode=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:'deny',webfetch:'ask',...(mode==='read'?{}:{edit:'ask',bash:'ask'})};
+  const rules=mode=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:'deny',webfetch:'ask',...(mode==='read'?{}:mode==='check'?{bash:'ask'}:{edit:'ask',bash:'ask'})};
   function open(cwd,mode){
     if(mode!=='chat'&&closed(cwd,{search:true,strict:true}))throw Error('This folder also holds private files. Choose a smaller project folder.');
     const permission=rules(mode),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
@@ -50,7 +50,7 @@ export function createOpencode({exe,env,spawn,kill,about,home,share}){
     c.on.end=m=>end({error:m});
     c.on.ask=async({toolCall:t={}})=>{
       const i=t.rawInput||{};let ask;if(run.over||closedCall(String(t.kind||''),{...i,path:i.filePath??i.path},{cwd:run.cwd||''}))return false;
-      if(t.kind==='execute'&&mode==='edit'||t.kind==='execute'&&mode==='ask'){if(typeof i.command!=='string'||!i.command)return false;ask={kind:'command',text:i.command,where:''}}
+      if(t.kind==='execute'&&['check','edit','ask'].includes(mode)){if(typeof i.command!=='string'||!i.command)return false;ask={kind:'command',text:i.command,where:''}}
       else if(t.kind==='edit'&&['edit','ask'].includes(mode)){
         const files=[...new Set([...(t.locations||[]).map(x=>x.path),...(t.content||[]).map(x=>x.path),i.filepath].filter(x=>typeof x==='string'&&x))].map(x=>path.resolve(cwd,x));
         if(!files.length||files.some(f=>!inside(cwd,f)||hidden.test(f.slice(cwd.length))))return false;
