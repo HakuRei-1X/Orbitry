@@ -2154,7 +2154,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const a=S.agents?.[c.k];if(!a)return;const v=agentView(c.k);
     const same=(el,html)=>{if(el.was!==html){el.was=html;el.innerHTML=html}};
     same($('.meters',c),v.meters);if(!c.full)return;
-    const st=$('.cxUseState',c);if(st.textContent!==v.state)st.textContent=v.state;st.style.color=v.color;c.classList.toggle('now',!!a.busy);
+    const st=$('.cxUseState',c);if(st.textContent!==v.state)st.textContent=v.state;st.style.color=v.color;c.classList.toggle('now',!!a.busy);c.classList.toggle('idle',v.state==='Idle');
     for(const f of ['model','effort']){const to=$('.'+f,c),[html,value]=v[f];same(to,html);to.hidden=!html;if(to.value!==value)to.value=value}
     Picks.sync(c);
     const permit=$('.cxUsePermit',c);permit.dataset.mode=v.mode;permit.title=v.permit;permit.setAttribute('aria-label',v.permit);
@@ -2184,7 +2184,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   }
   function paintEnd(c){
     const t=cur(),mem=c.mem,mini=c.classList.contains('mini'),e=mini?null:window.tandemConnect.endpoint(mem.model);c.hidden=!t||!mini&&!e;if(c.hidden)return;
-    const st=$('.cxUseState',c),now=t.msgs.findLast(m=>m.who===mem.id&&m.streaming),say=now?doing(now).replace(/^is /,'').replace(/^./,x=>x.toUpperCase()):'Idle';if(st.textContent!==say){st.textContent=say;st.title=say}c.classList.toggle('now',!!now);const mt=$('.meters',c),use=useMeters(t,mem);if(mt.was!==use){mt.was=use;mt.innerHTML=use}paintEffortBtn($('.cxEffort',c),mem);const ai=window.tandemAI?.of(mem);if(ai)c.style.setProperty('--ai',ai.rgb);c.classList.toggle('ask',!!now?.asks?.length);
+    const st=$('.cxUseState',c),now=t.msgs.findLast(m=>m.who===mem.id&&m.streaming),say=now?doing(now).replace(/^is /,'').replace(/^./,x=>x.toUpperCase()):'Idle';if(st.textContent!==say){st.textContent=say;st.title=say}c.classList.toggle('now',!!now);c.classList.toggle('idle',!now);const mt=$('.meters',c),use=useMeters(t,mem);if(mt.was!==use){mt.was=use;mt.innerHTML=use}paintEffortBtn($('.cxEffort',c),mem);const ai=window.tandemAI?.of(mem);if(ai)c.style.setProperty('--ai',ai.rgb);c.classList.toggle('ask',!!now?.asks?.length);
     if(mini){const r=$('.cxUseRing',c),h=ring(mem);if(r.was!==h){r.was=h;r.innerHTML=h}Picks.sync(c);return}
     const inUse=members(t).filter(m=>m.id!==mem.id&&m.model!==mem.model).map(m=>m.model),sel=$('.model',c),sig=JSON.stringify([e,inUse]);
     // Rebuilt only when something changed, so an open menu stays open.

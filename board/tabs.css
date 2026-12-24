@@ -475,6 +475,16 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 #tabPage:not(.useMore) .cxMain>.cxUseBar .meter>:not(.row){display:none}
 #tabPage.useMore .cxMain>.cxUseBar{max-height:300px}#tabPage.useMore .cxMain>.cxUseBar>.cxUse{padding-block:8px}
 @container(max-width:640px){#tabPage .cxMain>.cxUseBar>.cxUse{flex-wrap:wrap}#tabPage .cxMain>.cxUseBar .cxUse .cxUseName{flex:1 1 90px}#tabPage .cxMain>.cxUseBar .cxUse .cxUseState{flex:0 1 auto}#tabPage .cxMain>.cxUseBar .cxUse .meters{order:9;flex:1 0 100%;padding-bottom:4px}}
+/* Closed: all models on one slim line, each beside its own settings. Usage opens a row for each with its numbers. */
+#tabPage:not(.useMore) .cxMain>.cxUseBar{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;padding:3px 10px;max-height:104px;container-type:normal}
+#tabPage:is(.split,.noChat) .cxMain>.cxUseBar,#tabPage .cxMain>.cxUseBar[hidden]{display:none}
+#tabPage:not(.useMore) .cxMain>.cxUseBar>.cxUse{flex:0 1 auto;flex-wrap:nowrap;gap:2px;min-height:30px;padding:0 6px;border:0;overflow:visible}
+#tabPage:not(.useMore) .cxMain>.cxUseBar>.cxUse+.cxUse{border:0}
+#tabPage:not(.useMore) .cxMain>.cxUseBar .cxUse .meters,#tabPage:not(.useMore) .cxMain>.cxUseBar .cxUse.idle .cxUseState{display:none}
+#tabPage:not(.useMore) .cxMain>.cxUseBar .cxUse .cxUseName{flex:0 1 auto;margin-right:3px;font-size:13px}
+#tabPage:not(.useMore) .cxMain>.cxUseBar .cxUse .cxUseState{flex:0 1 auto;max-width:150px;margin-right:4px}
+#tabPage:not(.useMore) .cxMain>.cxUseBar .cxUse .cxUseTop .pk{min-width:0;padding:0 5px;border-color:transparent;background:none;color:var(--cx-dim)}
+#tabPage:not(.useMore) .cxMain>.cxUseBar .cxUse .cxUseTop .pk:hover{background:var(--cx-soft);color:var(--cx-text)}
 /* The buttons under a message come with the mouse or Tab. The last message always shows them. */
 @media(hover:hover){
   .cxMsg:not(:last-child):not(:hover):not(:focus-within) .xMeta button:not(.cxStopOne){opacity:0;pointer-events:none}
