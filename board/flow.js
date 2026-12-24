@@ -40,7 +40,7 @@
   const change=(fn,mem)=>{if(busy())return toast('Wait for this turn, or press Stop.');E().team(v=>{if(v.flow)fn(v.flow,v)},mem);draw()};
   function open(chat){
     t=chat;if(!t)return;if(t.mode!=='team'){if(busy())return toast('Wait for this turn, or press Stop.');if(!K().members(t).length)return toast('Choose a model for this chat first.');E().mode('team');if(t.mode!=='team')return}
-    if(!flow()){if(busy())return toast('Wait for this turn, or press Stop.');E().team(v=>{const x=from(v);v.flow=x.flow;for(const [id,k] of Object.entries(x.kits))for(const w of ['skills','memory','learns'])if(v[w]?.[k])v[w]['s:'+id]=structuredClone(v[w][k])})}
+    if(!flow()){if(busy())return toast('Wait for this turn, or press Stop.');E().team(v=>{const x=from(v);v.flow=x.flow;for(const [id,k] of Object.entries(x.kits))for(const w of ['skills','memory','learns','effort'])if(v[w]?.[k])v[w]['s:'+id]=structuredClone(v[w][k])})}
     else if(!flow().on)change(f=>{f.on=true});
     if(!flow())return;
     sel='';fitted=false;pg=window.tandemPage.open('flowPage','Flow',{sub:t.name,back:()=>{pg=null;clearInterval(timer);K().repaint()}});

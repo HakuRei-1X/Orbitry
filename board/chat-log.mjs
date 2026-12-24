@@ -33,7 +33,7 @@ function flowRun(v) {
 // Skills and memory of one agent in the team. Key: planner, auditor, w:<worker> or s:<your own role>.
 function kits(v) {
   const pick = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([k]) => /^(planner|builder|auditor|[ws]:.{1,260})$/.test(k)).slice(0, 40).map(([k, x]) => [k, f(x)]).filter(([, x]) => x?.length || x === true));
-  const out = { skills: pick(v.skills, x => (Array.isArray(x) ? x : []).filter(n => /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(n))).slice(0, 12)), memory: pick(v.memory, x => str(x, 4000)), learns: pick(v.learns, x => x === true) };
+  const out = { skills: pick(v.skills, x => (Array.isArray(x) ? x : []).filter(n => /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(n))).slice(0, 12)), memory: pick(v.memory, x => str(x, 4000)), learns: pick(v.learns, x => x === true), effort: pick(v.effort, x => /^(auto|none|minimal|low|medium|high|xhigh|max|ultra)$/.test(x) && x) };
   return Object.fromEntries(Object.entries(out).filter(([, o]) => Object.keys(o).length));
 }
 function sessions(v) {

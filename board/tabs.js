@@ -460,7 +460,7 @@
     t.team=team;if(!same){fresh(t);setMembers(t,list)}return true;
   }
   // Skills and memory belong to one agent of the team: planner, auditor, w:<worker>, s:<your own role>.
-  const KITS=['skills','memory','learns'];
+  const KITS=['skills','memory','learns','effort'];
   const moveKit=(v,from,to)=>{for(const k of KITS)if(v[k]&&from in v[k]){v[k][to]=v[k][from];delete v[k][from]}};
   const pruneKit=v=>{const has=new Set(['planner','auditor','builder',...v.builders.map(id=>'w:'+id),...(v.steps||[]).map(s=>'s:'+s.id),...(v.flow?.nodes||[]).map(s=>'s:'+s.id)]);for(const k of KITS)for(const x of Object.keys(v[k]||{}))if(!has.has(x))delete v[k][x]};
   const skillText=async(names,most=4000)=>(await Promise.all((names||[]).map(name=>post('/skills',{action:'read',name}).then(r=>r.json()).catch(()=>({}))))).filter(d=>d.text).map(x=>'\n\n[Skill: '+x.name+']\n'+x.text.slice(0,most)).join('');
@@ -496,7 +496,7 @@
     // The same model can work twice, as a second one with its own name. A profile is one person, so only once.
     const addWorker=el=>{const has=t.team.builders;pick(el,has.filter(id=>id.startsWith('p:')),c=>{if(t.team.builders.length>=4)return toast('4 workers at most.');const m=t.team.builders.includes(c.id)?another(t,c):c;team(v=>{v.builders.push(m.id)},m)},new Set(has))};
     const sum={on:recapOn(),by:recapBy(),name:localStorage.tandemRecapName||'',text:localStorage.tandemRecapText||RECAP,custom:!!localStorage.tandemRecapText};
-    return {badge,ring,team,step,order,whens,pick,addWorker,effort:m=>{const x=thinking(m);return !x?null:own(m)?'Effort: '+levelName(x.level):x.on?'Thinking'+(x.level?': '+levelName(x.level):''):'Thinking off'},openEffort:(m,anchor)=>openEffort(m,anchor),paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
+    return {badge,ring,team,step,order,whens,pick,addWorker,effort:(m,k)=>{const x=thinking({...m,roleLevel:t.team?.effort?.[k]});return !x?null:own(m)?'Effort: '+levelName(x.level):x.on?'Thinking'+(x.level?': '+levelName(x.level):''):'Thinking off'},openEffort:(m,anchor,k)=>openEffort(k?{...m,roleKey:k,roleLevel:t.team?.effort?.[k]}:m,anchor),paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
       mode:k=>{if(k===t.mode||!free())return;if(k==='team')return makeTeam(t);t.mode=k;fresh(t);save()},
       addModel:el=>openMenu(el,{models:true,agents:true,done:c=>addModel(t,c,true)}),
       texts:async()=>{const d=await teamApi({action:'roles'});if(!d.roles)throw Error(d.error||'no answer');return d.roles},
@@ -1453,7 +1453,7 @@
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const res=await ask(m,'/extra',{think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'&&own(mem)&&mem.provider==='claude'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const lv=roleLevel(t,mem,m),res=await ask(m,'/extra',{think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'&&own(mem)&&mem.provider==='claude'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem,lv):own(mem)&&effortOf(mem,lv)!=='auto'?effortOf(mem,lv):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
@@ -1487,7 +1487,7 @@
       if(!cloud){const fit=duo.plan(messages.slice(0,-1),last,Math.min(duo.cap(cfg),mem.max||1e9));if(!fit)throw Error('This message is too long for '+mem.label+'. Shorten it, or raise the context size in Local models.');messages=fit.messages;room=fit.reply}
     }
     const at=mem.model.indexOf(':'),res=cloud?await ask(m,'/connect',{action:'chat',think:thinkLimit(m),id:mem.model.slice(0,at),model:mem.model.slice(at+1),messages,cwd:t.cwd,aside:aside(m),...(pics.length?{images:pics}:{})},ctl)
-      :await ask(m,'/local-chat',{...cfg,agent:true,think:thinkLimit(m),max_tokens:room,messages,cwd:t.cwd,aside:aside(m),tools:duo.tools&&!aside(m),effort:aside(m)?undefined:effortOf(mem),...(pics.length?{images:pics}:{})},ctl);
+      :await ask(m,'/local-chat',{...cfg,agent:true,think:thinkLimit(m),max_tokens:room,messages,cwd:t.cwd,aside:aside(m),tools:duo.tools&&!aside(m),effort:aside(m)?undefined:effortOf(mem,roleLevel(t,mem,m)),...(pics.length?{images:pics}:{})},ctl);
     if(!res.ok&&!res.body)throw Error('Local model did not answer.');
     const began=Date.now(),use={in:0,out:0,known:false};
     for await(const p of window.chatPackets(res)){
@@ -1521,7 +1521,7 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem,roleLevel(t,mem,m)),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
@@ -1627,7 +1627,9 @@
   // A connected model keeps it with its connection (connect.mjs sends it). A Qwen on this PC keeps it here, and it becomes a limit on how long it may think.
   const LEVELS=[['minimal','Minimal','Min'],['low','Low','Low'],['medium','Medium','Med'],['high','High','High'],['xhigh','Extra High','X-High'],['max','Max','Max'],['ultra','Ultra','Ultra']],levelName=(id,i=1)=>LEVELS.find(x=>x[0]===id)?.[i]||(id==='auto'?'Auto':id);
   const THINKERS=/^(?:local:)?Qwen3-(4|14)B$/;
-  function thinking(mem){
+  // roleLevel: what one team role chose for itself. Without it, the level of the model counts.
+  function thinking(mem){const x=usualThinking(mem),v=mem.roleLevel;return x&&v?{...x,on:v==='none'?!x.off&&x.on:true,level:x.levels.includes(v)?v:x.level}:x}
+  function usualThinking(mem){
     // A picked Claude or Codex: Auto leaves the effort to it.
     if(own(mem)){const said=(S.models?.[mem.provider]||[]).find(x=>x.id===mem.model)?.efforts,levels=['auto',...(said?.length?said:['low','medium','high','xhigh',...(mem.provider==='claude'?['max']:[])])];return {on:true,level:levels.includes(mem.effort)?mem.effort:'auto',levels,as:{},off:false}}
     if(mem.provider==='local'){
@@ -1640,9 +1642,11 @@
     const set=e.set.effort||'',usual=e.as?'high':e.info.effort&&e.info.effort!=='none'?e.info.effort:'';
     return {on:set?set!=='none':e.info.effort!=='none',level:set&&set!=='none'?set:localStorage['cxEffort:'+mem.model]||usual,levels,as:e.as||{},off:!!e.as||e.custom&&!said.length||(e.info.efforts||[]).includes('none'),unsure:e.custom&&!said.length};
   }
-  const effortOf=mem=>{const x=thinking(mem);return x?x.on?x.level:'none':undefined};
+  const roleLevel=(t,mem,m)=>t.mode==='team'&&(m.step?.id||m.role)?t.team?.effort?.[m.step?.id?'s:'+m.step.id:m.role==='builder'?'w:'+mem.id:m.role]:undefined;
+  const effortOf=(mem,v)=>{const x=thinking(v?{...mem,roleLevel:v}:mem);return x?x.on?x.level:'none':undefined};
   const canThink=mem=>mem.provider==='local'&&!!thinking(mem),thinks=mem=>thinking(mem)?.on?'think':'fast';
   async function setThinking(mem,put){
+    if(mem.roleKey){const t=cur(),x={...thinking(mem),...put};if(!t?.team)return;mem.roleLevel=x.on?x.level||'medium':'none';t.team={...t.team,effort:{...t.team.effort,[mem.roleKey]:mem.roleLevel}};persist(t);paintPage();return}
     if(own(mem)){const t=cur(),level=put.level&&put.level!=='auto'?put.level:'';for(const x of [mem,members(t).find(x=>x.id===mem.id)])if(x){if(level)x.effort=level;else delete x.effort}persist(t);paintSide();paintPage();return}
     const x={...thinking(mem),...put};
     if(mem.provider==='local')localStorage['lcThink:'+mem.model]=JSON.stringify({on:x.on,level:x.level});
@@ -1668,7 +1672,7 @@
   document.addEventListener('mousedown',e=>{if(emAt&&!em.contains(e.target)&&!emAt.contains(e.target))closeEffort()},true);addEventListener('resize',()=>closeEffort());
   const effortBtn='<button type="button" class="pk cxEffort" aria-haspopup="menu" aria-expanded="false" title="Thinking and effort"><span></span>'+'<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>';
   function paintEffortBtn(b,mem){
-    const x=thinking(mem);b.hidden=!x;if(!x)return;if(own(mem)){const s=$('span',b),say='Effort: '+levelName(x.level),t=cur();if(s.textContent!==say)s.textContent=say;b.setAttribute('aria-label','Effort for '+mem.label);b.title='Higher effort thinks longer and usually uses more of your allowance.'+(t?.mode==='team'&&heldRows(t).filter(y=>y.m.id===mem.id).length>1?' Applies to every role using this model.':'');return}const say=!x.on?'Thinking off':x.level?levelName(x.level,2):'Thinking',s=$('span',b);if(s.textContent!==say)s.textContent=say;b.setAttribute('aria-label',mem.label+': '+(x.on?'thinking, '+(x.level?levelName(x.level)+' effort':'default effort'):'thinking off'));
+    const x=thinking(mem);b.hidden=!x;if(!x)return;if(own(mem)){const s=$('span',b),say='Effort: '+levelName(x.level),t=cur();if(s.textContent!==say)s.textContent=say;b.setAttribute('aria-label','Effort for '+mem.label);b.title='Higher effort thinks longer and usually uses more of your allowance.'+(t?.mode==='team'&&heldRows(t).filter(y=>y.m.id===mem.id).length>1?' Roles with their own effort in the Work tab keep it.':'');return}const say=!x.on?'Thinking off':x.level?levelName(x.level,2):'Thinking',s=$('span',b);if(s.textContent!==say)s.textContent=say;b.setAttribute('aria-label',mem.label+': '+(x.on?'thinking, '+(x.level?levelName(x.level)+' effort':'default effort'):'thinking off'));
   }
   // ---------- tokens used: for models without a limit to show ----------
   const useOf=m=>m.use||(m.ctx?.used?{in:m.ctx.used,out:0,about:true}:null),addUse=(n,m)=>{const u=useOf(m);if(u){n.in+=u.in;n.out+=u.out;n.about||=!!u.about;n.n++}return n},noUse=()=>({in:0,out:0,about:false,n:0});
