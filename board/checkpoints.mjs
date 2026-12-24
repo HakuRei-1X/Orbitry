@@ -120,6 +120,15 @@ export async function changes(cwd, before, after, cap = 60000) {
   return n.code || p.code ? { error: 'Checkpoint unavailable.' } : parse(n.out, p.out, cap);
 }
 
+// The files as they were at a checkpoint, copied into an empty folder.
+export async function exportAt(cwd, hash, dir) {
+  if (!HASH.test(String(hash || ''))) return { error: 'No checkpoint for that turn.' };
+  const tar = path.join(dir, '..', path.basename(dir) + '.tar'), a = await git(cwd, ['archive', '--format=tar', '-o', tar, hash]);
+  if (a.code !== 0) return { error: 'That checkpoint no longer exists.' };
+  const r = await new Promise(ok => { const p = spawn(path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'tar.exe'), ['-x', '-f', tar, '-C', dir], { windowsHide: true, stdio: 'ignore' }); p.on('error', () => ok(-1)); p.on('close', ok); });
+  return r === 0 ? { ok: true } : { error: 'Could not read that checkpoint.' };
+}
+
 export const why = cwd => skip.get(cwd) || '';
 
 // Reply badges describe source edits only. Rewind and the project Diff tab keep their full snapshots.

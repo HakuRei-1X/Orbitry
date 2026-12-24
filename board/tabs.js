@@ -596,6 +596,7 @@
   // A folder is optional: '' takes it off again, and the chat only talks.
   function setFolder(t,p){
     p=String(p||'').trim().replace(/^"|"$/g,'');if(p===(t.cwd||''))return;
+    if(t.msgs.length&&window.tandemPlus?.nda?.(t.cwd))return toast('This chat belongs to a project under NDA, so it stays there. Start a new chat for another folder.');
     if(p&&!/^(?:[a-z]:[\\/]|\\\\)/i.test(p))return toast('Enter a full folder path.');
     t.cwd=p;t.sessions={};t.work={};persist(t);paintPage();paintSide(); // Codex and Claude sessions belong to a folder, so they start fresh with the transcript.
   }
@@ -758,7 +759,7 @@
     return head+'\n\n---\n\n'+body.join('\n\n---\n\n')+'\n';
   }
   $('.cxShare',page).onclick=e=>{
-    const t=cur();if(!t)return;
+    const t=cur();if(!t)return;if(window.tandemPlus?.nda?.(t.cwd))return toast('This project is under NDA, so sharing is off.');
     openMenu(e.currentTarget,{items:[{id:'copy',label:'Copy as Markdown'},{id:'file',label:'Save as .md file'},{id:'json',label:'Save as JSON'}],done:x=>{
       if(x.id==='copy')return navigator.clipboard.writeText(markdown(t)).then(()=>toast('Chat copied as Markdown.'));
       const json=x.id==='json',blob=new Blob([json?JSON.stringify(slim(t),null,2):markdown(t)],{type:json?'application/json':'text/markdown'});
@@ -1349,7 +1350,7 @@
   // Work Tandem asks for itself (summaries, memory): only the prompt goes along, not the chat.
   const aside=m=>m.event==='recap'||m.event==='learn';
   // Rules pinned in this chat go with every message, so a fresh start never loses them.
-  const pins=(t,m)=>t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'';
+  const pins=(t,m)=>(aside(m)?'':window.tandemPlus?.brain?.(t)||'')+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
   // Past this many tokens a model writes itself a short note and goes on with that. 0: never.
   const freshAt=mem=>mem?.max>0?mem.max:+(localStorage.tandemFresh??100000)||0;
   // One memory per model and role: the auditor should not remember being the planner.

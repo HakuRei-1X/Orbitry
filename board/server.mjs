@@ -38,6 +38,8 @@ import crypto from 'node:crypto';
 import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';
 import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
+import {createProject} from './project.mjs';
+import {nda} from './nda.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -118,6 +120,7 @@ startLocalProxy(LOCAL_PORT, LOCAL_KEY);
 const harness=createHarness({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState()});
+const project=createProject({here:HERE,spawn,run:(...x)=>run(...x),ckpt,nda,tools:()=>{const c=readCfg();return {claude:c.claude_exe,codex:c.codex_exe}}});
 const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
 const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
@@ -533,6 +536,16 @@ function trimReply(t) {
   const half = HAND_CAP / 2;
   return t.slice(0, half) + `\n\n[... ${t.length - HAND_CAP} characters trimmed by the board ...]\n\n` + t.slice(-half);
 }
+// Nothing from a project under NDA goes to a service the user did not approve for it.
+function ndaStop(route,b){
+  const cwd=b?.cwd,off='This project is under NDA, so that is off here.';
+  if(route==='/extra')return nda.refuse(cwd,String(b.model||'').startsWith(LOCAL_PREFIX)?'local':String(b.provider),String(b.model||''));
+  if(route==='/harness'&&b.text!==undefined)return nda.refuse(cwd,b.provider==='local'?'local':String(b.model||'').split(':')[0],String(b.model||''));
+  if(route==='/connect'&&b.action==='chat')return nda.refuse(cwd,String(b.id||''),String(b.model||''));
+  if(route==='/local-chat'&&nda.find(cwd)){let h='';try{h=new URL(b.base).hostname}catch{}return ['127.0.0.1','localhost','[::1]'].includes(h)?nda.refuse(cwd,'local',String(b.model||'')):off}
+  if(route==='/learn'&&['ask','learn'].includes(b.action)&&nda.find(cwd)||route==='/versions'&&b.action==='upload'&&nda.find(cwd)||route==='/github/act'&&nda.find(b.id?pubReqs.find(r=>r.id===b.id)?.cwd:cwd))return off;
+  return '';
+}
 function agentCwd(a) { const cfg = readCfg(); return a.cwd || (a.key === 'codex' ? cfg.codex_cwd : cfg.claude_cwd); }
 // ---------- shared memory ----------
 // One markdown file per project that both agents read at the start of a session and keep up to date.
@@ -699,6 +712,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   let p;
   try {
     if (!fs.statSync(cwd).isDirectory()) throw Error('Select an existing project folder.');
+    {const no=policy.discord&&nda.find(cwd)?'This project is under NDA, so it cannot be used from Discord.':nda.refuse(cwd,policy.local&&!isCodex?'local':a.key,policy.local?.id);if(no)throw Error(no)}
     const env={...cliEnv(),MCP_TOOL_TIMEOUT:'3600000'};
     if(!isCodex&&!policy.local)freshEnv(env,a.autoCompact); // Also in the middle of a long task. Codex gets the same number in its settings.
     if(policy.local&&!isCodex){const id=policy.local.id;delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:policy.local.base,ANTHROPIC_AUTH_TOKEN:policy.local.key,ANTHROPIC_MODEL:id,
@@ -1887,7 +1901,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/plus.css','/care.js','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/plus.css','/care.js','/project.js','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -1979,6 +1993,7 @@ const server = http.createServer(async (req, res) => {
   const source=local?'desktop':'phone';
   // Model answers keep going while the page reloads.
   if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res);
+  {const no=ndaStop(url.pathname,b);if(no)return json({error:no},403)}
   switch (url.pathname) {
     case '/spelling': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2048,6 +2063,11 @@ const server = http.createServer(async (req, res) => {
       if(!local)return json({error:'Desktop only'},403);
       const result=chatLog.handle(b);
       return json(result,result.error?400:200);
+    }
+    case '/project': {
+      if(!local)return json({error:'Desktop only'},403);
+      if(b.action==='nda'&&b.set!==undefined&&(extrasBusy()||harness.busy()||Object.values(agents).some(a=>a.proc)))return json({error:'Wait for running agents to finish.'});
+      return json(await project.handle(b));
     }
     case '/care': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2734,7 +2754,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-const uiVersion=()=>['index.html','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','plus.css','care.js','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
+const uiVersion=()=>['index.html','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','plus.css','care.js','project.js','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
 const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }

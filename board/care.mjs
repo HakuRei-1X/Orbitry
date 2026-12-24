@@ -1,7 +1,7 @@
 // Looking after Tandem: the safety net for risky commands, backups, clearing old copies, and what went wrong.
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomBytes} from 'node:crypto';
 import {RISKY} from './allow.mjs';
-const FILES=['state.json','history.json','history-meta.json','learned.json','allow-rules.json','activity.json'],DIRS=['chats','local-chats','memory','skills'],NAME=/^Tandem backup [\d-]+ [\d.]+\.zip$/;
+const FILES=['state.json','history.json','history-meta.json','learned.json','profiles.json','allow-rules.json','activity.json'],DIRS=['chats','local-chats','memory','skills'],NAME=/^Tandem backup [\d-]+ [\d.]+\.zip$/;
 const readJson=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return d}};
 function size(p){let n=0;try{const s=fs.lstatSync(p);if(s.isSymbolicLink())return 0;if(s.isFile())return s.size;for(const f of fs.readdirSync(p))n+=size(path.join(p,f))}catch{}return n}
 export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},docs=path.join(os.homedir(),'Documents')}){

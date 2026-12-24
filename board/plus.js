@@ -118,7 +118,7 @@
   let away=document.hasFocus()?0:Date.now(),news=[];const told=new Set();
   const tell=(title,text)=>{if(flag('tandemNotify')&&!flag('tandemGame','off'))post('/plus',{action:'notify',title,text}).catch(()=>{})};
   function done(t,m){
-    if(!T().find(t.id))return;
+    if(!T().find(t.id))return;window.tandemPlus.ended?.(t,m);
     if(m.error&&/usage limit|rate limit|hit your .*limit|limit (?:reached|resets)|quota/i.test(m.error))limitHit(t,m);
     setTimeout(()=>{
       if(K().runs.has(t.id)||document.hasFocus()&&!document.hidden)return;
@@ -221,12 +221,14 @@
     if(m.who==='you'){if(m.text?.length<=1000)add('Pin',()=>pin(t,m.text))}else if(m.steps?.length&&!K().runs.has(t.id))add('Why?',()=>why(t,m));
     if(m.text)add('To-do',()=>{const sel=String(getSelection()||'').trim();todo(t,sel&&m.text.includes(sel)?sel:m.text);toast('Added to the to-do of this chat.')});
   }
-  const ITEMS=[['prompts','Saved prompts','use again with one click',prompts],['side','Side question','not added to the chat',side],['snip','Snip and draw','show a part of your screen',snip],['later','Send later','at a time you choose',sendLater],['todo','To-do','',todos],['rules','Pinned rules','sent with every message',rules],['compare','Compare answers','side by side',compare],['auto','Pick a model for me','fits what you typed',pickForMe],['search','Search every chat','',()=>search()],['saver','Tokens saved','',saver],['set','Chat helpers','notifications, limits, game mode',settings]];
+  // The profile of this chat's model, or a new one, with its character card in view.
+  const card=t=>{const p=K().members(t).map(m=>window.tandemProfiles.get(m.id)).find(Boolean);window.tandemProfiles.edit(p||null,()=>K().choices().filter(c=>c.group!=='Profiles'));document.querySelector('.prCardPick').scrollIntoView({block:'center'})};
+  const ITEMS=[['card','Character card','give a model a personality',card],['prompts','Saved prompts','use again with one click',prompts],['side','Side question','not added to the chat',side],['snip','Snip and draw','show a part of your screen',snip],['later','Send later','at a time you choose',sendLater],['todo','To-do','',todos],['rules','Pinned rules','sent with every message',rules],['compare','Compare answers','side by side',compare],['auto','Pick a model for me','fits what you typed',pickForMe],['search','Search every chat','',()=>search()],['saver','Tokens saved','',saver],['set','Chat helpers','notifications, limits, game mode',settings]];
   function menu(anchor){const t=cur();if(!t)return;const n=(t.todos||[]).filter(x=>!x.done).length,h={todo:n?n+' open':'things to do from this chat',rules:t.rules?.length?t.rules.length+' pinned':'sent with every message',later:t.later?.length?t.later.length+' waiting':'at a time you choose'};
     const sub=(list,back)=>K().openMenu(anchor,{wide:true,items:list.map(([id,label,hint])=>({id,label,hint:h[id]??hint})),done:x=>list.find(i=>i[0]===x.id)[3](t)}),groups=window.tandemPlus.groups;
     // The menu closes itself after a click, so the next one opens right after.
     sub([...ITEMS,...groups.filter(g=>g.items.length).map(g=>[g.id,g.label+' ›',g.hint,()=>setTimeout(()=>sub(g.items),0)])])}
-  const COMMANDS={'/btw':(t,a)=>side(t,a),'/pin':(t,a)=>a?pin(t,a):rules(t),'/todo':(t,a)=>{if(a){todo(t,a);toast('Added.')}else todos(t)},'/find':(t,a)=>search(a),'/prompts':()=>prompts(),'/later':t=>sendLater(t),'/snip':()=>snip(),'/compare':t=>compare(t)};
+  const COMMANDS={'/btw':(t,a)=>side(t,a),'/pin':(t,a)=>a?pin(t,a):rules(t),'/todo':(t,a)=>{if(a){todo(t,a);toast('Added.')}else todos(t)},'/find':(t,a)=>search(a),'/prompts':()=>prompts(),'/later':t=>sendLater(t),'/snip':()=>snip(),'/compare':t=>compare(t),'/card':t=>card(t)};
   const command=(t,cmd,arg)=>{const f=COMMANDS[cmd];if(!f)return false;f(t,arg);return true};
   setInterval(()=>{
     if(!window.tandemTabs?.kit)return;due();pace();

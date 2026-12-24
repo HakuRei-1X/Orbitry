@@ -69,6 +69,7 @@ export function cleanChat(c) {
     ...(Array.isArray(c.rules) && c.rules.length ? { rules: c.rules.filter(x => typeof x === 'string' && x).slice(0, 12).map(x => x.slice(0, 1000)) } : {}),
     ...(Array.isArray(c.todos) && c.todos.length ? { todos: c.todos.filter(x => x && typeof x.text === 'string').slice(0, 100).map(x => ({ id: str(x.id, 40), text: x.text.slice(0, 300), done: x.done === true })) } : {}),
     ...(Array.isArray(c.later) && c.later.length ? { later: c.later.filter(x => x && typeof x.text === 'string' && +x.at > 0).slice(0, 20).map(x => ({ at: +x.at, text: x.text.slice(0, 20000), ...(x.why ? { why: str(x.why, 20) } : {}) })) } : {}),
+    ...(c.testDone === true ? { testDone: true } : {}), ...(c.auto && typeof c.auto.goal === 'string' ? { auto: { goal: c.auto.goal.slice(0, 8000), left: Math.min(30, Math.max(0, +c.auto.left || 0)), n: +c.auto.n || 0 } } : {}),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),
     created: +c.created || Date.now(), updated: +c.updated || Date.now(), msgs };
 }

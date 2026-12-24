@@ -27,3 +27,5 @@ board/mini-window.txt
 board.cfg
 scene/target/
 board/safety.json
+board/nda.json
+board/rooms/

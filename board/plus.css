@@ -10,3 +10,9 @@
 .plBar{display:flex;gap:8px}.plBar .sp{flex:1}.plBar [aria-pressed=true]{border-color:rgb(var(--acc))}.plDraw{max-width:100%;max-height:64vh;object-fit:contain;align-self:center;cursor:crosshair;touch-action:none}
 .plGame *,.plGame *::before,.plGame *::after{animation-play-state:paused!important}
 .plBad{border-color:var(--red)}.plNews{margin:0;padding-left:18px;display:grid;gap:8px}
+.plWide{width:100%;box-sizing:border-box;resize:vertical}.plScroll{max-height:240px;overflow:auto;display:grid;gap:6px}
+.plPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.plPair figure{margin:0;display:grid;gap:6px;align-content:start}.plPair img{width:100%;border:1px solid var(--line)}
+.plDay{margin:10px 0 0}.plOut{max-height:300px;overflow:auto;white-space:pre-wrap;font:12px/1.5 var(--mono);margin:0}
+.plTable{border-collapse:collapse;width:100%}.plTable th,.plTable td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+.plShared{padding:10px;border:1px solid var(--line);display:grid;gap:4px;justify-items:start}.plShared .md{max-width:100%;overflow:auto}.plRoom{max-height:50vh;overflow:auto;display:grid;gap:8px}
+.cxFolder.plNda{border-color:var(--red)!important}.cxFolder.plNda::before{content:"NDA";color:var(--red);font-weight:700;margin-right:6px}
