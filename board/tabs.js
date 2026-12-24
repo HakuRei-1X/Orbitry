@@ -893,7 +893,7 @@
     targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||targetsOf(t);
     if(t.name==='New chat'){t.name=strip(text).slice(0,48).trim()||'Chat'}
     const to=targets.length<members(t).length?targets.map(m=>m.id):undefined;
-    t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb}))}:{})});persist(t);
+    t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});persist(t);
     start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,...job});
   }
   // "Continue" after a team stopped: the same goal, and only what is left of it.
@@ -1692,15 +1692,16 @@
   // The server only keeps small previews, so shrink until it fits.
   async function thumbOf(src){for(const [w,q] of [[260,.72],[180,.7],[120,.6]]){const u=await toJpeg(src,w,q);if(u.length<39000)return u}return toJpeg(src,70,.5)}
   let hostWait=0,hostChat='';
-  async function takeFiles(list){
-    const t=cur(),all=[...list],imgs=all.filter(f=>IMG.test(f.type)),docs=all.filter(f=>!imgs.includes(f));if(!t||!all.length)return;
+  // Models get the first picture of a GIF. The file itself comes along when its place on this PC is known, so it plays in the chat.
+  async function takeFiles(list,dropped=false){
+    const GIF=f=>f.type==='image/gif',t=cur(),all=[...list],imgs=all.filter(f=>IMG.test(f.type)),docs=all.filter(f=>!imgs.includes(f)||dropped&&GIF(f)&&window.chrome?.webview);if(!t||!all.length)return;
     if(docs.length)try{
       hostChat=t.id;window.chrome.webview.postMessageWithAdditionalObjects('files:shared',docs);
       clearTimeout(hostWait);hostWait=setTimeout(()=>toast('No file received. Try again, or restart Tandem.'),5000);
     }catch{toast('Files can only be attached in the Tandem app.')}
     if(!imgs.length)return;
     const a=clip(t);a.wait++;paintClips();const urls=[];
-    try{for(const f of imgs.slice(0,3)){const u=URL.createObjectURL(f);try{urls.push(await toJpeg(u,1600,.88))}catch{toast('Could not read '+f.name)}finally{URL.revokeObjectURL(u)}}}finally{a.wait--}
+    try{for(const f of imgs.slice(0,3)){const u=URL.createObjectURL(f);try{const src=await toJpeg(u,1600,.88);urls.push(GIF(f)?{src,thumb:await thumbOf(src),still:true}:src)}catch{toast('Could not read '+f.name)}finally{URL.revokeObjectURL(u)}}}finally{a.wait--}
     if(imgs.length>3)toast('Up to 3 pictures per message.');
     await attach({pics:urls},t);
   }
@@ -1712,13 +1713,13 @@
   $('.cxClip',page).onclick=async e=>{
     const t=cur(),l=await window.tandemFiles.pick({anchor:e.currentTarget,multiple:true});if(!t||!l.length)return;
     const pic=f=>/\.(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name),pics=[];for(const f of l.filter(pic))try{pics.push(await window.tandemFiles.read(f))}catch(x){toast(x.message)}
-    if(pics.length)await takeFiles(pics);const docs=l.filter(f=>!pic(f)).map(f=>f.path);if(docs.length)await attach({files:docs},t);
+    if(pics.length)await takeFiles(pics);const docs=l.filter(f=>!pic(f)||/\.gif$/i.test(f.name)).map(f=>f.path);if(docs.length)await attach({files:docs},t);
   };
   page.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])];if(!f.length||!e.target.closest('textarea'))return;e.preventDefault();takeFiles(f);box.focus()});
   const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files'),mainArea=$('.cxMain',page),form=$('.cxComposer',page);
   mainArea.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();form.classList.add('drop')});
   mainArea.addEventListener('dragleave',e=>{if(!mainArea.contains(e.relatedTarget))form.classList.remove('drop')});
-  mainArea.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();form.classList.remove('drop');takeFiles(e.dataTransfer.files);box.focus()});
+  mainArea.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();form.classList.remove('drop');takeFiles(e.dataTransfer.files,true);box.focus()});
 
   // ---------- typed commands ----------
   const COMMANDS=[['/new','Start a new chat'],['/split','Work as a team: plan, build, check'],['/fresh','Fresh start: the models carry on with a short note'],['/status','Ask a local model where it runs'],['/connection','Local models and connections'],['/memory','What local models remember'],['/remember','Add a note for local models'],['/tasks','Schedules'],['/daily','A prompt every day: /daily 09:00 …'],['/hourly','A prompt every hour'],['/tools','Tools for local models'],['/display','Open the Display tab'],['/btw','A side question that is not added to the chat'],['/pin','Pin a rule for every model here'],['/todo','To-do of this chat'],['/find','Search every chat'],['/prompts','Saved prompts'],['/later','Send something at a set time'],['/snip','Show a part of your screen'],['/compare','Answers side by side'],['/help','Show this list']];
@@ -1944,6 +1945,7 @@
     el.classList.toggle('you',mine);el.classList.toggle('live',!!m.streaming);el.dataset.provider=mine?'':m.provider;
     const ai=mine?null:window.tandemAI?.of(m);if(ai){el.dataset.ai=ai.id;el.style.setProperty('--ai',ai.rgb)}else delete el.dataset.ai;
     el.classList.toggle('agentMsg',mem.kind==='agent'||isLocalAgent(mem));
+    const playing=window.tandemMedia?.playing(el);
     el.innerHTML=(mine?'':'<div class="cxWho">'+badge(m)+'<b></b><span class="cxModelId"></span></div>')+'<div class="md"></div>'+'<div class="xMeta"></div>';
     if(!mine)$('.md',el).before(...(el.think?[el.think]:[]),el.work,...(el.subs?[el.subs]:[]));
     if(!mine){$('b',el).textContent=m.label;if(m.who!=='tandem'&&members(t).some(x=>x.id===m.who)){const b=$('b',el);b.className='cxCanNick';b.title='Double-click for its name and role';b.ondblclick=()=>nick(t,m.who)}$('.cxModelId',el).textContent=m.step?.name?m.step.name:m.role?({planner:'Orchestrator',builder:'Worker',auditor:'Auditor'})[m.role]+(m.task?' · task '+m.task.n+' of '+m.task.of:''):m.who==='tandem'?'':mem.kind==='agent'?(mem.base&&!mem.label.startsWith(mem.base)?mem.base+' agent':'agent'):mem.base&&!mem.label.startsWith(mem.base)?mem.base:m.provider==='cloud'?window.tandemConnect.name(m.model):m.model&&m.model!==m.label?m.model:''}
@@ -1954,7 +1956,10 @@
       if(fix){const b=document.createElement('button');b.type='button';b.textContent=fix.act;b.onclick=fix.go;$('.xErr',body).title=m.error;body.firstChild.append(b)}
     }
     else{body.innerHTML=hue(cur(),md(PRE(m)));window.swatches?.(body)}
-    if(m.shots?.length){const strip=document.createElement('div');strip.className='cxShots';m.shots.forEach((s,i)=>{const b=document.createElement('button'),im=new Image();b.type='button';b.title='Look at this picture';im.src=s.thumb;im.alt=mine?'Your picture':'Screenshot';b.append(im);b.onclick=()=>inspectImage(m.pics?.[i]?.src||(s.full?fileSrc(s.full):''),s.thumb);strip.append(b)});body.before(strip)}
+    if(!m.streaming)window.tandemMedia?.paint(el,body,m.text,filesIn(m.text),t.cwd,within,playing);
+    // A GIF that plays below does not also need its still picture.
+    const shots=el.media&&/\.gif/i.test(el.media.key)||$('img.refimg[src$=".gif" i]',body)?m.shots?.filter(s=>!s.still):m.shots;
+    if(shots?.length){const strip=document.createElement('div');strip.className='cxShots';shots.forEach(s=>{const i=m.shots.indexOf(s),b=document.createElement('button'),im=new Image();b.type='button';b.title='Look at this picture';im.src=s.thumb;im.alt=mine?'Your picture':'Screenshot';b.append(im);b.onclick=()=>inspectImage(m.pics?.[i]?.src||(s.full?fileSrc(s.full):''),s.thumb);strip.append(b)});body.before(strip)}
     if(m.edits?.files&&!m.streaming){const d=document.createElement('div');d.innerHTML=changeButton(m.edits);const b=d.firstChild;b.type='button';b.savedChange=true;b.onclick=async()=>{const d=await(await post('/turn-changes',m.src)).json().catch(()=>({}));d.error||!d.files?toast(d.error||'Could not load the changes.'):reviewChanges(d)};meta.before(b)}
     if(m.cut&&!m.streaming){const f=document.createElement('div'),x=m.cut;f.className='cxFresh';f.textContent='Shortened '+x.n+' long result'+(x.n>1?'s':'')+(x.tokens?' · about '+short(x.tokens)+' tokens less to re-read each step':'');f.title='The start, the errors and the end stay. The model can still open the rest. Change it in Permissions.';meta.before(f)}
     if(m.capped&&!m.streaming){const f=document.createElement('div');f.className='cxFresh';f.textContent='Stopped thinking at '+short(m.capped)+' tokens and answered';f.title='Your thinking limit. Change it in Permissions, Tokens.';meta.before(f)}

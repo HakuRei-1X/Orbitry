@@ -445,6 +445,12 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 .cxApp>button:not(.pk){height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer}.cxApp>button.go{border-color:rgb(var(--acc));color:rgb(var(--acc))}
 
 /* A model carried on with a short note instead of the whole conversation. */
+.cxMedia{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;contain:layout style}.cxMsg.you .cxMedia{justify-content:flex-end}
+.cxMedia span{display:contents}
+.cxMedia video,.cxMedia img{display:block;box-sizing:border-box;width:480px;max-width:100%;max-height:320px;aspect-ratio:16/9;border:1px solid var(--line2);border-radius:var(--r,4px);background:#000}
+.cxMedia [hidden]{display:none}.cxMedia img{cursor:zoom-in}.cxMedia audio{width:min(100%,360px);height:36px}
+.cxMediaBad{all:unset;cursor:pointer;color:var(--dim);font:12px/1.5 var(--sans);text-decoration:underline}.cxMediaBad:focus-visible{outline:2px solid rgb(var(--acc))}
+.cxDockCol .cxMedia{display:none}
 .cxFresh{margin:8px 0 0;padding-left:10px;border-left:2px solid rgb(var(--acc));color:var(--dim);font:12px/1.5 var(--sans)}
 
 .cxFound{outline:1px solid rgb(var(--acc));outline-offset:6px;border-radius:4px}
