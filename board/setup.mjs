@@ -38,7 +38,8 @@ const INSTALL={
   git:{line:'winget install --id Git.Git -e --source winget',title:'Install Git',winget:true,page:'https://git-scm.com/downloads/win'},
   gh:{line:'winget install --id GitHub.cli -e --source winget',title:'Install GitHub CLI',winget:true,page:'https://cli.github.com'},
 };
-const LOGIN={codex:['login'],claude:['auth','login'],gh:['auth','login','--web','-h','github.com','-p','https']};
+INSTALL.opencode={line:'npm install -g opencode-ai',title:'Install OpenCode',npm:true,page:'https://opencode.ai/download'};
+const LOGIN={opencode:['auth','login'],codex:['login'],claude:['auth','login'],gh:['auth','login','--web','-h','github.com','-p','https']};
 // ---------- Tandem's own folder window: which folders are there, and making a new one ----------
 const within=(p,ms)=>Promise.race([p.catch(()=>null),new Promise(ok=>setTimeout(()=>ok(null),ms))]); // A lost network drive must not hold up the rest.
 const isDir=f=>fs.promises.stat(f).then(s=>s.isDirectory(),()=>false);
@@ -135,12 +136,13 @@ export function createSetup({tools,cloud,local,env=process.env,cleanEnv=x=>x,exe
     if(b.action==='install'&&Object.hasOwn(INSTALL,b.id||'')){
       const i=INSTALL[b.id];
       if(i.winget&&(await exec('winget.exe',['--version'])).code!==0)return {page:i.page};
+      if(i.npm&&(await exec('where.exe',['npm.cmd'])).code!==0)return {page:i.page};
       if(b.window){await show(i.title,i.line+stay);return {ok:true}}
       return {ok:true,title:i.title,job:jobs.start('install '+b.id,[['powershell.exe',['-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-Command',"[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; "+i.line]]],outside())};
     }
     if(b.action==='login'&&Object.hasOwn(LOGIN,b.id||'')){
       const exe=b.id==='gh'?findTool('gh',env):tools()[b.id];
-      if(!b.window)return {ok:true,title:'Sign in to '+({codex:'ChatGPT',claude:'Claude',gh:'GitHub'})[b.id],job:jobs.start('login '+b.id,[[exe,LOGIN[b.id]],...(b.id==='gh'?[[exe,['auth','setup-git']]]:[])],outside())};
+      if(!b.window)return {ok:true,title:'Sign in to '+({opencode:'OpenCode',codex:'ChatGPT',claude:'Claude',gh:'GitHub'})[b.id],job:jobs.start('login '+b.id,[[exe,LOGIN[b.id]],...(b.id==='gh'?[[exe,['auth','setup-git']]]:[])],outside())};
       await show('Sign in','& '+quote(exe)+' '+LOGIN[b.id].join(' ')+(b.id==='gh'?'; if($?){ & '+quote(exe)+' auth setup-git }':'')+stay);return {ok:true};
     }
     if(b.action==='job')return jobs.look(b.job);

@@ -32,7 +32,7 @@
     }catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Test and add'}
     finally{busy=false}
   };
-  async function call(body){const r=await post('/connect',body),d=await r.json().catch(()=>({}));if(!d.providers)throw Error(d.error||'Tandem did not answer.');list=d.providers}
+  async function call(body){const r=await post('/connect',body),d=await r.json().catch(()=>({}));if(!d.providers)throw Error(d.error||'Tandem did not answer.');list=d.providers;return d}
   // Context and thinking for each model of a custom endpoint.
   const EFFORT={none:'Off',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max'};
   const size=n=>n>=1048576?+(n/1048576).toFixed(1)+'M':Math.round(n/1024)+'K';
@@ -67,13 +67,34 @@
     }));
   }
   const badge=p=>window.tandemAI?.badge({provider:'cloud',model:p.id+':'})||'<i class="xDot"></i>';
+  // OpenCode: its free models work right away. A key or an account adds more. OpenCode itself is a program on this PC.
+  function opencode(p,error){
+    const f=document.createElement('form');f.autocomplete='off';
+    const again=async(b,name,fn)=>{if(busy)return;const was=b.textContent;busy=true;b.disabled=true;b.textContent=name;try{await fn()}catch(x){busy=false;return paint(x.message)}finally{busy=false;b.disabled=false;b.textContent=was}};
+    const button=(t,fn,c='')=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=c;b.onclick=()=>fn(b);return b},note=t=>{const n=document.createElement('p');n.className='cnNote';n.textContent=t;return n},acts=(...x)=>{const d=document.createElement('div');d.className='cnActs';d.append(...x);return d},sp=()=>{const s=document.createElement('span');s.className='sp';return s};
+    const err=document.createElement('p');err.className='cnErr';err.setAttribute('role','alert');err.textContent=error;err.hidden=!error;
+    const look=b=>again(b,'Looking…',async()=>{await call({action:'refresh',id:'opencode'});paint();changed()});
+    if(!p.installed){f.append(note('OpenCode is a free program that adds models to Tandem, some of them without a key. It opens a window that installs it with npm.'),err,acts(sp(),button('Look again',look),button('Install OpenCode',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'install',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);if(r.page){dlg.close();post('/openext',{target:r.page,browser:true});return toast('Installing it needs Node.js. The OpenCode page shows other ways.')}toast('When that window is done, press Look again.')}),'primary')));f.onsubmit=e=>e.preventDefault();return f}
+    const have=[...p.saved.map(x=>({...x,own:true})),...p.accounts.filter(a=>!p.saved.some(s=>s.id===a.id)).map(a=>({...a,name:p.services.find(s=>s.id===a.id)?.name||a.id}))];
+    for(const x of have){const d=document.createElement('div'),n=p.models.filter(m=>m.startsWith(x.id+'/')).length;d.className='cnSaved';d.innerHTML='<span><b></b><small></small></span>';$('b',d).textContent=x.name;$('small',d).textContent=(x.own?'Your key':x.key?'Key saved in OpenCode':'Signed in')+' · '+n+(n===1?' model':' models');
+      d.append(button(x.own?'Remove':'Sign out',async b=>{if(busy||!await askUser(x.own?'Remove your '+x.name+' key? It is deleted from this PC.':'Sign out of '+x.name+' in OpenCode? This also counts for OpenCode outside Tandem.',x.name,x.own?'Remove':'Sign out'))return;again(b,'…',async()=>{await call({action:x.own?'remove':'signout',id:'opencode',service:x.id});paint();changed()})}));f.append(d)}
+    const l=document.createElement('label'),pick=document.createElement('input'),names=document.createElement('datalist'),k=document.createElement('label'),key=document.createElement('input');
+    names.id='cnServices';for(const s of p.services){const o=document.createElement('option');o.value=s.name;names.append(o)}l.append('Service ('+p.services.length+' to choose from)',pick,names);pick.setAttribute('list','cnServices');pick.placeholder='Type a name, for example OpenRouter';pick.spellcheck=false;pick.value='OpenCode Zen';pick.onfocus=()=>pick.select();
+    k.append('API key',key);key.type='password';key.autocomplete='new-password';key.spellcheck=false;key.maxLength=2000;key.placeholder='Paste your key';
+    const which=()=>p.services.find(s=>s.name.toLowerCase()===pick.value.trim().toLowerCase()||s.id===pick.value.trim().toLowerCase()),go=button('Add key',()=>{},'primary');go.type='submit';
+    f.append(l,k,note('The service you choose bills your account and reads what you send to its models.'),err,acts(button('Sign in with an account',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'login',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);toast('Choose your service in the window that opened. Then press Look again.')})),button('Look again',look),sp(),go));
+    f.onsubmit=async e=>{e.preventDefault();if(busy)return;const s=which();if(!s){err.textContent='Choose a service from the list.';err.hidden=false;return pick.focus()}busy=true;go.disabled=true;go.textContent='Checking…';err.hidden=true;
+      try{const r=await call({action:'save',id:'opencode',service:s.id,key:key.value});key.value='';paint();changed();toast(s.name+' is added'+(r.models?' with '+r.models+' models. Find them under + Model.':', but OpenCode lists no models for it yet.')+(r.tested?'':' It only checks the key when you use it.'))}catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Add key';key.focus()}finally{busy=false}};
+    return f;
+  }
   function paint(error=''){
-    box.replaceChildren(...list.filter(p=>!p.own).map(p=>{
+    box.replaceChildren(...[...list].sort((a,b)=>!!b.own-!!a.own).map(p=>{
       const row=document.createElement('section');row.dataset.id=p.id;const on=open===p.id;
       row.innerHTML='<button type="button" class="cnRow" aria-expanded="'+on+'">'+badge(p)+'<span><b></b><small></small></span><em></em></button>';
       $('b',row).textContent=p.name;$('small',row).textContent=p.maker;
-      const em=$('em',row);em.textContent=p.connected?'Connected · '+p.models.length+(p.models.length===1?' model':' models'):'Connect';em.dataset.on=p.connected;
+      const em=$('em',row);em.textContent=p.own&&!p.installed?'Install':p.connected?'Connected · '+p.models.length+(p.models.length===1?' model':' models'):'Connect';em.dataset.on=p.connected;
       $('.cnRow',row).onclick=()=>{if(busy)return;open=on?'':p.id;paint();$(p.custom?'select':'input',box)?.focus()};
+      if(on&&p.own){row.append(opencode(p,error));return row}
       if(on&&p.custom){
         // A custom endpoint: show where it points, let the key be replaced, or remove it.
         const f=document.createElement('form');f.autocomplete='off';

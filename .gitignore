@@ -21,6 +21,7 @@ board/devices.json
 board/discord.json
 board/connections.json
 board/connectors.json
+board/opencode-keys.json
 board/learned.json
 board/harness/
 board/allow-rules.json

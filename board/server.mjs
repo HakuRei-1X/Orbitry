@@ -135,7 +135,7 @@ const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),f
 // More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
 function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
 const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
-const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
+const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),file:path.join(HERE,'opencode-keys.json'),dpapi,share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
 // Claude Code saves the models it knows in ~/.claude.json, so new ones appear here by themselves. These are only the ones to start from.
@@ -1547,7 +1547,7 @@ const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
 const askVersion = () => { try { cp.execFile(readCfg().claude_exe, ['--version'], { windowsHide: true, timeout: 20000 }, (e, out) => { if (!e) learnClaude(out); }); } catch {} };
 setTimeout(askVersion, 300);
 const setup = createSetup({ cleanEnv: cliEnv,
-  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe, omp: findOmp(process.env, c.omp_exe) }; },
+  tools: () => { const c = readCfg(); return { codex: c.codex_exe, claude: c.claude_exe, omp: findOmp(process.env, c.omp_exe), opencode: c.opencode_exe || findTool('opencode') }; },
   cloud: async () => (await connect.manage({ action: 'list' })).providers.filter(p => p.connected).map(p => p.name),
   local: async () => { const g = await import('./gpu.mjs'), { localModels } = await import('./local-chat.mjs'), m = localModels({ action: 'list' }).models.filter(x => x.kind === 'endpoint' || x.installed).length, engine = !g.managed() || g.installedEngines().length > 0; return { engine, models: m, ready: m > 0 && (engine || localModels({ action: 'list' }).models.some(x => x.kind === 'endpoint')) }; } });
 let pubReqs = [];
@@ -2237,9 +2237,9 @@ const server = http.createServer(async (req, res) => {
       if(!local)return json({error:'Desktop only'},403);
       if(b.action==='chat'&&b.id==='opencode')return json({error:'OpenCode models cannot do this job: they only answer in a chat or a team. Choose another model here.'},409);
       if(b.action==='chat')return connect.chat(b,res,json,nameHint()+(b.aside===true?'':learned.note(b.cwd)));
-      if(b.id==='opencode')return json({error:'OpenCode needs no key here.'},400);
+      if(b.id==='opencode'){const r=await opencode.manage(b);if(r.error)return json(r,400);const v=await connect.manage({action:'list'});v.providers.push(opencode.row());return json({...v,...r})}
       if(b.wait===true)await opencode.look();else opencode.look();
-      const r=await connect.manage(b);if(r.providers){const o=opencode.row();if(o.installed)r.providers.push(o)}return json(r,r.error?400:200);
+      const r=await connect.manage(b);if(r.providers)r.providers.push(opencode.row());return json(r,r.error?400:200);
     }
     case '/local-warm': {
       if(!local)return json({error:'Desktop only'},403);
