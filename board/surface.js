@@ -237,6 +237,8 @@
     if(slow>=2)useLighterVideo();
   });
   let legacyPaused=localStorage.sceneSilent==='on';let reconnect=0,reconnectNotified=false,parked=false;
+  // Tandem starts Wallpaper Engine itself for a scene. Once it was closed or would not start, it waits until you choose Apply or Refresh.
+  let engineOff=false;
   function resetPlayer(){
     clearTimeout(reconnect);clearTimeout(writeTimer);writeTimer=0;engineMuted=null;silent=false;audioError='';
     samples=nextSample=0;root.style.removeProperty("--wall-acc");
@@ -308,14 +310,14 @@
     }else if(scene&&parked){
       parked=false;send('resume',scene);
     }else if(!scene&&!error){
-      if(!running){
+      if(!running&&engineOff){
         clearTimeout(reconnect);
         reconnect=setTimeout(()=>{if(!quiet()&&desired===item.id&&!running)load(desired);},8000);
-        if(!reconnectNotified)toast('Waiting for Wallpaper Engine to start?');
+        if(!reconnectNotified)toast('Wallpaper Engine is closed. Choose Apply in Wallpapers to start it again.');
         reconnectNotified=true;
         return;
       }
-      parked=false;reconnectNotified=false;scene=item.id;send('open',scene);loading('Starting live scene');
+      parked=false;reconnectNotified=false;scene=item.id;send('open',scene);loading(running?'Starting live scene':'Starting Wallpaper Engine');
     }
   }
   photo.onload=()=>{
@@ -386,6 +388,7 @@
       if(!d.id){clearTimeout(scanTimer);fetching=false;error=d.error;if(picker.open&&!list.querySelector('button'))render();else stats();return;}
       fail(d.error);
       if(d.id&&find(d.id)?.kind==='scene'&&/scene stopped|Start Wallpaper Engine/i.test(d.error)){
+        engineOff=true;reconnectNotified=true;
         clearTimeout(reconnect);
         reconnect=setTimeout(()=>{if(desired===d.id&&!quiet()&&!scene)load(desired);},8000);
       }
@@ -394,7 +397,7 @@
     if(d?.type!=='wallLibrary')return;
     if(d.selected&&picker.open){load();return;}
     clearTimeout(scanTimer);clearTimeout(reconnect);
-    running=!!d.running;loaded=true;fetching=false;error='';
+    running=!!d.running;if(running)engineOff=false;loaded=true;fetching=false;error='';
     const changed=items.length!==d.items.length||items.some((it,i)=>it.id!==d.items[i].id||it.kind!==d.items[i].kind||it.title!==d.items[i].title||it.preview!==d.items[i].preview||it.video!==d.items[i].video);
     if(changed)items=d.items;
     if(picker.open&&(changed||!list.querySelector('button'))){
@@ -413,14 +416,14 @@
     const count=list.querySelectorAll('button').length;
     $('#wallCount').textContent=fetching?'Scanning…':count+' of '+items.length;
     $('#wallRefresh').disabled=fetching;
-    applyBtn.disabled=!pick||!list.querySelector('[aria-pressed=true]')||fetching||(!running&&pick.kind==='scene');
+    applyBtn.disabled=!pick||!list.querySelector('[aria-pressed=true]')||fetching;
     resetBtn.disabled=!desired;
     status.textContent=fetching?'Reading installed wallpapers…':error||
-      (!running&&pick?.kind==='scene'?'Start Wallpaper Engine, then choose Refresh.':
+      (!running&&pick?.kind==='scene'?'Apply starts Wallpaper Engine in the background.':
       paused?'Motion is off. Live scenes are paused.':
       pick?.kind==='scene'?'Live scenes use Wallpaper Engine audio. The speaker opens its mixer.':
       pick?.kind==='video'?'Adjust sound with the speaker button.':
-      (items.length?items.length+' wallpapers installed. Choose a video or scene.':running?'No supported wallpapers found. Download a scene or video in Wallpaper Engine, then refresh.':'Install and start Wallpaper Engine in Steam, then choose Refresh.'));
+      (items.length?items.length+' wallpapers installed. Choose a video or scene.':running?'No supported wallpapers found. Download a scene or video in Wallpaper Engine, then refresh.':'Install Wallpaper Engine in Steam, then choose Refresh.'));
   }
   function releaseThumb(canvas){
     if(canvas.pendingImage){
@@ -510,7 +513,7 @@
     const g=goods.get(shopPick),part=g&&getting.get(g.item),have=g&&owned(g);
     $('#wallCount').textContent=shopTotal?shopTotal.toLocaleString()+' wallpapers':'';
     applyBtn.textContent=!g||have?'Apply':'Download · '+megabytes(g.size);
-    applyBtn.disabled=!g||part!==undefined||(have&&(!find('workshop/'+g.item)||(!running&&g.kind==='scene')));
+    applyBtn.disabled=!g||part!==undefined||(have&&!find('workshop/'+g.item));
     resetBtn.disabled=!desired;
     status.textContent=shopNote||(part!==undefined?(part?'Downloading '+part+'%':'Waiting for Steam…'):shopWait?'Searching…':!goods.size?'Nothing found.':g?g.title:'Downloads use the account signed in to Steam.');
   }
@@ -541,7 +544,7 @@
   }
   for(const b of $$('[data-from]',picker))b.onclick=()=>{if((b.dataset.from==='shop')!==shop){search.value='';shopShow(!shop)}};
   for(const b of $$('[data-sort]',picker))b.onclick=()=>{sort=b.dataset.sort;$$('[data-sort]',picker).forEach(x=>x.classList.toggle('on',x===b));shopAsk(1)};
-  $('#wallRefresh').onclick=()=>{search.value='';$('[data-kind=""]',picker).click();load();};
+  $('#wallRefresh').onclick=()=>{engineOff=false;search.value='';$('[data-kind=""]',picker).click();load();};
   $('#wallBrowse').onclick=async()=>{
     try{const result=await(await post('/openext',{target:'https://steamcommunity.com/workshop/browse/?appid=431960'})).json();if(!result.ok)status.textContent=result.error||'Cannot open Steam Workshop.';}catch{status.textContent='Could not open Steam Workshop.';}
   };
@@ -555,7 +558,7 @@
   $('[data-close]',picker).onclick=$('#wallCancel').onclick=()=>picker.close();
   picker.addEventListener('close',()=>{clearInterval(rescan);tint(brightness());if(shop){search.value='';shopShow(false);}clearThumbs();});
   applyBtn.onclick=()=>{
-    if(applyBtn.disabled)return;
+    if(applyBtn.disabled)return;engineOff=false;
     if(shop){
       const g=goods.get(shopPick);if(!g)return;
       if(!owned(g)){getting.set(g.item,0);send('get','',{item:g.item});shopPaint(g.item);return shopStats();}
