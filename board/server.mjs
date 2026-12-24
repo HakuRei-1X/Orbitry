@@ -130,6 +130,7 @@ const desk=createDesk({spawn,run:(...x)=>run(...x),folder:project.folder});
 const endTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
 const shells=createShells({spawn,kill:endTree,env:cliEnv,emit:e=>emitLocal(e),folder:project.folder});
 const mcp=createMcp({file:path.join(HERE,'connectors.json'),dpapi,spawn,kill:endTree,env:cliEnv});
+if(mcp.names().length)harness.share.up().catch(()=>{}); // So that Codex can use them from its first turn.
 const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),folder:project.folder});
 // More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
 function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
@@ -713,7 +714,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
     policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key };
-  if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude()}
+  if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude();else if(isCodex){policy.link=harness.share.bridgeNow(cwd);if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
   if (!isolated && memDir===path.join(HERE,'memory')) {
@@ -763,7 +764,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
     try{line(msg);}catch(e){a.errTail=clean(e.message);r.failed=true;stopProcess(p);}
   });
   closeAfterExit(p);
-  p.on('close',()=>policy.links?.done());
+  p.on('close',()=>{policy.links?.done();policy.link?.done()});
   p.on('close',code=>{
     if(a.proc!==p)return;
     for(const entry of r.approvals.values())dismissApproval(a,entry,false,false);
@@ -823,6 +824,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   }
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
+  const link=/^mcp__(.+?)__/.exec(title)?.[1];if(link&&mcp.names().includes(link)&&(mcp.free(link)||harness.every()==='all')&&a.run.policy.source!=='discord'&&!nda.find(agentCwd(a)))return answer(true); // A connector you said need not ask.
   const rule=ruleFor(title,cmd,details,agentCwd(a));
   if (a.run.policy.source!=='discord' && (cmd&&harness.every()==='all' || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
   const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label,command:rule.id==='all-commands',cmd:!!cmd};
@@ -2102,7 +2104,7 @@ const server = http.createServer(async (req, res) => {
       try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(f,r.data,{flag:'wx'})}catch{return json({error:'Could not save the picture in '+dir+'.'})}return json({path:f,src:'data:image/'+(r.ext==='jpg'?'jpeg':r.ext)+';base64,'+r.data.toString('base64')});
     }
     case '/shell': {if(!local)return json({error:'Desktop only'},403);return json(await shells.handle(b))}
-    case '/connectors': {if(!local)return json({error:'Desktop only'},403);return json(await mcp.handle(b))}
+    case '/connectors': {if(!local)return json({error:'Desktop only'},403);const r=await mcp.handle(b);if(mcp.names().length)await harness.share.up().catch(()=>{});return json(r)}
     // Windows' own voice typing (Win+H) types into the box that has the focus.
     case '/dictate': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2151,6 +2153,7 @@ const server = http.createServer(async (req, res) => {
       const pictures=b.images?.length?cacheImages(b.images).filter(Boolean):[];
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
       b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.mcp=!b.aside&&!nda.find(folder)?()=>mcp.claude():null;
+      b.link=b.provider==='codex'&&!b.aside&&b.cwd&&(b.role?b.look!==true:['edit','ask','check'].includes(b.tools)||b.links===true)?await harness.share.bridge(folder):null;if(b.link)res.once('close',b.link.done);
       b.notes=b.aside===true?'':learned.note(folder);
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
       if(b.role||!b.cwd||b.aside===true)b.tools=undefined;

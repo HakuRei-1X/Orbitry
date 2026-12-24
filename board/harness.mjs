@@ -47,14 +47,21 @@ export function targets(tool,input,root){
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
 export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
-  const runs=new Map(),sessionEvery=new Set();let server=null,origin='';
+  const runs=new Map(),bridges=new Map(),sessionEvery=new Set(),sessionLinks=new Set();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
     if(server)return origin;
     const s=http.createServer(async(req,res)=>{
       const send=(code,o)=>{if(!res.headersSent)res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(o))};
       try{
-        const run=runs.get(String(req.headers.authorization||'').replace(/^Bearer /,''));
+        const key=String(req.headers.authorization||'').replace(/^Bearer /,''),link=bridges.get(key);
+        if(link&&!req.headers.origin&&req.method==='POST'&&/^\/link\/(list|call)$/.test(req.url)){
+          if(req.url==='/link/list')return send(200,{tools:link.tools.map(t=>({name:t.id.slice(5),description:t.about,inputSchema:t.input}))});
+          const b=JSON.parse(await text(req,4<<20)||'{}'),t=link.tools.find(t=>t.id==='mcp__'+b.tool);if(!t)return send(200,{bad:true,text:'That connector is not available.'});
+          const g=nda.find(link.cwd)?{allow:false,reason:'This project is under NDA, so connectors are off here.'}:await link.permit(t,b.input||{});if(!g.allow||!bridges.has(key))return send(200,{bad:true,text:g.reason||'The user said no to this. Do not try it another way. Ask what they want instead.'});
+          try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{bad:true,text:'Error: '+e.message})}
+        }
+        const run=runs.get(key);
         if(!run||req.headers.origin||req.method!=='POST')return send(401,{error:{message:'Not allowed.'}});
         const b=JSON.parse(await text(req)||'{}');
         if(req.url==='/hello'){run.hello();return send(200,{tools:run.links||[]})}
@@ -67,6 +74,15 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     });
     await new Promise((ok,no)=>{s.once('error',no);s.listen(0,'127.0.0.1',ok)});
     server=s;s.unref();origin='http://127.0.0.1:'+s.address().port;return origin;
+  }
+  // Connectors for a program that brings its own tools (Codex, OpenCode): it starts mcp-bridge.mjs, which asks here.
+  const bridge=async cwd=>{await up();return bridgeNow(cwd)};
+  function bridgeNow(cwd){
+    if(nda.find(cwd))return null;const tools=connectors.tools?.()||[];if(!tools.length||!origin)return null;
+    const url=origin,key=randomBytes(24).toString('hex'),b={tools,cwd,names:[...new Set(tools.map(t=>t.link))],permit:async()=>({allow:false}),command:process.execPath,args:[path.join(path.dirname(guard),'mcp-bridge.mjs')],env:{TANDEM_LINK_URL:url,TANDEM_LINK_KEY:key},done(){bridges.delete(key)},
+      // Asked with the same card as every other model's.
+      gated(run){Object.assign(run,{links:tools,linked:new Set(),mcp:new Set(b.names)});run.yes||=new Set();run.diffs||=new Map();b.permit=async(t,input)=>{const id='link'+randomBytes(6).toString('hex');let g;do g=await gate(run,{id,tool:t.id,input});while(g.wait&&!run.over);return g}}};
+    bridges.set(key,b);return b;
   }
   // Some services need fields back that omp does not know. Keep them per tool call and per answer, and put them back.
   const thoughts=new Map(),remember=(k,v)=>{thoughts.delete(k);thoughts.set(k,v);if(thoughts.size>2000)thoughts.delete(thoughts.keys().next().value)};
@@ -128,7 +144,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     const link=/^mcp__(.+?)__(.+)$/i.exec(tool);
     if(link&&run.mcp?.has(link[1])){
       if(nda.find(run.cwd))return {no:'This project is under NDA, so connectors are off here.'};const no=closedCall('mcp__'+link[1],input||{},{cwd:run.cwd});if(no)return {no};
-      if(connectors.free?.(link[1])||allow.every()==='all'||run.tools?.has(link[1]))return {ok:true};
+      if(connectors.free?.(link[1])||allow.every()==='all'||sessionLinks.has(run.chat+'|'+link[1]))return {ok:true};
       return {ask:{kind:'tool',name:link[1],text:link[1]+': '+link[2]+'\n'+JSON.stringify(input||{},null,1).slice(0,3000)}};
     }
     const need=Object.hasOwn(TOOLS,tool)?TOOLS[tool]:'';if(!need)return {no:'That tool is not available in Tandem.'};
@@ -197,7 +213,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     const run=[...runs.values()].find(r=>r.id===b.run),g=run?.gates.get(String(b.id));
     if(!g||g.value)return {error:'This question has already ended.'};
     if(!['once','always','no','session'].includes(b.say))return {error:'Unknown answer.'};
-    if(b.say==='session'&&g.ask.kind==='tool')(run.tools||=new Set()).add(g.ask.name);else if(b.say==='session'){if(g.ask.kind!=='command'||!allow.offer(run.cwd,g.ask.text))return {error:'This one always asks.'};run.every=true;if(run.chat)sessionEvery.add(run.chat)}
+    if(b.say==='session'&&g.ask.kind==='tool')sessionLinks.add(run.chat+'|'+g.ask.name);else if(b.say==='session'){if(g.ask.kind!=='command'||!allow.offer(run.cwd,g.ask.text))return {error:'This one always asks.'};run.every=true;if(run.chat)sessionEvery.add(run.chat)}
     g.done(b.say);run.send({asked:{id:String(b.id),say:b.say}});return {ok:true};
   }
   // ---- one turn
@@ -269,7 +285,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       end({done:true});
     }catch(e){end({error:run.problem||e.message})}
   }
-  return {turn,answer,limit,share:{runs,allow,inside,hidden:HIDDEN,gate,meter},allowed:(cwd,remove)=>allow.list(cwd,remove),
+  return {turn,answer,limit,share:{runs,allow,inside,hidden:HIDDEN,gate,meter,bridge,bridgeNow,up},allowed:(cwd,remove)=>allow.list(cwd,remove),
     // true: every command that is not risky runs without a question. 'all': every command does. What is asked at this moment is answered with it.
     session(off){if(off){sessionEvery.clear();for(const r of runs.values())r.every=false}return sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
     every(on){const now=allow.every(on);if(on)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&(g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)||g.ask.kind==='web'&&now==='all')){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};

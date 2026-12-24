@@ -132,7 +132,8 @@ export function extraSteps(provider,o){
   }
   const i=o.item;if(!i||!['item.started','item.completed'].includes(o.type))return out;
   const id=String(i.id);
-  if(i.type==='command_execution')out.push({step:{id,tool:'Run',text:cut(i.command)}});
+  if(i.type==='mcp_tool_call')out.push({step:{id,tool:cut(String(i.tool||'Tool')).slice(0,30),text:cut(JSON.stringify(i.arguments||{}))}});
+  else if(i.type==='command_execution')out.push({step:{id,tool:'Run',text:cut(i.command)}});
   else if(i.type==='file_change')out.push({step:{id,tool:'Edit',text:cut((i.changes||[]).map(c=>c.path).join(', '))}});
   else return out;
   if(o.type==='item.completed')out.push({stepDone:{id,ok:i.status!=='failed'}});
@@ -168,6 +169,7 @@ function scratchFor(chat){
     const dir=path.join(SCRATCH,String(chat||'').replace(/[^\w-]/g,'').slice(0,60)||randomBytes(6).toString('hex'));fs.mkdirSync(dir,{recursive:true});const now=new Date();fs.utimesSync(dir,now,now);return dir;
   }catch{return ''}
 }
+const toml=v=>Array.isArray(v)?'['+v.map(toml).join(',')+']':v&&typeof v==='object'?'{'+Object.entries(v).map(([k,x])=>k+'='+toml(x)).join(',')+'}':JSON.stringify(v);
 const using=new Set(); // Saved sessions somebody is answering in right now. Two at once would mix them up.
 export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[],share}){
   if(!['claude','codex'].includes(b.provider)||typeof b.model!=='string'||!MODEL.test(b.model))return json({error:'Choose a Claude or Codex model.'},400);
@@ -185,9 +187,11 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const helps=b.subs===true&&gated(b,local)&&!local&&!!share?.helper,tasks=new Map(),kids={in:0,out:0,cached:0},met=new Map();let asked=0,hold=null;
   const scratch=gated(b,local)&&share?scratchFor(b.chat):'';
   const links=gated(b,local)&&share&&b.mcp?b.mcp():null;
+  // Codex gets connectors through a bridge. Only the names of the two variables are on its command line.
+  const link=b.provider==='codex'&&share?b.link:null;if(link)Object.assign(env,link.env);
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit||!!cap}:null;
   let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='claude'&&may){const i=l.indexOf('--strict-mcp-config');l.splice(i,0,...(b.more||[]).flatMap(f=>['--add-dir',f.path]),...(links?['--mcp-config',links.file]:[]))}
-    if(b.provider==='codex'){const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
+    if(b.provider==='codex'){const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000');if(link)add.push('-c','mcp_servers.connectors='+toml({command:link.command,args:link.args,env_vars:Object.keys(link.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:3600}))}l.splice(l.lastIndexOf('-m'),0,...add);return l};
   // Subagents run on the model you picked, never on a costlier one it chooses by itself.
   const begin=()=>spawn(exe,args(),{cwd,env:{...env,...shellEnv,...(scratch?{TEMP:scratch,TMP:scratch,TMPDIR:scratch,CLAUDE_CODE_TMPDIR:scratch}:{}),...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:b.model}:{})},windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
@@ -198,10 +202,10 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   // The same questions, answers and saved permissions as the connected models have.
   const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,more:b.more,mcp:new Set(links?.names),scratch,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
   const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0},skip:0});
-  if(asks||meter)share.runs.set(token,run);if(asks||meter||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
+  link?.gated(run);if(asks||meter||link)share.runs.set(token,run);if(asks||meter||link||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
   const stopSub=id=>{const t=tasks.get(id);if(!t||!p.stdin.writable)return false;p.stdin.write(JSON.stringify({type:'control_request',request_id:'sub'+(++asked),request:{subtype:'stop_task',task_id:t.id}})+'\n');return true};
   const subs=helps?createSubs(run.name,v=>{share.helper(v,()=>stopSub(v.id.slice(4)));send({sub:v})}):null;
-  const over=()=>{run.over=true;links?.done();subs?.endAll('stopped');for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
+  const over=()=>{run.over=true;links?.done();link?.done();subs?.endAll('stopped');for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
   const finish=o=>{if(done)return;done=true;over();send(o);res.end()};
   async function permit(o){
     const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);
@@ -221,7 +225,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   }
   const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch(),failing=failWatch();
   res.once('close',()=>{over();if(!done)stop()});
-  const mins=asks?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
+  const mins=asks||link?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
   const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hold=holdOpen(()=>q.stdin.end());

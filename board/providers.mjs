@@ -95,6 +95,7 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
   }
   if (policy.pc) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),'tandem-pc':pcServer(policy.pc)};
   if (policy.tools) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),tandem:{...toolsServer(policy.tools),tool_timeout_sec:3600}};
+  if (policy.link) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),connectors:{command:policy.link.command,args:policy.link.args,env:policy.link.env,default_tools_approval_mode:'approve',tool_timeout_sec:3600}};
   if (session) {opts.threadId=session;opts.excludeTurns=true;}
   else if (policy.discord||policy.persona) opts.ephemeral=true;
   if(policy.persona){opts.config.web_search='disabled';opts.config.features={...opts.config.features,memories:false,image_generation:false};}
