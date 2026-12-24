@@ -1392,10 +1392,6 @@
     while(i>0&&(left-=all[i-1].text.length+20)>=0)i--;return all.slice(Math.min(i,Math.max(0,all.length-1)));
   }
   async function turn(t,mem,text,r,m,extra){
-    // The most one request may use is reached: nothing new starts until you say so.
-    const spent=r.live&&!m?.event&&!extra?.event&&window.tandemPage?.over(t);
-    if(spent&&!r.stopped){r.stopped=true;for(const c of r.ctls)c.abort();note(t,'Paused: this request used '+big(spent)+' tokens, and your limit in Live is '+big(+localStorage.tandemBudget)+'. Say continue to go on.')}
-    if(spent)return {id:uid('m'),text:'',error:'Stopped',steps:[]};
     // Only team roles get the reminder; steer and retry turns keep the one they already have.
     const pr=P.get(mem.id);
     if(extra?.role&&(pr?.card||pr?.instructions)&&!text.includes(VOICE(mem)))text+=VOICE(mem);
