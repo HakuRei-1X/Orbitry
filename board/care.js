@@ -43,7 +43,7 @@
   }
   async function news(always){
     const d=await call({action:'news'});if(d.error||!d.items?.length)return;const seen=localStorage.tandemNews;
-    if(!always){if(d.for!==d.version||seen===d.version)return;if(document.querySelector('dialog[open]'))return;localStorage.tandemNews=d.version;if(!window.tandemTabs.tabs().some(t=>t.msgs.length))return}
+    if(!always){if(d.for!==d.version||seen===d.version)return;localStorage.tandemNews=d.version;if(window.tandemTabs.tabs().some(t=>t.msgs.length))toast('Tandem '+d.version+' is here. Tools, Tandem, What is new shows the changes.');return}
     const s=dialog('What is new in '+d.for),u=el('ul','plNews');for(const i of d.items)u.append(el('li','',i));s.append(u);
   }
   P.groups[1].items.push(['safety','Safety net','undo risky commands',safety],['backup','Backup','chats, memory and settings',backup],['checkup','Check-up','find and fix problems',checkup],['report','Report a problem','',report],['versions','Tandem versions','test versions, or go back',versions],['news','What is new','',()=>news(true)]);

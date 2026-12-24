@@ -1877,7 +1877,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));
     if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'})[path.extname(file)]);
-    return fs.createReadStream(file).pipe(res);
+    return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
   if(req.method==='GET'&&url.pathname.startsWith('/plugin-art/')){
     const p=await (await import('./library.mjs')).picture(url.pathname.slice(12));if(!p)return json({},404);
@@ -1885,7 +1885,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(req.method==='GET'&&/^\/fonts\/[a-z0-9-]+\.woff2$/.test(url.pathname)){
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
-    res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).pipe(res);
+    res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
   if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/plus.css','/care.js','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
@@ -2719,11 +2719,11 @@ const fileServer = http.createServer((req, res) => {
     const start = range[1] ? +range[1] : Math.max(0, st.size - (+range[2] || 0)), end = range[1] && range[2] ? Math.min(+range[2], st.size - 1) : st.size - 1;
     if (!(range[1] || range[2]) || start > end || start >= st.size) { res.writeHead(416, Object.assign({ 'content-range': `bytes */${st.size}` }, cors)); return res.end(); }
     res.writeHead(206, Object.assign({ 'content-type': type, 'content-range': `bytes ${start}-${end}/${st.size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1 }, cors));
-    return fs.createReadStream(p, { start, end }).pipe(res);
+    return fs.createReadStream(p, { start, end }).on('error',()=>res.destroy()).pipe(res);
   }
   res.writeHead(200, Object.assign({ 'content-type': type, 'content-length': st.size, 'accept-ranges': 'bytes', 'x-board-mtime': String(Math.round(st.mtimeMs)) }, cors));
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(p).pipe(res);
+  fs.createReadStream(p).on('error',()=>res.destroy()).pipe(res);
 });
 fileServer.on('error', () => {});
 fileServer.listen(FILE_PORT, '127.0.0.1');
