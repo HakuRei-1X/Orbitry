@@ -66,8 +66,10 @@
   // ---------- command menu ----------
   function palette(){
     const t=cur();if(!t)return;const d=el('dialog','dyPal'),i=el('input'),out=el('div','dyList');i.placeholder='Search chats, tools and settings';i.setAttribute('aria-label','Command menu');out.setAttribute('role','listbox');d.append(i,out);
-    const tabName=b=>b.firstChild?.textContent.trim(),acts=[...all().filter(x=>x[0]!=='menu').map(x=>({n:x[1],h:keyOf(x),g:'Do',f:x[3]})),...P.items(t),...[...document.querySelectorAll('#logDock [data-tab]')].filter(b=>!b.hidden&&b.style.display!=='none'&&b.dataset.tab!=='shared').map(b=>({n:tabName(b)+' tab',g:'Open',f:()=>{T().showPanel();b.click()}})),
-      {n:'Keyboard shortcuts',h:'Ctrl+/',g:'Open',f:keys},{n:'Connect an AI',g:'Open',f:press('[data-more=connect]')},{n:'Local models',g:'Open',f:press('[data-more=local]')},{n:'Schedules',g:'Open',f:press('[data-more=jobs]')},{n:'Older chats',g:'Open',f:press('[data-more=older]')}];
+    const tools=P.items(t),same=new Map(all().filter(x=>tools.some(y=>y.id===x[0])&&x[0]!=='view').map(x=>[x[0],x]));
+    // A tool that also has a shortcut is one line, with its keys. Both names find it.
+    const tabName=b=>b.firstChild?.textContent.trim(),acts=[...all().filter(x=>x[0]!=='menu'&&!same.has(x[0])).map(x=>({n:x[1],h:keyOf(x),g:'Do',f:x[3]})),...tools.map(x=>{const y=same.get(x.id);return y?{...x,h:keyOf(y)||x.h,k:y[1]+' '+x.h}:x.id==='keys'?{...x,h:'Ctrl+/'}:x}),...[...document.querySelectorAll('#logDock [data-tab]')].filter(b=>!b.hidden&&b.style.display!=='none'&&b.dataset.tab!=='shared').map(b=>({n:tabName(b)+' tab',g:'Open',f:()=>{T().showPanel();b.click()}})),
+      {n:'Connect an AI',g:'Open',f:press('[data-more=connect]')},{n:'Local models',g:'Open',f:press('[data-more=local]')},{n:'Schedules',g:'Open',f:press('[data-more=jobs]')},{n:'Older chats',g:'Open',f:press('[data-more=older]')}];
     let hits=[],at=0;const score=(n,w)=>{n=n.toLowerCase();if(!w)return 1;if(n.startsWith(w))return 4;if(n.includes(' '+w))return 3;if(n.includes(w))return 2;return w.split(/\s+/).every(x=>n.includes(x))?1:0};
     const draw=()=>{const w=i.value.trim().toLowerCase(),chats=[...T().tabs()].filter(c=>c.msgs.length&&!c.closed).sort((a,b)=>b.updated-a.updated).map(c=>({n:c.name,h:(c.cwd||'').split(/[\\/]/).filter(Boolean).pop()||'',g:'Chats',f:()=>T().open(c.id)}));
       hits=w?[...acts,...chats].map(x=>[score(x.n+' '+(x.k||''),w)||(score(x.h||'',w)?.5:0),x]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).slice(0,40).map(x=>x[1]):[...chats.slice(0,6),...acts];at=0;out.replaceChildren();let g='';

@@ -229,8 +229,8 @@
     window.chrome?.webview?.postMessage('pop');if(pop.on)popSend();
   }
 
-  P.items0.push(['pop','Small window','this chat, on top of other apps',t=>popout(t),'This chat'],['term','Terminal','PowerShell in this project',t=>terminal(t),'Build and test'],['files','Files','look at and change files',()=>edit(),'Build and test'],['review','Review my changes','findings with a Fix button',review,'Build and test'],['copies','Separate copies','try something without risk',copies,'Build and test'],['pr','Pull request','make one, see its checks',pr,'Build and test'],
-    ['picture','Make a picture','with a connected AI',picture,'Write and send'],['folders','More folders','for this chat',folders,'This chat'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This chat'],['mcp','Connectors','MCP tools for every model',connectors,'Settings'],['pet','Pet','',pets,'Settings']);
+  P.items0.push(['pop','Small window','this chat, on top of other apps',t=>popout(t),'This chat'],['term','Terminal','PowerShell in this project',t=>terminal(t),'This project'],['files','Files','look at and change files',()=>edit(),'This project'],['review','Review my changes','findings with a Fix button',review,'This project'],['copies','Separate copies','try something without risk',copies,'This project'],['pr','Pull request','make one, see its checks',pr,'This project'],
+    ['picture','Make a picture','with a connected AI',picture,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings'],['pet','Pet','a small friend on the message box',pets,'Settings']);
   window.tandemKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()],['talk','Speak instead of typing','Ctrl+Shift+H',dictate]);
   window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,pets,setPet,read,term};
 })();

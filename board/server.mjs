@@ -123,7 +123,7 @@ const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
 const harness=createHarness({connectors:{tools:()=>mcp.tools(),use:(...x)=>mcp.use(...x),free:n=>mcp.free(n)},guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
-const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState()});
+const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState(),wallInUse:()=>[...wallUsed]});
 const project=createProject({here:HERE,spawn,run:(...x)=>run(...x),ckpt,nda,tools:()=>{const c=readCfg();return {claude:c.claude_exe,codex:c.codex_exe}}});
 const lab=createLab({spawn,run:(...x)=>run(...x),folder:project.folder,browser:project.browser,picture:project.picture,own:()=>PORT});
 const desk=createDesk({spawn,run:(...x)=>run(...x),folder:project.folder});
@@ -465,7 +465,7 @@ function setUsage(a, u) { a.usage = Object.assign({}, a.usage || {}, u, { seen: 
 // ---------- light wallpaper video ----------
 // Wallpaper Engine videos are often 1440p+ at 60-120 fps, which decodes on the CPU and redraws under every
 // blurred panel. Tandem plays a one-time high-quality 1080p copy capped at 60 fps instead (made in the background at low priority).
-const WALL_CACHE = path.join(HERE, 'wall-cache'); const liteJobs = new Map();
+const WALL_CACHE = path.join(HERE, 'wall-cache'), wallUsed = new Set(); const liteJobs = new Map();
 function ffmpegPath() { for (const d of String(process.env.PATH || '').split(';')) { const p = path.join(d, 'ffmpeg.exe'); if (d && fs.existsSync(p)) return p; } return null; }
 // Only videos heavier than 1080p / 60 fps / 25 Mbit/s get a light copy; lighter ones play as they are.
 const liteNeed = new Map();
@@ -487,6 +487,7 @@ function needsLite(src) {
 function liteVideo(src) {
   let st; try { st = fs.statSync(src); } catch { return Promise.resolve(src); }
   const out = path.join(WALL_CACHE, crypto.createHash('sha1').update('q3|' + src + '|' + st.size + '|' + st.mtimeMs).digest('hex').slice(0, 16) + '.mp4');
+  wallUsed.add(out);
   if (fs.existsSync(out)) return Promise.resolve(out);
   if (liteJobs.has(out)) return liteJobs.get(out);
   const ff = ffmpegPath(); if (!ff) return Promise.resolve(src);

@@ -142,7 +142,7 @@
     }
     ml.replaceChildren();let last=null;
     for(const x of list){
-      if(x.group&&x.group!==last){const h=document.createElement('h6');h.textContent=x.group==='GPT'?'GPT (Codex)':x.group;ml.append(h)}
+      if(x.group&&x.group!==last){const h=document.createElement('h6');h.textContent=x.group==='GPT'?'GPT (Codex)':x.group;h.dataset.g=x.group;ml.append(h)}
       last=x.group;
       const b=document.createElement('button');b.type='button';b.className='cxOpt'+(x.more||x.wait?' more':'');if(x.wait)b.disabled=true;b.setAttribute('role','option');
       b.innerHTML=(x.more?'':x.icon||(x.provider?badge(x):''))+'<span class="cxOptL"></span><small></small>';

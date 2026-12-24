@@ -926,24 +926,6 @@ document.addEventListener('click',async e=>{
   try {await navigator.clipboard.writeText($('.rawCall',btn.closest('.activity')).textContent);btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy',1500);}
   catch{toast('Select the command text to copy it.');}
 });
-// Streaming: re-render only the text after the last finished block. Splitting at a blank line outside a code fence
-// gives the same HTML as rendering the whole reply, but each frame costs the size of the last paragraph, not the reply.
-function mdLive(node, text) {
-  let cut = text.lastIndexOf('\n\n');
-  const fenced = n => (text.slice(0, n).match(/^\s*```/gm) || []).length % 2;
-  while (cut > 0 && fenced(cut)) cut = text.lastIndexOf('\n\n', cut - 1);
-  const head = cut > 0 ? text.slice(0, cut) : '', live = node._live;
-  let from;
-  if (!live || live.node !== node.firstChild && live.count || !head.startsWith(live.head) || node.childNodes.length < live.count) {
-    node.innerHTML = md(head); from = 0; node._live = { head, count: node.childNodes.length, node: node.firstChild };
-  } else {
-    while (node.childNodes.length > live.count) node.lastChild.remove();
-    from = live.count;
-    if (head !== live.head) { node.insertAdjacentHTML('beforeend', md(head.slice(live.head.length))); live.head = head; live.count = node.childNodes.length; live.node = node.firstChild; }
-  }
-  node.insertAdjacentHTML('beforeend', md(text.slice(head.length)));
-  for (const c of [...node.childNodes].slice(from)) if (c.nodeType === 1) swatches(c);
-}
 // ---------- commands ----------
 function renderCmds() {
   const running = S.hist.commands.filter(c => c.status === 'running').length; const b = $('#runbadge'); b.hidden = !running; b.textContent = running;
@@ -984,7 +966,7 @@ function renderFiles(name) {
 $$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'skills') Skills.show(); if (tab === 'perms') window.tandemPermits.load(); $$('.tab').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
 
 // ---------- messages ----------
-function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; const c = document.querySelector('.cxComposer')?.getBoundingClientRect(); if (c?.height) el.style.bottom = innerHeight - c.top + 10 + 'px'; document.body.appendChild(el); setTimeout(() => el.remove(), 3200); }
+function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; const c = document.querySelector('.cxComposer')?.getBoundingClientRect(); if (c?.height) el.style.bottom = innerHeight - c.top + 10 + 'px'; const d = [...document.querySelectorAll('dialog:modal')].at(-1); if (d) { el.style.bottom = '24px'; d.addEventListener('close', () => { if (el.isConnected) document.body.append(el); }, { once: true }); } (d || document.body).append(el); setTimeout(() => el.remove(), d ? 4500 : 3200); }
 // ---------- GitHub ----------
 const GH = (() => {
   let st = { requests: [] }, out = {};
@@ -1835,10 +1817,10 @@ dlg.setAttribute('aria-label','Profile and settings');
  dlg.innerHTML='<aside><button type="button" class="pfMe" data-view="stats"><span class="pfFace" aria-hidden="true"></span><span><b></b><small></small></span></button><nav aria-label="Profile">'+
    [['You',[['stats','Overview','<path d="M3 13V8M8 13V3M13 13V6"/>'],['photo','Picture and banner','<circle cx="8" cy="6" r="2.6"/><path d="M3 13.500c.7-2.700 2.600-4 5-4s4.300 1.300 5 4"/>'],['projects','Projects','<path d="M1.800 3.500h4.400l1.500 1.800h6.500v7.700H1.800z"/>']]],
     ['Look',[['colors','Accent and colors','<path d="M8 2.200S3.500 7 3.500 9.800a4.500 4.500 0 0 0 9 0C12.500 7 8 2.200 8 2.200z"/>'],['fonts','Fonts','<path d="M3 13 7.200 3h1.600L13 13M4.700 9.300h6.600"/>'],['style','Wallpaper and cursor','<path d="M2 3h12v10H2zM2 11l3.500-3.500L8 10l2-2 4 4"/>']]],
-    ['App',[['mini','Small window','<path d="M2 3h12v10H2zM8.500 8.500h4v3h-4z"/>'],['browser','Browser','<circle cx="8" cy="8" r="5.600"/><path d="M2.400 8h11.200M8 2.400c3 3.400 3 7.800 0 11.200M8 2.400c-3 3.400-3 7.800 0 11.200"/>']]]]
+    ['App',[['mini','Corner window','<path d="M2 3h12v10H2zM8.500 8.500h4v3h-4z"/>'],['browser','Browser','<circle cx="8" cy="8" r="5.600"/><path d="M2.400 8h11.200M8 2.400c3 3.400 3 7.800 0 11.200M8 2.400c-3 3.400-3 7.800 0 11.200"/>']]]]
    .map(([t,l])=>'<h4>'+t+'</h4>'+l.map(([k,n,d])=>'<button type="button" data-view="'+k+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'+n+'</button>').join('')).join('')+
    '</nav></aside><section class="pfBody"><header><div><h2></h2><p></p></div><button type="button" data-close aria-label="Close profile" title="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header><main tabindex="-1"></main></section>';
- const TITLES={stats:['Overview','What you and your AIs have been doing.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Group your chats under a project name. Working folders stay as they are.'],colors:['Accent and colors','Changes show right away.'],fonts:['Fonts','Select a font to use it everywhere. Changes show right away.'],style:['Wallpaper and cursor',''],mini:['Small window','Shown in the corner while Tandem is minimized.'],browser:['Browser','How sites open from Tandem.']};
+ const TITLES={stats:['Overview','What you and your AIs have been doing.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Group your chats under a project name. Working folders stay as they are.'],colors:['Accent and colors','Changes show right away.'],fonts:['Fonts','Select a font to use it everywhere. Changes show right away.'],style:['Wallpaper and cursor',''],mini:['Corner window','Shown in the corner while Tandem is minimized.'],browser:['Browser','How sites open from Tandem.']};
  const main=dlg.querySelector('main'),el=(p,t,s='')=>{const n=document.createElement(t);n.textContent=s;p.append(n);return n};
  const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
  const projects=read('chatProjects',{}),prefs=read('personalStyle',{});

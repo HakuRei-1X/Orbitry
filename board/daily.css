@@ -9,9 +9,9 @@
 .dyHit{display:flex;align-items:center;gap:12px;width:100%;min-height:34px;padding:5px 10px;border:0;border-radius:var(--r,4px);background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}.dyHit span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dyHit small{color:var(--dim);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dyHit[aria-selected=true]{background:rgba(var(--acc),.18)}
 .dyKeys{display:grid;gap:4px}.dyKeys .plRow{padding:5px 10px}.dyKey{min-width:120px;font-family:var(--mono);font-size:12px}.dyKey.on{border-color:rgb(var(--acc))}.dyKeys kbd{font:12px var(--mono);color:var(--dim)}
 .dySel{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 4px;font-size:12px}.dySel[hidden]{display:none}.dySel b{flex:1 0 100%;font-weight:600}.dySel .btn{height:26px;padding:0 8px;font-size:12px}.cxItem.dyOn{background:rgba(var(--acc),.2)!important;box-shadow:inset 2px 0 rgb(var(--acc))}
-[data-detail=simple] .cxFeed :is(.cxThink,.cxWork,.cxFresh,.cxStat),[data-detail=simple] .cxFeed .cxMsg:not(.live) .cxSubs{display:none}
+[data-detail=simple] .cxFeed :is(.cxThink,.cxWork,.cxFresh,.cxStat){display:none}
 .cxMsg.you .md pre{max-height:220px;overflow:auto}
 .tdPic,.tdMath{overflow:auto;margin:8px 0}.tdMath{padding:4px 0}.md math{font-size:1.08em}.tdSvg{max-width:100%;height:auto;font:13px var(--sans,inherit)}.tdSvg text{fill:var(--fg)}.tdSvg .tdNote{font-size:12px;fill:var(--dim);paint-order:stroke;stroke:var(--canvas-bg,#151519);stroke-width:5px}
 .tdBox{fill:rgba(var(--acc),.1);stroke:rgba(var(--acc),.7);stroke-width:1.2}.tdBox.soft{fill:var(--canvas-bg,#151519);stroke:var(--line2)}.tdLine{fill:none;stroke:var(--dim);stroke-width:1.3}.tdLine.fat{stroke-width:2.4}.tdSvg marker path{fill:var(--dim)}.tdSlice{fill:rgb(var(--acc));stroke:var(--canvas-bg,#151519)}
 .tdPic details{font-size:12px;color:var(--dim);margin-top:4px}.tdPic summary{cursor:pointer;width:max-content}
-.cxTextChip{cursor:pointer}
+

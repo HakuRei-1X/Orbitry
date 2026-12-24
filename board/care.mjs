@@ -4,7 +4,7 @@ import {RISKY} from './allow.mjs';
 const FILES=['state.json','history.json','history-meta.json','learned.json','profiles.json','allow-rules.json','activity.json'],DIRS=['chats','local-chats','memory','skills'],NAME=/^Tandem backup [\d-]+ [\d.]+\.zip$/;
 const readJson=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return d}};
 function size(p){let n=0;try{const s=fs.lstatSync(p);if(s.isSymbolicLink())return 0;if(s.isFile())return s.size;for(const f of fs.readdirSync(p))n+=size(path.join(p,f))}catch{}return n}
-export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},docs=path.join(os.homedir(),'Documents')}){
+export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse=()=>[],docs=path.join(os.homedir(),'Documents')}){
   const file=path.join(here,'safety.json'),store=path.join(docs,'Tandem backups'),cks=path.join(here,'checkpoints');
   const run=(exe,args)=>new Promise(ok=>{let err='',p;try{p=spawn(exe,args,{windowsHide:true})}catch(e){return ok({code:-1,err:e.message})}p.stderr?.on('data',d=>err=(err+d).slice(-400));p.on('error',e=>ok({code:-1,err:e.message}));p.on('close',code=>ok({code,err}))});
   // Before a risky command runs without a question, the project's files are saved so it can be undone.
@@ -20,6 +20,8 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},docs=path
       const used=Math.max(...['index','logs/HEAD','HEAD'].map(f=>fs.statSync(path.join(at,f),{throwIfNoEntry:false})?.mtimeMs||0)),root=path.parse(cwd).root,gone=!!root&&fs.existsSync(root)&&!fs.existsSync(cwd);
       if(gone||used&&Date.now()-used>60*864e5)out.push({id:d,cwd,gone,used,size:size(at)})}}catch{}return out;
   }
+  // Things Tandem can make again or does not read any more. Only these two, and only when asked.
+  const idleWall=()=>{const dir=path.join(here,'wall-cache'),used=new Set(wallInUse().map(f=>path.basename(f)));try{return fs.readdirSync(dir).filter(f=>/^[0-9a-f]{16}\.mp4$/.test(f)&&!used.has(f)).map(f=>path.join(dir,f))}catch{return []}},oldBrowser=()=>[path.join(here,'edge-profile')].filter(f=>fs.existsSync(f)),sum=l=>l.reduce((n,f)=>n+(fs.statSync(f).isDirectory()?size(f):fs.statSync(f).size),0);
   const scrub=s=>String(s).split(os.homedir()).join('~').split(os.homedir().replace(/\\/g,'/')).join('~').replace(new RegExp('\\b'+os.userInfo().username.replace(/[^\w]/g,'.')+'\\b','gi'),'user').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,'(email)').replace(/\b(sk|gh[pousr]|xox[abp]|AIza)[-_A-Za-z0-9]{12,}/g,'(key)').replace(/[A-Za-z0-9_-]{40,}/g,'(long code)');
   const errors=()=>{try{const f=path.join(here,'server-error.txt'),s=fs.readFileSync(f,'utf8').slice(-6000);return {time:fs.statSync(f).mtimeMs,text:scrub(s.split(/\n\n+/).filter(Boolean).slice(-3).join('\n\n')).slice(-3000)}}catch{return null}};
   const act={
@@ -49,7 +51,8 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},docs=path
         return {ok:true,chats:n,settings:readJson(path.join(tmp,'settings.json'),{})};
       }finally{fs.rmSync(tmp,{recursive:true,force:true})}
     },
-    space(){const old=oldCopies();return {all:size(cks),chats:size(path.join(here,'chats')),pictures:size(path.join(here,'attachment-cache')),wallpapers:size(path.join(here,'wall-cache')),old}},
+    space(){const old=oldCopies();return {all:size(cks),chats:size(path.join(here,'chats')),pictures:size(path.join(here,'attachment-cache')),wallpapers:size(path.join(here,'wall-cache')),idleWall:sum(idleWall()),oldBrowser:sum(oldBrowser()),old}},
+    clean(b){const l=b.what==='wall'?idleWall():b.what==='browser'?oldBrowser():[];let n=0,stuck=0;for(const f of l){const s=sum([f]);try{fs.rmSync(f,{recursive:true,force:true});n+=s}catch{stuck++}}return stuck&&!n?{error:'Windows is still using it. Try again after a restart.'}:{ok:true,freed:n}},
     clear(b){let n=0;for(const x of oldCopies())if(Array.isArray(b.ids)&&b.ids.includes(x.id)){fs.rmSync(path.join(cks,x.id),{recursive:true,force:true});n+=x.size}return {ok:true,freed:n}},
     health(){let free=null;try{const s=fs.statfsSync(here);free=s.bavail*s.bsize}catch{}return {free,error:errors(),version:readJson(path.join(here,'version.json'),{}).version,windows:os.release(),memory:Math.round(process.memoryUsage().rss/1048576)}},
     news:()=>({version:readJson(path.join(here,'version.json'),{}).version,...readJson(path.join(here,'whatsnew.json'),{items:[]})})

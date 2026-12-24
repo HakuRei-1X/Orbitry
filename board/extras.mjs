@@ -296,4 +296,3 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   }
   listen();
 }
-export function stopExtras(kill){for(const p of running)kill(p)}

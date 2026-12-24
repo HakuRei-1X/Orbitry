@@ -62,7 +62,7 @@
 
   // ---------- a separate copy for each model ----------
   async function copies(t){
-    if(!needs(t)||!idle(t))return;const s=dialog('Separate copies','wide'),st=await call({action:'status',cwd:t.cwd},'/versions');if(st.error||st.git===false)return note(s,st.error||'Git is needed for this. Get it from git-scm.com.');
+    if(!needs(t)||!idle(t))return;const s=dialog('One copy per model','wide'),st=await call({action:'status',cwd:t.cwd},'/versions');if(st.error||st.git===false)return note(s,st.error||'Git is needed for this. Get it from git-scm.com.');
     if(st.inside)return note(s,'This folder is part of '+st.inside+'. Open that folder in a chat first.');
     note(s,'Each model gets its own copy of the project and its own chat for the same task, so they cannot get in each other\'s way. Compare them, then bring back the one you like with the Versions button. Installed packages (node_modules) are not copied.');
     const a=el('textarea','plWide');a.rows=4;a.placeholder='The task';a.value=T().box.value.trim();s.append(a);const all=[...new Map([...K().members(t),...K().choices().filter(c=>c.kind==='model')].map(m=>[m.id,m])).values()],mine=new Set(K().members(t).map(m=>m.id)),q=el('input');q.placeholder='Search models';q.type='search';q.setAttribute('aria-label','Search models');const boxes=all.map(m=>{const l=el('label','plRow'),i=el('input');i.type='checkbox';i.checked=mine.has(m.id);l.append(i,el('span','plText',m.label));return {m,i,l}});
@@ -176,7 +176,9 @@
   }
 
   const had=P.buttons;P.buttons=(t,m,add)=>{had(t,m,add);if(!m.streaming&&m.before&&m.files?.some(f=>/\.(html?|css|m?js|svg|png|jpe?g|webp)$/i.test(f.path))&&t.cwd&&pageOf(t,m))add('Before and after',()=>shots(t,m))};
-  P.groups[0].items.push(['apps','My apps','everything your models made',apps],['studio','New app','describe it, get it',studio],['pilot','Autopilot','goes on until the goal is done',autopilot],['testdone','Test before done','run the tests after changes',testPage],['copies','Separate copies','one for each model',copies],['timeline','Timeline','what happened in this project',timeline],['brain','Project notes','every model gets them',brainPage],['score','Team score','',score],['steam','Share a team','',shareTeam],['schat','Send a chat','',sendChat],['partner','Partner updates','new work from others',partner],['room','Project room','talk with others in the project',room],['roblox','Roblox Studio','connect Claude or Codex',roblox],['nda','NDA project','only models on this PC',ndaPage]);
+  P.groups[0].items.push(['apps','My apps','everything your models made',apps,'Make'],['studio','New app','describe it, get it',studio,'Make'],['pilot','Autopilot','goes on until the goal is done',autopilot,'Make'],['testdone','Test before done','run the tests after changes',testPage,'Make'],['each','One copy per model','same task, then pick the best',copies,'Make'],
+    ['timeline','Timeline','what happened in this project',timeline,'Keep track'],['brain','Project notes','every model gets them',brainPage,'Keep track'],['score','Team score','how each model did',score,'Keep track'],['nda','NDA project','only models on this PC',ndaPage,'Keep track'],
+    ['steam','Share a team','roles as a file',shareTeam,'Share'],['schat','Send a chat','as a file, private parts left out',sendChat,'Share'],['partner','Partner updates','new work from others',partner,'Share'],['room','Project room','talk with others in the project',room,'Share'],['roblox','Roblox Studio','connect Claude or Codex',roblox,'Connect']);
   Object.assign(P,{brain,nda,ended,project:{apps,studio,autopilot,testPage,copies,timeline,brainPage,score,shareTeam,sendChat,partner,room,roblox,ndaPage,packed,unpack}});
   setInterval(()=>{if(window.tandemTabs)paintNda()},1000);const t0=setInterval(()=>{if(TOKEN&&window.tandemTabs){clearInterval(t0);loadNda()}},300);
 })();

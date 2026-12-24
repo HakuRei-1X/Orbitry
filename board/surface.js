@@ -1257,7 +1257,7 @@
   };
   async function openAgent(tab='memory',id=''){
     const cfg=id?window.localMain.duo.config(id):config();
-    if(!cfg.model)return window.openLocalLLM();
+    if(!cfg.model){window.openLocalLLM();toast((tab==='tasks'?'Schedules run':'This memory belongs to')+(tab==='tasks'?' on a local model.':' a local model.')+' Choose one here first.');return}
     const next={base:cfg.base,model:cfg.model};
     if(JSON.stringify(next)!==JSON.stringify(scope))promptBox.value='';
     ui('.laRuntime').open=false;ui('.laRuntime div').textContent='';

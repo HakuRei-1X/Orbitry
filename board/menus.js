@@ -26,7 +26,7 @@
     pop.innerHTML='<div class="meMenu" role="menu" tabindex="-1" aria-label="Profile and settings"><section class="meCard"><header><span class="meFace" aria-hidden="true"></span><span><strong></strong><small></small></span></header>'+
       part('meTiles','Profile',[['name','Name'],['photo','Picture'],['github','GitHub']])+'</section><h4>Appearance</h4>'+
       part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Wallpaper']])+'<h4>Tandem</h4>'+
-      part('meRows','Tandem',[['stats','Activity'],['projects','Projects'],['memory','Memory'],['browser','Browser'],['mini','Small window']])+
+      part('meRows','Tandem',[['stats','Activity'],['projects','Projects'],['memory','Memory'],['browser','Browser'],['mini','Corner window']])+
       part('meFoot','Setup',[['setup','Set up'],['update','Updates']])+'</div>';
     $('.meFace',pop).textContent=initials();$('strong',pop).textContent=preferredName||'Add your name';
     const h=handle();$('header small',pop).textContent=h?'@'+h:'Saved on this PC';
