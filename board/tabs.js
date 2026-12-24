@@ -768,14 +768,15 @@
     const seen=new Set();return all.map(([id,role])=>({m:members(t).find(m=>m.id===id),role})).filter(x=>x.m&&x.role&&!seen.has(x.m.id+'/'+x.role)&&seen.add(x.m.id+'/'+x.role))};
   function paintAt(){
     const t=cur(),end=box.selectionStart,m=end===box.selectionEnd&&/(?:^|[^\w@\/.])@([^\n@]{0,60})$/.exec(box.value.slice(0,end)),key=m?t?.id+':'+(end-m[1].length):'';
-    if(!t||t.type!=='group'||!m||document.activeElement!==box||key===atOff)return closeAt();atOff='';
+    if(!t||!m||document.activeElement!==box||key===atOff)return closeAt();atOff='';
     const norm=s=>s.toLowerCase().replace(/\s+/g,''),q=norm(m[1]),was=atList[atI]?.put,team=t.mode==='team';
     atList=team?heldRows(t).filter(({m:x,role})=>[x.label,role,x.label+'/'+role].some(n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q)))).map(({m:x,role})=>({m:x,role,put:norm2(x.label)+'/'+norm2(role)})):members(t).map(x=>{const names=callsOf(t,x),at=n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q));return at(x.label)?{m:x,put:x.label}:{m:x,put:rolesOf(t,x.id).find(at)||(names.some(at)?x.label:'')}}).filter(x=>x.put);
+    if(members(t).length>1&&'everyone'.startsWith(q))atList.push({all:true,put:'everyone'});
     if(!atList.length||/\s$/.test(m[1])&&mentioned(t,'@'+m[1].trim()))return closeAt();
     // A shared name or role would call several, so the one that only means this member is written.
-    if(!team)for(const x of atList){const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
+    if(!team)for(const x of atList){if(x.all)continue;const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
     atFrom=end-m[1].length;atI=Math.max(0,atList.findIndex(x=>x.put===was));if(am.hidden||!q)atI=0;
-    am.innerHTML='<h6>Mention</h6>'+atList.map((x,i)=>'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+badge(x.m)+'<span class="cxOptL">'+esc(x.m.label)+'</span><small>'+esc(x.role||ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
+    am.innerHTML='<h6>Mention</h6>'+atList.map((x,i)=>'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+(x.all?'<b class="cxAtAll" aria-hidden="true">@</b>':badge(x.m))+'<span class="cxOptL">'+esc(x.all?'everyone':x.m.label)+'</span><small>'+esc(x.all?'Each one answers':x.role||ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
     am.hidden=false;box.setAttribute('aria-controls','cxAt');box.setAttribute('aria-activedescendant','cxAt'+atI);
     const r=box.getBoundingClientRect(),h=am.offsetHeight;am.style.left=Math.max(8,Math.min(r.left,innerWidth-am.offsetWidth-8))+'px';am.style.top=Math.max(8,r.top-8-h)+'px';
   }
@@ -804,10 +805,12 @@
   };
   const tagged=(t,m)=>{const r=t.mode==='team'?ROLE(t,m.id):'';return m.label+(r?' ('+r+')':'')};
   const callsOf=(t,m)=>[m.label,m.base,String(m.model||''),String(m.model||'').replace(/^(?:claude-|local:|[^:]+:)/,''),...rolesOf(t,m.id)].filter(Boolean);
-  function mentioned(t,text){
+  // model: a model wrote it. Only you can call everyone.
+  function mentioned(t,text,model){
     // Code is skipped, a full name wins over a shorter one, and the start of a name still works.
     const norm=s=>s.toLowerCase().replace(/\s+/g,''),list=members(t),hit=new Set();
     const src=text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
+    if(!model&&/(?:^|[^\w@\/.])@everyone(?![\w\/]|[.:-]\w)/.test(src))return [...list];
     for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){
       const rest=src.slice(x.index+x[0].length),ends=n=>rest.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(rest.slice(n.length));
       const full=list.flatMap(m=>{const names=callsOf(t,m),roles=rolesOf(t,m.id);return [...names,...names.flatMap(n=>roles.map(r=>n+'/'+r))].flatMap(n=>[n.toLowerCase(),norm(n)]).filter(ends).map(n=>({m,n:n.length}))}),top=Math.max(0,...full.map(f=>f.n));
@@ -839,7 +842,7 @@
     for(let n=0;;){
       const m=t.msgs.find(x=>!seen.has(x.id)&&!x.streaming);if(!m||r.stopped)return;
       seen.add(m.id);if(m.who==='you'||m.who==='tandem'||!m.text||m.error||m.stats==='redirected')continue;
-      for(const mem of mentioned(t,m.text)||[]){
+      for(const mem of mentioned(t,m.text,true)||[]){
         if(mem.id===m.who||t.msgs.some(x=>x!==m&&x.who===mem.id&&x.time>=m.end))continue;
         if(n++>=MAX_AUTO)return toast('Stopped after '+MAX_AUTO+' automatic replies. Send a message to continue.');
         await turn(t,mem,m.label+' mentioned you. Reply to this message:\n'+m.text.slice(0,6000),r,null,{ask:m.id});
@@ -1033,7 +1036,7 @@
     const HELP=b=>crowd.length>1?'\n\n[If you need an answer from someone else first]\nWrite @ and their name or role with your question, then stop. You get the answer and carry on. In this team: '+crowd.filter(x=>x.id!==b.id).map(x=>tagged(t,x)).join(', ')+'.':'';
     const consult=async(b,m,extra)=>{
       for(let n=0;n<2&&!m.error&&!r.stopped;n++){
-        const q=m.text,ask=(mentioned(t,q)||[]).filter(x=>x.id!==b.id&&(q.includes('?')||extra.role!=='builder'||x.id!==team.auditor)).slice(0,3);if(!ask.length||(r.autos||0)>=MAX_AUTO)return m;let got='';
+        const q=m.text,ask=(mentioned(t,q,true)||[]).filter(x=>x.id!==b.id&&(q.includes('?')||extra.role!=='builder'||x.id!==team.auditor)).slice(0,3);if(!ask.length||(r.autos||0)>=MAX_AUTO)return m;let got='';
         for(const x of ask){r.autos=(r.autos||0)+1;const a=await turn(t,x,m.label+' is working in the team and asks you something. Answer only that, and do not edit files:\n'+q.slice(0,6000),r,null,{ask:m.id,look:true});if(r.stopped)return m;got+='\n\n'+x.label+': '+(a.error?'(no answer: '+a.error+')':a.text.slice(0,4000))}
         m=await turn(t,b,m.prompt.split('\n\n[You asked]\n')[0]+'\n\n[You asked]\n'+q.slice(0,3000)+'\n\n[Their answers]'+got+'\n\nCarry on where you stopped and finish your part.',r,null,extra);
       }
