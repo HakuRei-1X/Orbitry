@@ -1,6 +1,7 @@
 // What you always allow for local and connected models, per project folder, kept in one file.
 // A rule covers one program (npm, git, cargo…) working inside the project. Anything unclear is only remembered word for word,
 // and risky commands are never remembered: they ask every time, also when you let every command run (kept under '*').
+// Only 'all', which you choose yourself, lets the risky ones run too.
 import fs from 'node:fs';import path from 'node:path';
 
 const RISKY_WORDS=/(^|[\s;&|("'\/\\`{])(rm|unlink|rimraf|shred|truncate|dd|mkfs(?:\.\w+)?|del-cli|trash|eval|ssh|scp|psexec|clear-recyclebin|register-scheduledtask|chmod|chown|del|erase|rmdir|rd|remove-item|ri|format|format-volume|diskpart|shutdown|restart-computer|stop-computer|reg|takeown|icacls|cacls|sudo|runas|clear-content|bcdedit|vssadmin|wbadmin|cipher|schtasks|sc|net|netsh|wmic|taskkill|stop-process|kill|iex|invoke-expression|set-executionpolicy|set-mppreference|add-mppreference|start-process|new-service|set-service|set-itemproperty|new-itemproperty|remove-itemproperty|disable-computerrestore|mshta|rundll32|regsvr32|certutil|bitsadmin)(\.exe)?(?=$|[\s;&|)"'`}])/i;
@@ -55,10 +56,11 @@ export function createAllow(file){
   const save=()=>{try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(all,null,1));fs.renameSync(file+'.tmp',file)}catch{}};
   const of=cwd=>Object.hasOwn(all,key(cwd))?all[key(cwd)]:{programs:[],exact:[]};
   return {
-    every(on){if(typeof on==='boolean'){if(on)all['*']={every:true};else delete all['*'];save()}return all['*']?.every===true},
+    // false: ask. true: only risky ones ask. 'all': nothing asks.
+    every(on){if(typeof on==='boolean'||on==='all'){if(on)all['*']={every:on};else delete all['*'];save()}const v=all['*']?.every;return v==='all'?v:v===true},
     // What the "Always" button would remember: programs, the exact words, or nothing for a risky command.
     offer(cwd,text){if(RISKY.test(text))return null;const p=programs(text,cwd);return p?{programs:p}:{exact:true}},
-    covers(cwd,where,text){if(RISKY.test(text))return false;if(!where&&looks(text,cwd))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!where.startsWith('..')&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
+    covers(cwd,where,text){if(this.every()==='all')return true;if(RISKY.test(text))return false;if(!where&&looks(text,cwd))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!where.startsWith('..')&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
     add(cwd,where,text){const o=this.offer(cwd,text);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
     list(cwd,remove){
       if(!cwd)return [];const r=of(cwd);

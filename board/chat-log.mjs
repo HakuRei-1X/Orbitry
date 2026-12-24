@@ -43,6 +43,7 @@ const extra = m => ({
   ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
   ...(m.event === 'who' && Array.isArray(m.was) ? { was: m.was.slice(0, 8).filter(Boolean).map(x => ({ id: str(x.id, 260), label: str(x.label, 80) })) } : {}),
   ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 3).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
+  ...(typeof m.app === 'string' && m.app ? { app: str(m.app, 400) } : {}),
   ...(m.edits && +m.edits.files > 0 && ['codex', 'claude'].includes(m.src?.agent) ? { edits: { files: +m.edits.files, add: +m.edits.add || 0, del: +m.edits.del || 0 }, src: { agent: m.src.agent, id: +m.src.id || 0 } } : {}),
   ...(m.use && (+m.use.in > 0 || +m.use.out > 0) ? { use: { in: +m.use.in || 0, out: +m.use.out || 0, ...(+m.use.cached > 0 ? { cached: +m.use.cached } : {}), ...(m.use.about ? { about: true } : {}) } } : {}),
   ...(m.from ? { from: str(m.from, 40) } : {}), ...(m.ext ? { ext: str(m.ext, 80) } : {})

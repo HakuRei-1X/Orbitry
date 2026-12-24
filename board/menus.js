@@ -105,7 +105,7 @@
   const say=id=>id==='all-commands'?['Every command','Risky ones, such as deleting or pushing, still ask']:id.startsWith('tool:')?['The '+id.slice(5)+' tool','']:id.startsWith('dir:edit|')?['Edit files in '+id.slice(9),'Outside the project']:id.startsWith('exact:')?[id.slice(6),'Only exactly this']:[id,''];
   async function load(){
     chat=window.tandemTabs?.permits.chat||'';
-    try{const [a,b]=await Promise.all([post('/allowrules',{}),post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||''})].map(async r=>(await r).json()));rules=a.rules||{};every=a.every===true;inChat=a.session===true;commands=b.commands||[]}catch{}
+    try{const [a,b]=await Promise.all([post('/allowrules',{}),post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||''})].map(async r=>(await r).json()));rules=a.rules||{};every=a.every||false;inChat=a.session===true;commands=b.commands||[]}catch{}
     paint(true);
   }
   function pickMode(modes,now,label,set){
@@ -143,10 +143,10 @@
     if(sig===last&&box.firstChild)return;if(!force&&box.contains(document.activeElement)&&document.activeElement.matches('select[aria-expanded=true]'))return;last=sig;
     const top=box.scrollTop,out=[el('h4','','In this chat')];
     out.push(...(list.length?list.map(row):[el('p','pmNone','Open a chat to see what its models may do.')]));
-    out.push(el('h4','','Commands'));const all=el('div','pmRow'),line=el('div','pmHead'),who=el('span','pmWho');who.append(el('b','','Every command'));line.append(who,pickMode({ask:'Ask first',run:'Never ask'},every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run')){last='';paint(true)}}));
-    all.append(line,el('p','',every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'Models ask, except for what you always allowed below.'));out.push(all);
+    out.push(el('h4','','Commands'));const all=el('div','pmRow'),line=el('div','pmHead'),who=el('span','pmWho');who.append(el('b','','Every command'));line.append(who,pickMode({ask:'Ask first',run:'Ask only for risky ones',all:'Never ask'},every==='all'?'all':every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run'||v==='all'&&v)){last='';paint(true)}}));
+    all.append(line,el('p','',every==='all'?'Every model runs every command in every project without asking, also deleting, pushing and changing Windows. Private files stay closed.':every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'Models ask, except for what you always allowed below.'));out.push(all);
     if(inChat){const r=el('div','pmRow'),b=el('button','btn','Ask again');b.type='button';b.onclick=async()=>{b.disabled=true;try{const d=await(await post('/allowrules',{sessionOff:true})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')};b.disabled=false;load()};r.append(el('p','','In the chats where you chose "Allow all in this chat", commands run without asking until Tandem restarts. Risky ones still ask.'),b);out.push(r)}
-    out.push(el('h4','','Tokens'));const lim=el('div','pmRow'),lh=el('div','pmHead'),lw=el('span','pmWho'),now=localStorage.tandemLimit??'150000';lw.append(el('b','','Limit for one reply'));lh.append(lw,pickMode({' 0':'No limit',' 50000':'50K',' 150000':'150K',' 300000':'300K',' 500000':'500K',' 1000000':'1M'},' '+now,'Token limit for one reply',v=>{localStorage.tandemLimit=v.trim();last='';paint(true)}));lim.append(lh,el('p','',+now?'Past this, the model waits and asks whether to go on. For Claude models you pick and connected models. Codex models cannot be paused, and local ones are free.':'Models never stop to ask about tokens.'));out.push(lim);
+    out.push(el('h4','','Tokens'));const lim=el('div','pmRow'),lh=el('div','pmHead'),lw=el('span','pmWho'),now=localStorage.tandemLimit??'0';lw.append(el('b','','Limit for one reply'));lh.append(lw,pickMode({' 0':'No limit',' 50000':'50K',' 150000':'150K',' 300000':'300K',' 500000':'500K',' 1000000':'1M'},' '+now,'Token limit for one reply',v=>window.tandemPermits.setLimit(v.trim())));lim.append(lh,el('p','',+now?'Past this, the model waits and asks whether to go on. For Claude models you pick and connected models. Codex models cannot be paused, and local ones are free.':'Models never stop to ask about tokens.'));out.push(lim);
     out.push(el('h4','','Always allowed'));let any=false;
     if(commands.length){any=true;out.push(el('h5','','Local and connected models in this project'));const ul=el('ul');ul.append(...commands.map(c=>kept(c.program?'Any '+c.text+' command':c.text,c.where?'In '+c.where:'',()=>post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||'',remove:c.id}))));out.push(ul)}
     for(const [key,ids] of Object.entries(rules)){if(!ids?.length)continue;any=true;const i=key.indexOf('|');out.push(el('h5','',(NAMES[key.slice(0,i)]||key.slice(0,i))+' in '+key.slice(i+1)));const ul=el('ul');ul.append(...ids.map(id=>kept(...say(id),()=>post('/allowrules',{remove:{key,id}}))));out.push(ul)}
@@ -156,8 +156,14 @@
   }
   addEventListener('tandem',e=>{if(e.detail.t==='agent')paint();if(e.detail.t==='dismiss'&&tab==='perms')load()});
   async function setEvery(on){
-    if(on&&!await askUser('Every model can then run commands in every project without asking. Commands flagged as risky, such as deleting files, pushing code or changing Windows, still ask. Private files stay closed, and requests from the Discord bot still ask.','Run every command?','Never ask'))return false;
-    try{const d=await(await post('/allowrules',{every:on,confirmed:on})).json();if(d.error){toast(d.error);return false}toast(on?'Commands run without asking now. Risky ones still ask.':'Models ask before commands again.');last='';load();return true}catch{toast('Cannot reach Tandem.');return false}
+    if(on==='all'&&!await askUser('Every model can then run any command in every project without asking you. That includes deleting files, pushing code and changing Windows, and a mistake may not be undoable. Private files stay closed, and requests from the Discord bot still ask. You can switch this back in Permissions.','Allow every command?','Never ask'))return false;
+    if(on===true&&!await askUser('Every model can then run commands in every project without asking. Commands flagged as risky, such as deleting files, pushing code or changing Windows, still ask. Private files stay closed, and requests from the Discord bot still ask.','Ask only for risky commands?','Ask only for risky ones'))return false;
+    try{const d=await(await post('/allowrules',{every:on,confirmed:!!on})).json();if(d.error){toast(d.error);return false}toast(on==='all'?'Every command runs without asking now.':on?'Commands run without asking now. Risky ones still ask.':'Models ask before commands again.');last='';load();return true}catch{toast('Cannot reach Tandem.');return false}
   }
-  window.tandemPermits={load,paint,setEvery};
+  // Also for replies that are running now.
+  async function setLimit(v){
+    localStorage.tandemLimit=v;last='';paint(true);
+    try{const d=await(await post('/harness',{action:'limit',limit:+v})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')}
+  }
+  window.tandemPermits={load,paint,setEvery,setLimit};
 })();

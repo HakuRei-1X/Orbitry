@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.0.12.0")]
+[assembly:System.Reflection.AssemblyVersion("1.0.13.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -32,6 +32,12 @@ static class Api {
   public static void Post(string path, string json = "{}") {
     try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Tandem-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
   }
+  // True while anything answers on the server's port, also when it is too busy to reply.
+  public static bool Listening() {
+    try { using (var c = new System.Net.Sockets.TcpClient()) { c.Connect("127.0.0.1", 47821); return true; } } catch { return false; }
+  }
+  // Set once Tandem is closing, so its server is not started again.
+  public static volatile bool Closing;
   public static object Parse(string s) { try { return s == null ? null : js.DeserializeObject(s); } catch { return null; } }
   public static object G(object o, params string[] p) { foreach (var k in p) { var d = o as Dictionary<string, object>; if (d == null || !d.TryGetValue(k, out o)) return null; } return o; }
   public static string S(object o, params string[] p) { var v = G(o, p); return v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture); }
@@ -145,7 +151,7 @@ class Host : Form {
     FormClosing += (s, e) => {
       SavePlace();
       if (e.CloseReason != CloseReason.UserClosing && e.CloseReason != CloseReason.TaskManagerClosing) return;
-      e.Cancel = true;
+      e.Cancel = true; Api.Closing = true;
       ThreadPool.QueueUserWorkItem(_ => Api.Post("/quit"));
       var late = new System.Windows.Forms.Timer { Interval = 5000 }; late.Tick += (o, tick) => { late.Stop(); Application.Exit(); }; late.Start();
     };
@@ -218,7 +224,7 @@ class Host : Form {
   void NoBrowser(){
     if(Notice.Choose(null,"Tandem","Tandem could not open its window. It needs Microsoft Edge WebView2, which is missing or broken on this PC.\n\nInstall it, then open Tandem again.",new[]{"Close","Get WebView2"},1,0)==1)
       try{using(Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/"){UseShellExecute=true})){}}catch{}
-    ThreadPool.QueueUserWorkItem(_=>Api.Post("/quit"));
+    Api.Closing=true;ThreadPool.QueueUserWorkItem(_=>Api.Post("/quit"));
     var late=new System.Windows.Forms.Timer{Interval=1500};late.Tick+=(o,e)=>{late.Stop();Application.Exit();};late.Start();
   }
   // Dragging: the page stops drawing the wallpaper and animations until the window is let go.
@@ -462,6 +468,7 @@ static class Program {
     var disp = screens.FirstOrDefault(s => !s.Primary && s.DeviceName.EndsWith("DISPLAY2")) ?? screens.FirstOrDefault(s => !s.Primary) ?? Screen.PrimaryScreen;
     var b = disp.Bounds;
 
+    ProcessStartInfo backend = null;
     bool created; var mutex = new Mutex(true, "TandemAgentBoardMini", out created);
     if(!created){Win.RestoreBoard();return;}
     {
@@ -474,21 +481,30 @@ static class Program {
       try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start the board server with Node.js:\n" + ex.Message); return; }
       for (int i = 0; i < 40 && Api.Get("/ping", 500) == null; i++) Thread.Sleep(250);
       if(Api.Get("/mini",4000)==null){Notice.Tell("Tandem could not confirm its private server session. Reopen Tandem.");return;}
+      psi.Arguments += " --no-window"; backend = psi;
     }
 
     var mini = new Mini(disp.WorkingArea, Path.Combine(root, "board", "mini-window.txt"));
-    int fails = 0; bool hiddenSince = false; DateTime hiddenAt = DateTime.MinValue;
+    int fails = 0, starts = 0, good = 0; bool hiddenSince = false; DateTime hiddenAt = DateTime.MinValue;
     var poll = new System.Windows.Forms.Timer { Interval = 1500 };
     bool busy = false;
     poll.Tick += (s, e) => {
       if (busy) return; busy = true;
       ThreadPool.QueueUserWorkItem(_ => {
         var d = Api.Parse(Api.Get("/mini", 2000));
+        bool up = d != null || Api.Listening();
         // The window can close while this waits for its answer.
         try { mini.BeginInvoke(new Action(() => {
           busy = false;
-          if (d == null) { if (++fails >= 4) Application.Exit(); return; }
-          fails = 0; mini.SetData(d);
+          if (d == null) {
+            // Busy: wait. Gone: start the server again, and the page connects by itself. Give up when it keeps stopping.
+            if (++fails < 3 || up) return;
+            if (Api.Closing || starts >= 3) { Application.Exit(); return; }
+            starts++; fails = -6; good = 0; note("The server stopped. Starting it again.");
+            try { StartBackend(backend); } catch (Exception ex) { note(ex); Application.Exit(); }
+            return;
+          }
+          fails = 0; if (++good > 400) starts = 0; mini.SetData(d);
           bool visible = Api.B(d, "visible");
           // show after the board has been hidden for ~2 s (avoids flicker while switching windows)
           if (!visible) { if (!hiddenSince) { hiddenSince = true; hiddenAt = DateTime.Now; } if ((DateTime.Now - hiddenAt).TotalSeconds >= 2) mini.Appear(); }
@@ -499,7 +515,7 @@ static class Program {
     Win.Work = disp.WorkingArea; Win.PlaceFile = Path.Combine(root, "board", "window.txt");
     var host = new Host(disp.WorkingArea, root); host.Show();
     // Open, Quit and window buttons from the server arrive through a long-poll
-    var cmdThread = new Thread(() => { while (true) { var c = Api.Get("/wincmd", 35000); if (c == null) { Thread.Sleep(1000); continue; } c = c.Trim(); if (c.Length > 0) try { host.BeginInvoke(new Action(() => { if (host.Failed) Win.Command(c); else host.Command(c); })); } catch (InvalidOperationException) { return; } } }) { IsBackground = true }; cmdThread.Start();
+    var cmdThread = new Thread(() => { while (true) { var c = Api.Get("/wincmd", 35000); if (c == null) { Thread.Sleep(1000); continue; } c = c.Trim(); if (c == "quit") Api.Closing = true; if (c.Length > 0) try { host.BeginInvoke(new Action(() => { if (host.Failed) Win.Command(c); else host.Command(c); })); } catch (InvalidOperationException) { return; } } }) { IsBackground = true }; cmdThread.Start();
     var h = mini.Handle; // create handle without showing
     poll.Start();
     Application.Run();

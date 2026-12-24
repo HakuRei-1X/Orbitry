@@ -58,6 +58,7 @@ export function createOpencode({exe,env,spawn,kill,about,home,share}){
         const d=(t.content||[]).find(x=>x.type==='diff')||{};ask={kind:'edit',text:files.map(f=>path.relative(cwd,f)).join(', '),old:d.oldText||undefined,put:String(d.newText??i.diff??'')};
       }else if(t.kind==='fetch')ask={kind:'web',text:String(i.url||t.title||'').slice(0,500)};
       else return false;
+      if(ask.kind==='web'&&allow.every()==='all')return true;
       if(ask.kind==='command'){if(allow.covers(cwd,'',ask.text))return true;ask.always=allow.offer(cwd,ask.text)}
       const id=String(t.toolCallId||randomBytes(6).toString('hex'));let done;const said=new Promise(r=>done=r),g={ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       send({ask:{id,...ask}});const v=await said;if(v==='always'&&ask.kind==='command')allow.add(cwd,'',ask.text);

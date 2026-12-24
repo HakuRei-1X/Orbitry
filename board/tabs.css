@@ -434,3 +434,12 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 .cxUse .meter{min-width:0}.cxUse .meter .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cxUse .meter.low b{color:#ff8f86}
 .cxUse .meters:has(.meter:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .cxPane .cxUse.endpoint .cxUseTop>.cxUseState,.cxPane .cxUse .cxUseTop>.cxUseState{flex:0 1 auto;max-width:100%}
+/* What waits for you, and who is working, above the message box */
+.cxStatus{display:flex;align-items:center;gap:9px}.cxSay{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxNow{display:flex;gap:7px;flex:none}.cxNow:empty{display:none}.cxNow .cxDots{margin:0}
+.cxAsks{margin:10px 12px 0;max-height:min(46vh,420px);overflow:auto;overscroll-behavior:contain}.cxAsks .cxGate{margin:0}.cxAsks .cxGate+.cxGate{margin-top:8px}.cxAsks pre{max-height:150px}
+.cxAsks small{color:var(--cx-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* A page or app a model made */
+.cxApp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px 8px 12px;border:1px solid var(--line2);border-radius:var(--r,4px);font:13px var(--sans)}
+.cxApp b{flex:1 1 10em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px var(--mono)}
+.cxApp>button:not(.pk){height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer}.cxApp>button.go{border-color:rgb(var(--acc));color:rgb(var(--acc))}

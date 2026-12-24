@@ -360,6 +360,8 @@ const Display = (() => {
     footer(lines.length.toLocaleString() + (lines.length === 1 ? ' line' : ' lines') + ' · ' + bytes(size || text.length), [['Wrap', b => { const on = $('pre', v).classList.toggle('wrap'); localStorage.dispWrap = on ? 'on' : 'off'; b.setAttribute('aria-pressed', on); }, { on: wrap }], ['Copy', () => copy(text)], ...seg]);
   }
   // A page made of several files: its own styles, scripts and pictures are put inside it, because the sealed frame cannot read files.
+  // Pages here are closed off from Tandem, so they have no storage of their own. This one lasts as long as the page is open.
+  const STORE = `for(const k of ['localStorage','sessionStorage'])try{window[k]}catch{const m=new Map,api={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem(k,v){m.set(String(k),String(v))},removeItem(k){m.delete(String(k))},clear(){m.clear()},key:i=>[...m.keys()][i]??null};Object.defineProperty(window,k,{configurable:true,value:new Proxy(api,{get:(o,p)=>p==='length'?m.size:p in o?o[p]:m.get(p),set:(o,p,v)=>(m.set(p,String(v)),true),deleteProperty:(o,p)=>(m.delete(p),true),has:(o,p)=>p in o||m.has(p),ownKeys:()=>[...m.keys()],getOwnPropertyDescriptor:(o,p)=>m.has(p)?{value:m.get(p),enumerable:true,configurable:true,writable:true}:undefined})})}`;
   async function whole(text, src) {
     if (isUrl(src)) return text; const dir = parentOf(src).replace(/\\/g, '/'), doc = new DOMParser().parseFromString(text, 'text/html');
     const near = ref => { if (!ref || /^([a-z][\w+.-]*:|\/|#)/i.test(ref)) return ''; let p; try { p = decodeURIComponent(ref.split(/[?#]/)[0]); } catch { return ''; } return /(^|[\\/])\.\.([\\/]|$)/.test(p) ? '' : dir + '/' + p.replace(/^\.\//, ''); };
@@ -368,7 +370,7 @@ const Display = (() => {
     for (const l of doc.querySelectorAll('link[rel~=stylesheet][href]')) jobs.push(get(l.getAttribute('href')).then(async r => { if (!r) return; const s = doc.createElement('style'); if (l.media) s.media = l.media; s.textContent = await r.text(); l.replaceWith(s); }));
     for (const s of doc.querySelectorAll('script[src]')) jobs.push(get(s.getAttribute('src')).then(async r => { if (!r) return; const js = await r.text(); if (s.type === 'module' || s.defer || s.async) s.src = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(js); else { s.removeAttribute('src'); s.textContent = js.replace(/<\/script/gi, '<\\/script'); } }));
     for (const i of doc.querySelectorAll('img[src],source[src],video[src],audio[src]')) jobs.push(get(i.getAttribute('src')).then(async r => { if (!r) return; const b = await r.blob(); await new Promise(ok => { const f = new FileReader(); f.onload = () => { i.setAttribute('src', f.result); ok(); }; f.onerror = ok; f.readAsDataURL(b); }); }));
-    await Promise.all(jobs); return (/<!doctype/i.test(text) ? '<!doctype html>' : '') + doc.documentElement.outerHTML;
+    await Promise.all(jobs); const keep = doc.createElement('script'); keep.textContent = STORE; doc.head.prepend(keep); return (/<!doctype/i.test(text) ? '<!doctype html>' : '') + doc.documentElement.outerHTML;
   }
   function picture(v, t, url, live) {
     v.innerHTML = '<div class="dsImg"><img alt="" crossorigin="anonymous" draggable="false"></div>'; const box = $('.dsImg', v), im = $('img', box); let zoom = 0, list = null;

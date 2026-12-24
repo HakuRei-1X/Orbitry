@@ -39,7 +39,7 @@
       else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs)if(!m.shots)m.shots=t.msgs.find(x=>x.id===m.id)?.shots;els.clear();paneEls.clear()}
     }
   }
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to})=>({id,text,to}))});
@@ -182,15 +182,15 @@
     '<span class="sp"></span><button type="button" class="cxShare">Share</button></header>'+
     '<div class="cxUseBar"></div><div class="cxPipe" hidden></div><div class="cxPanes"></div>'+
     '<div class="cxFeed" tabindex="0" aria-label="Chat"><div class="cxCol"></div></div>'+
-    '<div class="cxStatus" role="status"></div>'+
-    '<form class="cxComposer"><div class="cxReview review" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
+    '<div class="cxStatus"><span class="cxNow" aria-hidden="true"></span><span class="cxSay" role="status"></span></div>'+
+    '<form class="cxComposer"><div class="cxReview review" hidden></div><div class="cxAsks" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
     '<div class="cxBar"><button type="button" class="cxPill cxClip" title="Attach pictures or files" aria-label="Attach pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg></button><span class="cxTo" aria-label="Models in this chat"></span><button type="button" class="cxPill cxAdd" title="Add a model to this chat">+ Model</button>'+
     '<button type="button" class="cxPill cxMode" title="How the models work together"></button><button type="button" class="cxPill cxLocal" title="How the local model answers" hidden></button><button type="button" class="cxPill cxTools" aria-haspopup="menu" hidden></button><button type="button" class="cxPill cxTeam" title="Choose who plans, builds and audits"></button>'+
     '<span class="cxActs"><button type="button" class="cxSteer" title="Send this into the reply that is running now" hidden>Steer</button><button type="button" class="cxStop" title="Stop everything in this chat (Esc)">Stop</button>'+
     '<button type="submit" class="cxSend" title="Send (Enter) · Ctrl+Enter stops the current turn and sends now" aria-label="Send">'+sendIcon+'</button></span></div></form></main>';
   $('#app').append(page);
   const side=$('.cxList',page),search=$('.cxSearch',page),feed=$('.cxFeed',page),col=$('.cxCol',page),box=$('textarea',page);
-  const nameIn=$('.cxName',page),status=$('.cxStatus',page);
+  const nameIn=$('.cxName',page),status=$('.cxSay',page),nowBox=$('.cxNow',page),asksBox=$('.cxAsks',page);
   const cur=()=>tab(T.active);
 
   function create(t){
@@ -984,6 +984,49 @@
     const r={ctls:new Set(),by:new Map(),stopped:false,gate:null,stop(user){r.stopped=true;r.gate?.done({stop:true});r.wake?.();for(const c of r.ctls)c.abort();if(user&&t.queue?.length){t.held=true;toast('Stopped. Your queued messages are on hold.')}}};
     runs.set(t.id,r);return r;
   }
+  // ---------- a page or app that was made: it runs in Display, or in your browser ----------
+  // A model says SHOW: path. When it only built one, the page it wrote is found in what it changed.
+  const SHOWN=/^[ \t>*`-]{0,4}SHOW:[ \t*`]*([^\n]+?)[ \t*`]*$/gm,PAGE=/\.html?$/i,LOCAL=/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i;
+  const inBrowser=()=>localStorage.tandemShowIn==='browser';
+  const slash=s=>String(s||'').replace(/\\/g,'/').replace(/\/+$/,'');
+  // The path inside the chat's folder, or '' for anything outside it.
+  function within(cwd,p){
+    const root=slash(cwd)+'/';p=slash(p).replace(/^\/([a-z])\//i,'$1:/').replace(/^\.\//,'');
+    if(/^[a-z]:\//i.test(p)){if(!p.toLowerCase().startsWith(root.toLowerCase()))return '';p=p.slice(root.length)}
+    return !p||/^\/|^[a-z]+:|(^|\/)\.\.(\/|$)/i.test(p)?'':p;
+  }
+  // Only files that are really there, in this chat's folder.
+  async function real(t,p){
+    if(LOCAL.test(p))return p;const rel=PAGE.test(p)&&t.cwd?within(t.cwd,p):'';if(!rel)return '';
+    const f=(await(await post('/resolve',{name:rel,cwd:t.cwd})).json()).path;return f&&within(t.cwd,f)?slash(f):'';
+  }
+  async function openApp(app,browser,quiet){
+    if(!browser)return Display.open(app,{focus:true,fromAgent:quiet});
+    const d=await(await post('/openext',{target:LOCAL.test(app)?app:app.replaceAll('/','\\'),browser:window.externalBrowser()})).json().catch(()=>({error:'Tandem did not answer.'}));if(!d.ok)toast(d.error||'Could not open it.');
+  }
+  async function showApp(t,old){
+    const seen=new Set(old),fresh=t.msgs.filter(m=>!seen.has(m.id)&&m.who!=='you'),last=fresh.findLast(m=>m.text&&!m.event);if(!last)return;
+    const said=fresh.flatMap(m=>[...String(m.text||'').matchAll(SHOWN)].map(x=>[m,x[1]])).at(-1);let app=said?await real(t,said[1]):'';
+    if(!app&&t.cwd){
+      const wrote=[...new Set(fresh.flatMap(m=>[...(m.files||[]).map(f=>f.path),...(m.steps||[]).filter(s=>/^(write|edit|multiedit)$/i.test(s.tool)&&s.ok!==false).flatMap(s=>String(s.text||'').split(', '))]).map(p=>within(t.cwd,p)).filter(Boolean))];
+      const rank=p=>(/(^|\/)index\.html?$/i.test(p)?0:100)+p.split('/').length;
+      for(const p of wrote.filter(p=>PAGE.test(p)&&!/(^|\/)[_.]/.test(p)).sort((a,b)=>rank(a)-rank(b)).slice(0,5))if(app=await real(t,p))break;
+      // Only its code or style changed: the same page again.
+      if(!app){const had=t.msgs.findLast(m=>m.app&&!LOCAL.test(m.app))?.app,dir=had&&within(t.cwd,had).replace(/[^/]*$/,'');if(had&&wrote.some(p=>/\.(js|mjs|css|json|svg)$/i.test(p)&&p.startsWith(dir)))app=await real(t,had)}
+    }
+    if(!app)return;const m=said?said[0]:last;m.app=app;const here=T.active===t.id&&!document.hidden;
+    // You asked to see it: it comes to the front. A page that was only built waits in Display behind a "new" mark.
+    if(!inBrowser())openApp(app,false,!said||!here);else if(said)openApp(app,true);
+  }
+  function appCard(t,m){
+    const d=document.createElement('div'),b=document.createElement('b'),name=LOCAL.test(m.app)?m.app:within(t.cwd,m.app)||m.app;d.className='cxApp';b.textContent=name;b.title=m.app;d.append(b);
+    const add=(text,tip,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=text;x.title=tip;x.onclick=fn;d.append(x);return x};
+    add('Open in Display','Runs inside Tandem',()=>openApp(m.app,false)).classList.toggle('go',!inBrowser());
+    add('Open in browser','Opens outside Tandem',()=>openApp(m.app,true)).classList.toggle('go',inBrowser());
+    const s=document.createElement('select');s.className='pick';s.setAttribute('aria-label','Where pages your models make open');s.title='Where pages your models make open';
+    for(const [v,l] of [['display','Always Display'],['browser','Always browser']]){const o=document.createElement('option');o.value=v;o.textContent=l;o.selected=(v==='browser')===inBrowser();s.append(o)}
+    s.onchange=()=>{localStorage.tandemShowIn=s.value;for(const e of els.values())if(e.msg?.app)e.sig='';paintPage()};d.append(s);Picks.sync(d);return d;
+  }
   // job: {text, targets, rounds}. A message goes to its targets together (in parallel) or in turn; Let them talk
   // then runs `rounds` passes where every member, one after another, replies to what the others said.
   function start(t,job,live){
@@ -1006,6 +1049,7 @@
       finally{
         if(r.stopped&&t.pipe&&!['done','failed'].includes(t.pipe.stage))t.pipe.stage='stopped';
         if(runs.get(t.id)===r)runs.delete(t.id);saveLive();
+        if(!r.stopped)await showApp(t,old).catch(()=>{});
         if(T.active!==t.id)unread.add(t.id);if(away()){const l=t.msgs.findLast(m=>m.who!=='you'&&m.who!=='tandem');if(l?.error!=='Stopped')ended.set(t.id,{state:l?.error?'failed':'done',at:Date.now(),who:l?.label||''})}
         learnSoon(t);persist(t);paintSide();if(T.active===t.id)paintPage();
         if(t.cwd&&job.text)window.tandemVersions?.auto(t.cwd,strip(job.text)).then(()=>{if(cur()?.cwd===t.cwd)paintVer(cur(),true)});
@@ -1321,7 +1365,7 @@
     const after=all.slice(at+1);return {session:id,had:was.ctx?.used||0,since:m.role==='builder'?[]:transcript(t,m,after.length),moved:[...new Set(after.flatMap(x=>x.files||[]).map(f=>f.path))]};
   }
   // Tokens one reply may use before it asks you. 0: no limit.
-  const tokenLimit=()=>{const n=localStorage.tandemLimit;return n===undefined?150000:+n||0};
+  const tokenLimit=()=>{return +localStorage.tandemLimit||0};
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
@@ -1414,21 +1458,43 @@
       if(base&&wrote&&!m.role)await whatChanged(t,m,base);
     }
   }
-  // What it wants to do, in full, with the answers under it.
-  function askCard(a){
-    const always=a.kind==='command'&&a.always,progs=always?.programs;
-    const g=document.createElement('div');g.className='cxGate cxAsk';g.setAttribute('role','group');
+  // Everything that waits for you sits above the message box, whoever asked and however far the chat has moved on.
+  function askCard(a,m){
+    const always=a.kind==='command'&&a.always,progs=always?.programs,g=document.createElement('div');g.className='cxGate cxAsk';g.setAttribute('role','group');
+    const add=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;g.append(e);return e};
+    const button=(text,tip,fn,go)=>{const b=add('button',text);b.type='button';if(tip)b.title=tip;if(go)b.className='go';b.onclick=fn;return b};
+    const say=s=>async()=>{const bs=$$('button',g);bs.forEach(b=>b.disabled=true);const d=await(await post('/harness',{action:'answer',run:a.run,id:a.id,say:s})).json().catch(()=>({error:'Tandem did not answer.'}));if(d.error){toast(d.error);bs.forEach(b=>b.disabled=false)}else if(s==='session'&&tab==='perms')window.tandemPermits.load()};
     if(a.kind==='tokens'){
-      const g=document.createElement('div');g.className='cxGate cxAsk';g.setAttribute('role','group');g.setAttribute('aria-label','Token limit');g.innerHTML='<b></b><span></span><button type="button">Finish now</button><button type="button" class="go">Keep going</button>';
-      $('b',g).textContent=a.text+' has used '+short(a.used)+' tokens on this reply';$('span',g).textContent='It is waiting for you. Finish now: it answers with what it has. Keep going: it asks again after '+short(a.limit)+' more. Change the limit in Permissions.';
-      const bs=$$('button',g);bs.forEach((b,i)=>b.onclick=async()=>{bs.forEach(x=>x.disabled=true);const d=await(await post('/harness',{action:'answer',run:a.run,id:a.id,say:i?'once':'no'})).json().catch(()=>({error:'Tandem did not answer.'}));if(d.error){toast(d.error);bs.forEach(x=>x.disabled=false)}});return g;
+      g.setAttribute('aria-label','Token limit');add('b',m.label+' has used '+short(a.used)+' tokens on this reply');add('span','You set a limit of '+short(a.limit)+', so it is waiting. Finish now: it answers with what it has.');
+      button('Finish now','',say('no'));button('Turn the limit off','For every reply, also the ones running now. Change it in Permissions.',()=>window.tandemPermits.setLimit('0'));button('Keep going','',say('once'),true);return g;
     }
-    const title={command:'Run this command?',edit:'Change this file?',web:'Open this web page?'}[a.kind]||'Allow this?';g.setAttribute('aria-label',title);
-    g.innerHTML='<b></b><pre></pre><span></span><button type="button">Don’t allow</button>'+(always?'<button type="button"></button>':'')+(always?'<button type="button">Allow every command</button>':'')+(always?'<button type="button">Allow all in this chat</button>':'')+'<button type="button" class="go">'+(a.kind==='command'?'Run once':'Allow')+'</button>';
-    $('b',g).textContent=title;$('pre',g).textContent=a.kind==='edit'?a.text+'\n\n'+(a.old!==undefined?a.old.split('\n').map(l=>'- '+l).join('\n')+'\n':'')+a.put.split('\n').map(l=>'+ '+l).join('\n'):a.text;
-    $('span',g).textContent=a.kind==='command'?(a.where?'Runs in '+a.where+'. ':'')+'A command can reach your whole PC, not only this folder.'+(always?'':' This one can do lasting damage, so it always asks.'):'';
-    const bs=$$('button',g),say=s=>async()=>{bs.forEach(b=>b.disabled=true);const d=await(await post('/harness',{action:'answer',run:a.run,id:a.id,say:s})).json().catch(()=>({error:'Tandem did not answer.'}));if(d.error){toast(d.error);bs.forEach(b=>b.disabled=false)}else if(s==='session'&&tab==='perms')window.tandemPermits.load()};
-    bs[0].onclick=say('no');if(always){bs[1].textContent=progs?'Always allow '+names(progs)+' here':'Always allow this one here';bs[1].title=(progs?'Any '+names(progs)+' command':'This exact command')+' in this project, for every local and connected model. Take it back in Permissions.';bs[1].onclick=say('always')}if(always){const b=bs.at(-3);b.title='In every project, for every model. Risky commands still ask. Change it in Permissions.';b.onclick=()=>window.tandemPermits.setEvery(true)}if(always){const b=bs.at(-2);b.title='Only in this chat, until Tandem restarts. Risky commands still ask.';b.onclick=say('session')}bs.at(-1).onclick=say('once');return g;
+    const title={command:'Run this command?',edit:'Change this file?',web:'Open this web page?'}[a.kind]||'Allow this?';g.setAttribute('aria-label',m.label+': '+title);
+    add('b',m.label+': '+title);if(m.task?.title)add('small',m.task.title);
+    add('pre',a.kind==='edit'?a.text+'\n\n'+(a.old!==undefined?a.old.split('\n').map(l=>'- '+l).join('\n')+'\n':'')+a.put.split('\n').map(l=>'+ '+l).join('\n'):a.text);
+    add('span',a.kind==='command'?(a.where?'Runs in '+a.where+'. ':'')+'A command can reach your whole PC, not only this folder.'+(always?'':' This one can do lasting damage.'):'');
+    button('Don’t allow','',say('no'));
+    if(always){
+      button(progs?'Always allow '+names(progs)+' here':'Always allow this one here',(progs?'Any '+names(progs)+' command':'This exact command')+' in this project, for every local and connected model. Take it back in Permissions.',say('always'));
+      button('Allow all in this chat','Only in this chat, until Tandem restarts. Risky commands still ask.',say('session'));
+    }
+    if(a.kind==='command')button('Allow every command','Never ask before a command again, in every project and for every model. Change it in Permissions.',()=>window.tandemPermits.setEvery('all'));
+    button(a.kind==='command'?'Run once':'Allow','',say('once'),true);return g;
+  }
+  function paintAsks(t){
+    const gate=runs.get(t.id)?.gate,list=t.msgs.flatMap(m=>(m.asks||[]).map(a=>[a,m])),sig=JSON.stringify([t.id,gate?.id,list.map(([a])=>a.run+a.id)]);
+    if(asksBox.dataset.sig===sig)return;asksBox.dataset.sig=sig;asksBox.hidden=!gate&&!list.length;
+    // Cards that stay are kept, so a second question does not move the button you are about to press.
+    const old=new Map([...asksBox.children].map(e=>[e.key,e])),want=[];
+    if(gate){
+      const key='gate'+t.id+gate.id;let g=old.get(key);
+      if(!g){
+        g=document.createElement('div');g.key=key;g.className='cxGate';g.innerHTML='<b>Build this plan?</b><span>Or type what to change below.</span><button type="button">Cancel</button><button type="button" class="go">Build it</button>';
+        const [no,yes]=$$('button',g);no.onclick=()=>runs.get(t.id)?.stop(true);yes.onclick=()=>runs.get(t.id)?.gate?.done({ok:true});
+      }
+      want.push(g);
+    }
+    for(const [a,m] of list){const key=a.run+a.id;let g=old.get(key);if(!g){g=askCard(a,m);g.key=key}want.push(g)}
+    asksBox.replaceChildren(...want);
   }
   // How full a model's context was at its last reply. about: Tandem counted it itself.
   const short=n=>n<1000?String(n):(n/1000).toFixed(n<9950?1:0).replace(/\.0$/,'')+'K';
@@ -1859,7 +1925,7 @@
   // ---------- rendering: rows are built once and patched; streaming text renders at most every 90 ms ----------
   const memberOf=(t,m)=>members(t).find(x=>x.id===m.who)||m;
   // One element per message per view: the shared log ('log') and each member's pane ('p:<id>').
-  const PRE=m=>m.role?window.teamView.pretty(m.text,!m.streaming):m.text;
+  const PRE=m=>{const s=String(m.text||'').replace(SHOWN,'');return m.role?window.teamView.pretty(s,!m.streaming):s};
   function row(t,m,view='log'){
     const key=view+'|'+m.id;let el=els.get(key);
     if(!el){el=document.createElement('article');el.className='cxMsg';el.key=key;els.set(key,el)}
@@ -1869,29 +1935,25 @@
       el.work.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a==='diff')showDiff(el.msg);if(a==='undo')undoBuild(t,el.msg)})}
     if(m.who!=='you'){window.teamView?.work(el.work,m);paintThink(el,m)}
     const gate=runs.get(t.id)?.gate?.id===m.id;
-    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
+    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
     if(el.sig===sig)return el;el.sig=sig;
     const mine=m.who==='you',mem=memberOf(t,m);
     el.classList.toggle('you',mine);el.classList.toggle('live',!!m.streaming);el.dataset.provider=mine?'':m.provider;
     const ai=mine?null:window.tandemAI?.of(m);if(ai){el.dataset.ai=ai.id;el.style.setProperty('--ai',ai.rgb)}else delete el.dataset.ai;
     el.classList.toggle('agentMsg',mem.kind==='agent'||isLocalAgent(mem));
-    el.innerHTML=(mine?'':'<div class="cxWho">'+badge(m)+'<b></b><span class="cxModelId"></span></div>')+'<div class="md"></div>'+(m.streaming&&!mine?'<div class="cxAlive" hidden></div>':'')+'<div class="xMeta"></div>';
+    el.innerHTML=(mine?'':'<div class="cxWho">'+badge(m)+'<b></b><span class="cxModelId"></span></div>')+'<div class="md"></div>'+'<div class="xMeta"></div>';
     if(!mine)$('.md',el).before(...(el.think?[el.think]:[]),el.work);
     if(!mine){$('b',el).textContent=m.label;if(m.who!=='tandem'&&members(t).some(x=>x.id===m.who)){const b=$('b',el);b.className='cxCanNick';b.title='Double-click for its name and role';b.ondblclick=()=>nick(t,m.who)}$('.cxModelId',el).textContent=m.step?.name?m.step.name:m.role?({planner:'Orchestrator',builder:'Worker',auditor:'Auditor'})[m.role]+(m.task?' · task '+m.task.n+' of '+m.task.of:''):m.who==='tandem'?'':mem.kind==='agent'?(mem.base&&!mem.label.startsWith(mem.base)?mem.base+' agent':'agent'):mem.base&&!mem.label.startsWith(mem.base)?mem.base:m.provider==='cloud'?window.tandemConnect.name(m.model):m.model&&m.model!==m.label?m.model:''}
     const body=$('.md',el),meta=$('.xMeta',el);
-    if(m.streaming){paintBody(m,body);paintBusy(el)}
+    if(m.streaming){paintBody(m,body)}
     else if(m.error&&!m.text){
       const fix=window.tandemGuide?.explain(m);body.innerHTML='<div class="cxFix"><span class="xErr"></span></div>';$('.xErr',body).textContent=fix?.text||m.error;
       if(fix){const b=document.createElement('button');b.type='button';b.textContent=fix.act;b.onclick=fix.go;$('.xErr',body).title=m.error;body.firstChild.append(b)}
     }
     else{body.innerHTML=hue(cur(),md(PRE(m)));window.swatches?.(body)}
-    if(gate){
-      const g=document.createElement('div');g.className='cxGate';g.innerHTML='<b>Build this plan?</b><span>Or type what to change below.</span><button type="button">Cancel</button><button type="button" class="go">Build it</button>';
-      const [no,yes]=$$('button',g);no.onclick=()=>runs.get(t.id)?.stop(true);yes.onclick=()=>runs.get(t.id)?.gate?.done({ok:true});meta.before(g);
-    }
-    for(const a of m.asks||[])meta.before(askCard(a));
     if(m.shots?.length){const strip=document.createElement('div');strip.className='cxShots';m.shots.forEach((s,i)=>{const b=document.createElement('button'),im=new Image();b.type='button';b.title='Look at this picture';im.src=s.thumb;im.alt=mine?'Your picture':'Screenshot';b.append(im);b.onclick=()=>inspectImage(m.pics?.[i]?.src||(s.full?fileSrc(s.full):''),s.thumb);strip.append(b)});body.before(strip)}
     if(m.edits?.files&&!m.streaming){const d=document.createElement('div');d.innerHTML=changeButton(m.edits);const b=d.firstChild;b.type='button';b.savedChange=true;b.onclick=async()=>{const d=await(await post('/turn-changes',m.src)).json().catch(()=>({}));d.error||!d.files?toast(d.error||'Could not load the changes.'):reviewChanges(d)};meta.before(b)}
+    if(m.app&&!m.streaming)meta.before(appCard(t,m));
     const add=(cls,text)=>{const s=document.createElement('span');s.className=cls;s.textContent=text;meta.append(s)};
     const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;meta.append(b)};
     add('cxTime',hhmm(m.time));if(m.from)add('cxToNote','from '+m.from);
@@ -1932,13 +1994,7 @@
     paintThought(el.think,m.id+'|0',x,thinkingNow(m,x));
   }
   window.tandemThought=(host,m,x,i)=>paintThought(host,m.id+'|'+(i+1),x,thinkingNow(m,x));
-  // The moving signal stays under the text for as long as the model works: tools, thinking and the gaps between them.
   const grown=new WeakMap(),making=new WeakMap();
-  function paintBusy(el){
-    const m=el.msg,b=$('.cxAlive',el);if(!b)return;const on=!!m.streaming&&!!m.text&&!m.asks?.length;b.hidden=!on;if(!on)return;
-    if(!b.firstChild)b.innerHTML=window.tandemAI?.thinking(m)||'<span class="cxDots"><i></i><i></i><i></i></span><span class="aiVerb"></span>';
-    const say=doing(m).replace(/^is /,'').replace(/^./,c=>c.toUpperCase()),v=$('.aiVerb',b);if(v.textContent!==say)v.textContent=say;
-  }
   function paintBody(m,body){
     if(!m.text){const think=window.tandemAI?.thinking(m);
       if(think&&!m.note&&$('.aiThink',body)){const v=$('.aiVerb',body),now=window.tandemAI.verb(m);if(v.textContent!==now)v.textContent=now;return}
@@ -1956,7 +2012,7 @@
   function draw(m){
     m.heard=Date.now();{const g=grown.get(m),n=m.text?.length||0;if(!g||g.n!==n)grown.set(m,{n,at:Date.now()})}pending.add(m);if(drawTimer)return;
     drawTimer=setTimeout(()=>{drawTimer=0;const began=performance.now();
-      for(const el of els.values())if(pending.has(el.msg)&&el.isConnected&&el.msg.streaming){window.teamView?.work(el.work,el.msg);paintThink(el,el.msg);paintBody(el.msg,$('.md',el));paintBusy(el)}
+      for(const el of els.values())if(pending.has(el.msg)&&el.isConnected&&el.msg.streaming){window.teamView?.work(el.work,el.msg);paintThink(el,el.msg);paintBody(el.msg,$('.md',el))}
       pending.clear();paintDock(cur());scrollAll();setStatus();
       // Short replies update quickly. A very long one updates less often, so typing and scrolling stay smooth.
       drawWait=Math.min(400,Math.max(50,(performance.now()-began)*4));
@@ -1985,7 +2041,7 @@
   addEventListener('tandem',({detail:d})=>{if(d.t==='goto')showChat(d.chat)});
   // Timers move once a second while something is working.
   setInterval(()=>{if(document.hidden||!showing())return;const t=cur();if(!t||!runs.has(t.id))return;
-    for(const el of els.values())if(el.isConnected&&el.msg?.streaming){window.teamView?.work(el.work,el.msg);paintThink(el,el.msg);paintBusy(el)}
+    for(const el of els.values())if(el.isConnected&&el.msg?.streaming){window.teamView?.work(el.work,el.msg);paintThink(el,el.msg)}
     setStatus();for(const c of uses)if(c.isConnected&&c.mem)paintEnd(c)},1000);
   setInterval(()=>miniSoon(),1000);
   // Only the messages near the visible part are on the page. Scrolling adds more at that end and drops the far end.
@@ -2040,7 +2096,11 @@
     const r=runs.get(t.id),live=[...t.msgs.filter(m=>m.streaming).reduce((n,m)=>n.set(m.label,(n.get(m.label)||0)+1),new Map())].map(([l,n])=>l+(n>1?' ×'+n:''));
 const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?Math.round((Date.now()-one.time)/1000):0,quiet=one&&!one.asks?.length?Math.round((Date.now()-(one.heard||one.time))/1000):0;
     const say=r?.gate?'Waiting for your OK on the plan':r&&t.msgs.some(m=>m.asks?.length)?'Waiting for your OK · Esc to stop':r?(one?one.label+' '+doing(one)+(age>1?' '+secs(age):'')+(quiet>=20?' · nothing new for '+secs(quiet):''):live.length?live.join(', ')+' are answering…':'Working…')+(t.queue?.length?' · '+t.queue.length+(t.held?' on hold':' queued'):'')+' · Esc to stop':'';
-    if(status.textContent!==say)status.textContent=say;page.classList.toggle('isBusy',!!r);page.classList.toggle('needsYou',!!r&&(!!r.gate||t.msgs.some(m=>m.asks?.length)));
+    if(status.textContent!==say)status.textContent=say;
+    // The moving signal sits here too, one for each model that is working, so it is in view wherever you scroll.
+    const going=r?now.filter(m=>!m.asks?.length).slice(0,4):[],marks=going.map(m=>m.id).join();
+    if(nowBox.dataset.sig!==marks){nowBox.dataset.sig=marks;nowBox.innerHTML=going.map(m=>window.tandemAI?.thinking(m)||'<span class="cxDots"><i></i><i></i><i></i></span>').join('')}
+    page.classList.toggle('isBusy',!!r);page.classList.toggle('needsYou',!!r&&(!!r.gate||t.msgs.some(m=>m.asks?.length)));
   }
   function syncKids(parent,want){
     for(const el of [...parent.children])if(!want.includes(el)){el.remove();if(els.get(el.key)===el)els.delete(el.key)}
@@ -2167,7 +2227,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
       else if(none)col.innerHTML='<div class="cxEmpty"><h2>'+(team?'What should the team build?':'What are we working on?')+'</h2><p>'+(team?esc([t.team.planner&&list.find(m=>m.id===t.team.planner)?.label+' plans it',t.team.builders.map(id=>list.find(m=>m.id===id)?.label).join(', ')+' builds it',t.team.auditor&&list.find(m=>m.id===t.team.auditor)?.label+' checks it'].filter(Boolean).join(', '))+'. Change it in the <b>Work</b> tab.':'Pick models in the message box. Add more to compare answers, or choose <b>Team</b> to have some plan and others build.')+'</p></div>';
       else{if(col.firstElementChild?.classList.contains('cxEmpty'))col.replaceChildren();show(feed,col,workShown()?t.msgs.filter(m=>m.event!=='recap'):t.msgs,msgs=>syncKids(col,msgs.map(m=>row(t,m))))}
     }
-    paintUses();paintDock(t);paintRing();paintQueue();paintClips();scrollAll();setStatus();Ghost.paint();
+    paintUses();paintDock(t);paintRing();paintAsks(t);paintQueue();paintClips();scrollAll();setStatus();Ghost.paint();
   }
 
   // ---------- switching spaces ----------

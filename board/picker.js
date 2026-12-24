@@ -140,10 +140,18 @@
   const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(tag==='button')n.type='button';if(text!==undefined)n.textContent=text;return n};
   const SVG=d=>'<svg viewBox="0 0 16 16" aria-hidden="true">'+d+'</svg>',DIR=SVG('<path d="M1.800 4.500v7.700a.8.8 0 0 0 .8.8h10.800a.8.8 0 0 0 .8-.8V5.300a.8.8 0 0 0-.8-.8H8L6.500 3H2.600a.8.8 0 0 0-.8.8z"/>'),DRIVE=SVG('<rect x="1.800" y="5" width="12.400" height="6" rx="1"/><path d="M11 8h1"/>'),UP=SVG('<path d="M8 13V3.500M4 7.500l4-4 4 4"/>');
 
+  // When Tandem's server is just starting again, wait for it instead of giving up.
+  async function askServer(b,p,say){
+    for(let i=0;;i++){
+      try{const r=await post('/setup',b);if(r.status!==403||i>9)return await r.json()}catch{}
+      if(i>9||!p.isConnected)return {error:'Tandem did not answer. Close Tandem and open it again.'};
+      say('Waiting for Tandem…');await new Promise(r=>setTimeout(r,1000));
+    }
+  }
   // Resolves to a path, to '' for no folder, or to null when nothing was chosen.
   function pickFolder({anchor,title='Choose a folder',value='',known=[],none=''}={}){return new Promise(done=>{
     let result=null,here='',up='',turn=0,naming=false;const w=pop(anchor,'tdFolder',title,()=>done(result)),{p}=w;
-    const finish=x=>{result=x;w.close(true)},ask=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer. Try again.'}));
+    const finish=x=>{result=x;w.close(true)},ask=b=>askServer(b,p,x=>say(x));
     p.innerHTML='<h3></h3><div class="tdPath"><button type="button" class="tdUp" aria-label="Up one folder" title="Up one folder">'+UP+'</button><input spellcheck="false" autocomplete="off" aria-label="Folder path" placeholder="Path"></div><div class="tdList"></div><p class="tdErr" role="alert" hidden></p><form class="tdNew" hidden><input maxlength="100" spellcheck="false" autocomplete="off" aria-label="Name of the new folder" placeholder="Name of the new folder"><button>Create</button></form><footer><button type="button" class="tdAdd">New folder</button><span></span><button type="button" class="tdNone"></button><button type="button" class="tdUse">Select</button></footer>';
     const q=s=>p.querySelector(s),path=q('.tdPath input'),list=q('.tdList'),err=q('.tdErr'),use=q('.tdUse'),form=q('.tdNew'),upBtn=q('.tdUp'),add=q('.tdAdd');
     q('h3').textContent=title;q('.tdNone').textContent=none;q('.tdNone').hidden=!none;
@@ -180,7 +188,7 @@
   function pickFiles({anchor,title,accept='',multiple=false}={}){return new Promise(done=>{
     title||=multiple?'Choose files':'Choose a file';
     let result=[],here='',up='',turn=0,all=[],last=null;const got=new Map(),ext=extsOf(accept),w=pop(anchor,'tdFolder tdFiles',title,()=>done(result)),{p}=w;
-    const ask=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer. Try again.'}));
+    const ask=b=>askServer(b,p,x=>say(x)),pics=ext.length>0&&ext.every(x=>PIC.test(x)||x==='jfif');p.classList.toggle('tdPics',pics);
     p.innerHTML='<h3></h3><div class="tdPath"><button type="button" class="tdUp" aria-label="Up one folder" title="Up one folder">'+UP+'</button><input spellcheck="false" autocomplete="off" aria-label="Folder path" placeholder="Path"><input class="tdFind" spellcheck="false" autocomplete="off" aria-label="Search this folder" placeholder="Search"></div><div class="tdList"></div><p class="tdErr" role="alert" hidden></p><footer><small class="tdCount" role="status"></small><span></span><button type="button" class="tdNo">Cancel</button><button type="button" class="tdUse">Open</button></footer>';
     const q=s=>p.querySelector(s),path=q('.tdPath input'),find=q('.tdFind'),list=q('.tdList'),err=q('.tdErr'),use=q('.tdUse'),upBtn=q('.tdUp');q('h3').textContent=title;
     const say=x=>{err.textContent=x||'';err.hidden=!x;w.put()},finish=l=>{result=l;if(here)localStorage.lastFiles=here;w.close(true)};
@@ -200,7 +208,9 @@
     }
     let dirs=[],more='';
     function draw(){
-      const s=find.value.trim().toLowerCase(),fit=x=>!s||x.name.toLowerCase().includes(s),d=dirs.filter(fit),l=all.filter(fit),out=[...d.map(x=>row(x.name,x.kind==='drive'?DRIVE:DIR,'',()=>show(x.path,true))),...l.map(file)];
+      const s=find.value.trim().toLowerCase(),fit=x=>!s||x.name.toLowerCase().includes(s),d=dirs.filter(fit).map(x=>row(x.name,x.kind==='drive'?DRIVE:DIR,'',()=>show(x.path,true))),l=all.filter(fit),out=[...l.map(file)];
+      // Choosing a picture: big previews, with the folders in one line above them.
+      if(pics&&l.length&&d.length){const line=make('div','tdDirs');line.append(...d);out.unshift(line)}else out.unshift(...d);list.classList.toggle('tdGrid',pics&&l.length>0);
       if(here&&!l.length)out.push(make('p','tdEmpty',s?'Nothing with that name here.':ext.length?'No matching files in here.':'No files in here.'));if(more&&!s)out.push(make('p','tdEmpty',more));
       list.replaceChildren(...out);list.scrollTop=0;count();
     }

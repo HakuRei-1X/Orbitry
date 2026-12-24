@@ -139,7 +139,13 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
     return run.waiting||=new Promise(done=>{
       const id='limit'+randomBytes(4).toString('hex'),used=spent();run.gates.set(id,{ask:{kind:'tokens'},value:null,done(v){this.value=v;done(v)}});
       run.send({ask:{id,kind:'tokens',text:run.name||'This model',used,limit:run.limit}});
-    }).then(v=>{run.waiting=null;run.wrap=v==='no';run.next=spent()+run.limit;return !run.wrap});
+    }).then(v=>{run.waiting=null;run.wrap=v==='no';run.next=spent()+Math.max(spent(),run.limit);return !run.wrap}); // Each time you go on, it leaves you alone for longer.
+  }
+  // A changed limit also counts for replies that are running, and answers the question when it is no longer needed.
+  function limit(n){
+    n=+n>=1000?+n:0;
+    for(const r of runs.values())if(r.limit){const spent=r.use.in+r.use.out-(r.skip||0);r.limit=n;r.next=n;if(!n||spent<n)for(const [id,g] of r.gates)if(!g.value&&g.ask.kind==='tokens'){g.done('once');r.send({asked:{id,say:'once'}})}}
+    return {ok:true};
   }
   async function gate(run,b){
     const id=String(b.id||''),tool=String(b.tool||'');if(!id||run.over)return {allow:false,reason:'This run has ended.'};
@@ -153,6 +159,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
       if(j.ok)return {allow:true};
       if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){run.yes.add(id);return {allow:true}}
       if(j.ask.kind==='command'&&(run.every||sessionEvery.has(run.chat))&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
+      if(j.ask.kind==='web'&&allow.every()==='all'){run.yes.add(id);return {allow:true}}
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text)}:{})}});
     }
@@ -236,8 +243,8 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
       end({done:true});
     }catch(e){end({error:run.problem||e.message})}
   }
-  return {turn,answer,share:{runs,allow,inside,hidden:HIDDEN,gate,meter},allowed:(cwd,remove)=>allow.list(cwd,remove),
-    // Every command that is not risky runs without a question. What is asked at this moment is answered with it.
+  return {turn,answer,limit,share:{runs,allow,inside,hidden:HIDDEN,gate,meter},allowed:(cwd,remove)=>allow.list(cwd,remove),
+    // true: every command that is not risky runs without a question. 'all': every command does. What is asked at this moment is answered with it.
     session(off){if(off){sessionEvery.clear();for(const r of runs.values())r.every=false}return sessionEvery.size>0||[...runs.values()].some(r=>r.every)},
-    every(on){const now=allow.every(on);if(on===true)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
+    every(on){const now=allow.every(on);if(on)for(const r of runs.values())for(const [id,g] of r.gates)if(!g.value&&(g.ask.kind==='command'&&allow.covers(r.cwd,g.ask.where,g.ask.text)||g.ask.kind==='web'&&now==='all')){g.done('once');r.send({asked:{id,say:'once'}})}return now},busy:()=>runs.size>0,ready:()=>!!exe(),stop(){for(const r of runs.values())r.over=true;server?.close()}};
 }
