@@ -16,6 +16,7 @@ board/state.json
 board/history*.json
 board/activity.json
 board/claude-usage.json
+board/codex-usage.json
 board/devices.json
 board/discord.json
 board/connections.json

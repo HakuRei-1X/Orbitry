@@ -8,7 +8,7 @@ import {createAgent} from './local-agent.mjs';
 import {createLocalHistory} from './local-history.mjs';
 import {createChatLog} from './chat-log.mjs';
 import {createLearned} from './learn.mjs';
-import {createClaudeUsage} from './claude-usage.mjs';
+import {createUsageHistory} from './usage-history.mjs';
 import {createHarness,findOmp} from './harness.mjs';
 import {closedCommand,codexLock,named} from './private.mjs';
 import {RISKY,createAllow} from './allow.mjs';
@@ -160,7 +160,8 @@ let hist = { codex: [], claude: [], commands: [] }; try { hist = Object.assign(h
 const statsPath=path.join(HERE,'activity.json');
 const cutoff=()=>Date.now()-94*86400000;
 let activity=[];
-const claudeHistory=createClaudeUsage(path.join(HERE,'claude-usage.json'),path.join(process.env.CLAUDE_CONFIG_DIR||HOME+'/.claude','projects'));
+const usageHistory=[createUsageHistory('claude',path.join(HERE,'claude-usage.json'),[path.join(process.env.CLAUDE_CONFIG_DIR||HOME+'/.claude','projects')]),
+  createUsageHistory('codex',path.join(HERE,'codex-usage.json'),['sessions','archived_sessions'].map(d=>path.join(process.env.CODEX_HOME||HOME+'/.codex',d)))];
 function saveActivity(){
   const old=new Map(),recent=[],limit=cutoff();
   for(const r of activity){
@@ -2473,7 +2474,7 @@ case '/turn-changes': {
         row.estimated||=!!b.estimated;row.meter=2;
         activity.push(row);saveActivity();return json({ok:true});
       }
-      await claudeHistory.sync();const all=claudeHistory.merge(activity);
+      await Promise.all(usageHistory.map(h=>h.sync()));const all=usageHistory.reduce((rows,h)=>h.merge(rows),activity);
       return json({rows:all.filter(x=>!x.daily&&x.time>=cutoff()),archive:all.filter(x=>x.daily||x.time<cutoff()).map(({time,tokens,duration,estimated})=>({time,tokens,duration,estimated})),chats:localHistory.handle({action:'list'}).chats});
     }
     case '/profile': {

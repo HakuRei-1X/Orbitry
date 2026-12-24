@@ -2354,7 +2354,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    const approx=rows.filter(r=>r.estimated);
    const how=el(main,'details');how.className='pfHow';el(how,'summary','How this is counted');
    el(how,'p',fmt(rows.length-approx.length)+' metered entries · '+fmt(approx.length)+' estimated · '+fmt(approx.reduce((n,r)=>n+r.tokens,0))+' estimated tokens');
-   el(how,'p','Claude is counted from its own history on this PC, so the Claude app and Claude Code outside Tandem are included. Counts include repeated context, cached input and output across model calls. They do not represent cost. Lifetime starts with available history. Older Local chats use their last update date.');
+   el(how,'p','Claude and Codex are counted from their own history on this PC, so their own apps are included too. Counts include repeated context, cached input and output across model calls. They do not represent cost. Lifetime starts with available history. Older Local chats use their last update date.');
  }
  async function projectView(data){
    const agents=await fetch('/history').then(r=>r.json());
