@@ -1592,10 +1592,13 @@ function applyStyle(version) {
   next.onerror=()=>{if(pendingStyle===next){next.remove();pendingStyle=null;}};
   current.after(next);
 }
+let uiSeen = '';
 function connect() {
   const es = new EventSource('/events');
   es.onmessage = ev => {
     const d = JSON.parse(ev.data);
+    // A restarted server has forgotten what this window shows, so the window compares by itself.
+    if (d.t === 'snapshot' && d.ui) { if (uiSeen && uiSeen !== d.ui) softReload(); uiSeen = d.ui; }
     switch (d.t) {
       case 'style': applyStyle(d.version);break;
       case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; TOKEN = d.token; preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); DESKTOP=d.desktop||''; approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, defaults: d.defaults || {} };

@@ -1941,7 +1941,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.phone=phone; clients.add(res); req.on('close', () => clients.delete(res));
-    res.write('data: ' + JSON.stringify({ t: 'snapshot', style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
+    res.write('data: ' + JSON.stringify({ t: 'snapshot', ui:uiStamp, style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
     return;
   }
   // Calls from tandem-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
