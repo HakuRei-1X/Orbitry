@@ -72,11 +72,19 @@ class Setup {
 
  // Everything running from this folder. Its local model lives elsewhere, but closes with Tandem.exe (AgentBoard.StartBackend).
  // Never look for llama-server by name: it may belong to another copy of Tandem.
+ // The folder can have a second name (a link such as D:\Tandem), so both sides are compared by where they really are.
+ [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name,uint access,uint share,IntPtr security,uint how,uint flags,IntPtr like);
+ [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)] static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h,System.Text.StringBuilder to,uint size,uint flags);
+ static string Real(string p){
+  try { using(var h=CreateFile(p,0,7,IntPtr.Zero,3,0x02000000,IntPtr.Zero)){
+   if(h.IsInvalid) return p; var b=new System.Text.StringBuilder(2048); uint n=GetFinalPathNameByHandle(h,b,2048,0); if(n==0||n>=2048) return p;
+   string r=b.ToString(); return r.StartsWith(@"\\?\UNC\")?@"\\"+r.Substring(8):r.StartsWith(@"\\?\")?r.Substring(4):r; } } catch { return p; }
+ }
  static Process[] Running(string dir){
-  string self=Process.GetCurrentProcess().Id.ToString(), root=Norm(dir);
+  string self=Process.GetCurrentProcess().Id.ToString(), root=Norm(dir), real=Norm(Real(dir));
   return Process.GetProcesses().Where(p=>{
    try { if(p.Id.ToString()==self) return false; string f=p.MainModule.FileName;
-    return f.StartsWith(root,StringComparison.OrdinalIgnoreCase); }
+    return f.StartsWith(root,StringComparison.OrdinalIgnoreCase)||Real(f).StartsWith(real,StringComparison.OrdinalIgnoreCase); }
    catch { return false; }
   }).ToArray();
  }
