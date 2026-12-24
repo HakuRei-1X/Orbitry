@@ -1,4 +1,5 @@
 // Extra models: one-off answers from any Claude or Codex model next to the two main agents. With a project folder they can work in it.
+import {trimHook,trimCommand} from './trim.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 // Each answer is its own process. With tools it can go on from its own earlier session (b.session), so it does not look everything up again.
 import {ABOUT} from './team.mjs';
@@ -166,7 +167,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   // The limit pauses Claude before its next step. Codex cannot be asked in the middle of a reply.
   const limit=b.provider==='claude'&&!local&&may&&+b.limit>=1000?+b.limit:0;
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit}:null;
-  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,b.effort,keep);if(b.provider==='codex'&&+b.fresh>=1000)l.splice(l.lastIndexOf('-m'),0,'-c','model_auto_compact_token_limit='+Math.round(+b.fresh));return l};
+  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,b.effort,keep);const add=[];if(b.provider==='codex'){if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
   const begin=()=>spawn(exe,args(),{cwd,env,windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
   running.add(p);if(keep)using.add(keep.id);
@@ -188,6 +189,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   }
   // Every step passes here first when there is a limit.
   async function step(o){
+    if(o.request.callback_id==='trim'){const x=trimCommand(o.request.input);if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:x?.put||{}}})+'\n');if(x)send({trim:{n:x.n,tokens:x.tokens}});return}
     const go=await meter(run);
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:go?{}:{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:ENOUGH}}}})+'\n');
   }
@@ -199,7 +201,8 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const live=asks||!!meter;let steps=0,making='',beat=0;
   p.on('error',()=>finish({error:'Could not start '+b.provider+'.'}));
   p.stdin.on('error',()=>{});const prompt=keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
-  if(meter)p.stdin.write(JSON.stringify({type:'control_request',request_id:'limit',request:{subtype:'initialize',hooks:{PreToolUse:[{matcher:null,hookCallbackIds:['limit'],timeout:3600}]}}})+'\n');
+  const cuts=live&&b.provider==='claude'&&b.trim;
+  if(meter||cuts)p.stdin.write(JSON.stringify({type:'control_request',request_id:'limit',request:{subtype:'initialize',hooks:{...(meter?{PreToolUse:[{matcher:null,hookCallbackIds:['limit'],timeout:3600}]}:{}),...(cuts?{PostToolUse:[trimHook]}:{})}}})+'\n');
   // Claude takes pictures inside the message, Codex as files on its command line.
   p.stdin[live?'write':'end'](b.provider==='claude'&&(pictures.length||live)?JSON.stringify({type:'user',message:{role:'user',content:[...(pictures.length?b.images:[]).map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
   p.stderr.on('data',d=>{err=(err+d).slice(-600)});

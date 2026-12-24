@@ -2,14 +2,14 @@
 // everything it wants to change or run comes here first, and you say yes or no. Anything not listed is refused.
 import fs from 'node:fs';import path from 'node:path';import readline from 'node:readline';import {randomBytes} from 'node:crypto';
 import {closedCall,closed} from './private.mjs';
-export function createOpencode({exe,env,spawn,kill,about,home,share}){
+export function createOpencode({trim=()=>false,exe,env,spawn,kill,about,home,share}){
   const {runs,allow,inside,hidden}=share;let known={at:0,models:[]},asking=null;
   const rules=mode=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:'deny',webfetch:'ask',...(mode==='read'?{}:mode==='check'?{bash:'ask'}:{edit:'ask',bash:'ask'})};
   function open(cwd,mode){
     if(mode!=='chat'&&closed(cwd,{search:true,strict:true}))throw Error('This folder also holds private files. Choose a smaller project folder.');
     const permission=rules(mode),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
     // The project's own OpenCode settings are left out: a folder must not be able to loosen the rules.
-    Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Tandem',permission}}})});
+    Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,...(trim()?{compaction:{prune:true}}:{}),permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Tandem',permission}}})});
     const p=spawn(exe(),['acp'],{cwd,env:e,windowsHide:true}),waits=new Map(),on={};let n=0;
     const put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')},fail=m=>{for(const [,no] of waits.values())no(Error(m));waits.clear();on.end?.(m)};
     p.stdin.on('error',()=>{});p.stderr.resume();p.on('error',()=>fail('Could not start OpenCode.'));p.on('close',()=>fail('OpenCode stopped early.'));

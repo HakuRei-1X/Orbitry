@@ -4,6 +4,7 @@
 import {qwenThink} from './local-chat.mjs';
 import {editDiff,stuckWatch,STUCK,failWatch,FAILED,ENOUGH} from './extras.mjs';
 import {closed,closedCommand} from './private.mjs';
+import {trimOld,sweep} from './trim.mjs';
 import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {pipeline} from 'node:stream/promises';
 export const MODES=['read','check','edit','ask']; // look only · look and run commands · change files, ask before commands · ask before every change
 const TOOLS={read:'read',grep:'read',glob:'read',edit:'edit',write:'edit',bash:'run'};
@@ -45,7 +46,7 @@ export function targets(tool,input,root){
   return {paths:out};
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
-export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
+export function createHarness({trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
   const runs=new Map(),sessionEvery=new Set();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
@@ -99,6 +100,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
   };
   async function model(run,route,b,res){
     const stop=new AbortController();res.once('close',()=>stop.abort());recall(run,b);
+    if(trim()){const x=trimOld(b,run.keep);if(x)run.send({trim:x})}
     let r;
     if(run.local){
       qwenThink(run.local.id,run.effort,run.ctx,b);
@@ -119,6 +121,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
     if(need!=='read'&&run.mode==='read')return {no:'The user only lets you look at files here. Say what you would change instead.'};
     if(need==='edit'&&run.mode==='check')return {no:'Your job here is to check, not to change files. Say what should change instead.'};
     const t=targets(tool,input,run.cwd);if(t.no)return t;
+    if(['read','grep'].includes(tool)&&run.keep&&t.paths?.length&&t.paths.every(p=>inside(run.keep,p)))return {ok:true}; // Its own long output, kept by trim.mjs.
     if(t.web)return {ask:{kind:'web',text:t.web}};
     if(need==='run'){const no=closedCommand(input.command,{cwd:run.cwd});if(no)return {no}}
     for(const p of t.paths){const no=closed(p,{cwd:run.cwd,search:['grep','glob'].includes(tool),strict:true});if(no)return {no}}
@@ -200,7 +203,8 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
     let p;try{p=spawn(program,['acp','--model','tandem/chat','--no-title','--offline','--no-lsp','--no-skills','--no-rules','--no-context-files','--no-extensions','-e',guard,'--tools',mode==='read'?'read,grep,glob':mode==='check'?'read,grep,glob,bash':'read,grep,glob,edit,write,bash','--approval-mode','write','--system-prompt',path.join(home,sysFile)],{cwd,env:e,windowsHide:true})}catch{return json({error:'Could not start omp.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     let ready;const hello=new Promise(r=>ready=r);
-    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
+    sweep(path.join(dir,'output'));
+    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),keep:path.join(dir,'output',createHash('sha256').update(String(b.chat||token)).digest('hex').slice(0,16)),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
     runs.set(token,run);run.send({run:run.id,...(b.before?{before:b.before}:{})});
     let n=0,said='',lastMsg='',err='',sid='';const waits=new Map(),put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')};
     const call=(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})});

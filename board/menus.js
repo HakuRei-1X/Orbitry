@@ -98,14 +98,14 @@
 // Permissions: what each model in this chat may do, and everything you said "always" to, with a way to take it back.
 (()=>{
   const box=$('#pane-perms');if(!box)return;
-  let rules={},commands=[],every=false,inChat=false,last='',chat='';
+  let rules={},commands=[],every=false,trim=true,inChat=false,last='',chat='';
   const AG={ask:'Asks first',auto:'Works by itself',full:'Full access, one message',chat:'Chat only'},
     WHAT={ask:'Edits the project. Asks before commands and web search.',auto:'Edits the project and uses the web. Asks when it needs more.',full:'Files, programs and the internet, also outside the project. Goes back after one message.',chat:'Only talks. No files and no commands.'};
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
   const say=id=>id==='all-commands'?['Every command','Risky ones, such as deleting or pushing, still ask']:id.startsWith('tool:')?['The '+id.slice(5)+' tool','']:id.startsWith('dir:edit|')?['Edit files in '+id.slice(9),'Outside the project']:id.startsWith('exact:')?[id.slice(6),'Only exactly this']:[id,''];
   async function load(){
     chat=window.tandemTabs?.permits.chat||'';
-    try{const [a,b]=await Promise.all([post('/allowrules',{}),post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||''})].map(async r=>(await r).json()));rules=a.rules||{};every=a.every||false;inChat=a.session===true;commands=b.commands||[]}catch{}
+    try{const [a,b]=await Promise.all([post('/allowrules',{}),post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||''})].map(async r=>(await r).json()));rules=a.rules||{};trim=a.trim!==false;every=a.every||false;inChat=a.session===true;commands=b.commands||[]}catch{}
     paint(true);
   }
   function pickMode(modes,now,label,set){
@@ -139,14 +139,15 @@
   function paint(force){
     if(tab!=='perms'||!window.tandemTabs)return;const P=window.tandemTabs.permits;
     if(P.chat!==chat){load();return}
-    const list=P.list(),sig=JSON.stringify([list.map(x=>[x.m.id,x.m.label,x.role,x.mode]),P.team,P.ready,rules,commands,every,inChat,['codex','claude'].map(k=>[S.agents[k]?.permission,S.agents[k]?.chatOnly,S.agents[k]?.busy,S.agents[k]?.sessionEvery])]);
+    const list=P.list(),sig=JSON.stringify([trim,list.map(x=>[x.m.id,x.m.label,x.role,x.mode]),P.team,P.ready,rules,commands,every,inChat,['codex','claude'].map(k=>[S.agents[k]?.permission,S.agents[k]?.chatOnly,S.agents[k]?.busy,S.agents[k]?.sessionEvery])]);
     if(sig===last&&box.firstChild)return;if(!force&&box.contains(document.activeElement)&&document.activeElement.matches('select[aria-expanded=true]'))return;last=sig;
     const top=box.scrollTop,out=[el('h4','','In this chat')];
     out.push(...(list.length?list.map(row):[el('p','pmNone','Open a chat to see what its models may do.')]));
     out.push(el('h4','','Commands'));const all=el('div','pmRow'),line=el('div','pmHead'),who=el('span','pmWho');who.append(el('b','','Every command'));line.append(who,pickMode({ask:'Ask first',run:'Ask only for risky ones',all:'Never ask'},every==='all'?'all':every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run'||v==='all'&&v)){last='';paint(true)}}));
     all.append(line,el('p','',every==='all'?'Every model runs every command in every project without asking, also deleting, pushing and changing Windows. Private files stay closed.':every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'Models ask, except for what you always allowed below.'));out.push(all);
     if(inChat){const r=el('div','pmRow'),b=el('button','btn','Ask again');b.type='button';b.onclick=async()=>{b.disabled=true;try{const d=await(await post('/allowrules',{sessionOff:true})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')};b.disabled=false;load()};r.append(el('p','','In the chats where you chose "Allow all in this chat", commands run without asking until Tandem restarts. Risky ones still ask.'),b);out.push(r)}
-    out.push(el('h4','','Tokens'));const lim=el('div','pmRow'),lh=el('div','pmHead'),lw=el('span','pmWho'),now=localStorage.tandemLimit??'0';lw.append(el('b','','Limit for one reply'));lh.append(lw,pickMode({' 0':'No limit',' 50000':'50K',' 150000':'150K',' 300000':'300K',' 500000':'500K',' 1000000':'1M'},' '+now,'Token limit for one reply',v=>window.tandemPermits.setLimit(v.trim())));const fr=el('div','pmRow'),fh=el('div','pmHead'),fw=el('span','pmWho'),at=localStorage.tandemFresh??'100000';fw.append(el('b','','Fresh start'));fh.append(fw,pickMode({' 0':'Off',' 70000':'At 70K',' 100000':'At 100K',' 150000':'At 150K',' 200000':'At 200K'},' '+at,'Fresh start for long chats',v=>window.tandemPermits.setFresh(v.trim())));fr.append(fh,el('p','',+at?'When a model has this much to re-read, it writes itself a short note and carries on with that. You still see the whole chat. Lower saves more tokens, higher remembers more details.':'Models re-read the whole chat at every step until it no longer fits. That uses the most tokens.'));out.push(fr);
+    out.push(el('h4','','Tokens'));const lim=el('div','pmRow'),lh=el('div','pmHead'),lw=el('span','pmWho'),now=localStorage.tandemLimit??'0';lw.append(el('b','','Limit for one reply'));lh.append(lw,pickMode({' 0':'No limit',' 50000':'50K',' 150000':'150K',' 300000':'300K',' 500000':'500K',' 1000000':'1M'},' '+now,'Token limit for one reply',v=>window.tandemPermits.setLimit(v.trim())));const fr=el('div','pmRow'),fh=el('div','pmHead'),fw=el('span','pmWho'),at=localStorage.tandemFresh??'100000';fw.append(el('b','','Fresh start'));fh.append(fw,pickMode({' 0':'Off',' 70000':'At 70K',' 100000':'At 100K',' 150000':'At 150K',' 200000':'At 200K'},' '+at,'Fresh start for long chats',v=>window.tandemPermits.setFresh(v.trim())));const tr=el('div','pmRow'),th=el('div','pmHead'),tw=el('span','pmWho');tw.append(el('b','','Trim long results'));th.append(tw,pickMode({on:'On',off:'Off'},trim?'on':'off','Trim long results',v=>window.tandemPermits.setTrim(v==='on')));tr.append(th,el('p','',trim?'Long output from commands and older files becomes the start, the errors and the end, so models do not read all of it again at every step.':'Models read every result in full again at every step.'));
+    fr.append(fh,el('p','',+at?'When a model has this much to re-read, it writes itself a short note and carries on with that. You still see the whole chat. Lower saves more tokens, higher remembers more details.':'Models re-read the whole chat at every step until it no longer fits. That uses the most tokens.'));out.push(fr,tr);
     lim.append(lh,el('p','',+now?'Past this, the model waits and asks whether to go on. For Claude models you pick and connected models. Codex models cannot be paused, and local ones are free.':'Models never stop to ask about tokens.'));out.push(lim);
     out.push(el('h4','','Always allowed'));let any=false;
     if(commands.length){any=true;out.push(el('h5','','Local and connected models in this project'));const ul=el('ul');ul.append(...commands.map(c=>kept(c.program?'Any '+c.text+' command':c.text,c.where?'In '+c.where:'',()=>post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||'',remove:c.id}))));out.push(ul)}
@@ -171,5 +172,8 @@
     localStorage.tandemFresh=v;last='';paint(true);
     try{for(const agent of ['codex','claude'])await post('/autocompact',{agent,tokens:+v})}catch{toast('Cannot reach Tandem.')}
   }
-  window.tandemPermits={load,paint,setEvery,setLimit,setFresh};
+  async function setTrim(on){
+    try{const d=await(await post('/allowrules',{trim:on})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')}last='';load();
+  }
+  window.tandemPermits={load,paint,setEvery,setLimit,setFresh,setTrim};
 })();

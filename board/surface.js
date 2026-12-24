@@ -760,7 +760,7 @@
     window.refreshHomeIdentity();main.querySelector('time').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
     const rows=shelf.querySelector('.homeRows');
     const items=(window.tandemTabs?.tabs()||[]).filter(t=>t.msgs.length&&!t.closed).sort((a,b)=>b.updated-a.updated).slice(0,5);
-    const who=t=>{const l=t.members||[t.member];return l.length>1?'Group':NAMES[l[0].provider]||l[0].label};
+    const who=t=>{const l=t.members||[t.member];return l.length>1?'Group':NAMES[l[0]?.provider]||l[0]?.label||''};
     const key=JSON.stringify(items.map(t=>[t.id,t.name,who(t)]));
     if(rows.dataset.key===key)return;
     rows.dataset.key=key;

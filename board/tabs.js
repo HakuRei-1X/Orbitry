@@ -25,7 +25,7 @@
   // ---------- saving: a small cache in localStorage, every message on disk via /chat-log ----------
   function adopt(list){
     for(const t of Array.isArray(list)?list:[]){
-      if(!t||!t.id||!(t.type==='model'?t.member:Array.isArray(t.members)&&t.members.length))continue;
+      if(!t||!t.id||!(t.type==='model'?t.member:Array.isArray(t.members)&&(t.members.length||!t.msgs?.length)))continue;
       t.msgs=(Array.isArray(t.msgs)?t.msgs:[]).filter(m=>m&&(m.text||m.error));
       t.rounds=t.rounds||2;t.mode=['turns','team'].includes(t.mode)?t.mode:'together';t.sessions=t.sessions||{};
       if(t.pipe&&!runs.has(t.id)&&['plan','wait','build','audit'].includes(t.pipe.stage))t.pipe.stage='stopped';
@@ -39,7 +39,7 @@
       else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs)if(!m.shots)m.shots=t.msgs.find(x=>x.id===m.id)?.shots;els.clear();paneEls.clear()}
     }
   }
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,cut,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to})=>({id,text,to}))});
@@ -202,25 +202,12 @@
   const realFolder=p=>/[\\/]Tandem[\\/]no-folder[\\/]?$/i.test(p||'')?'':p||'';
   const agentFolder=()=>realFolder(S.agents?.claude?.cwd)||realFolder(S.agents?.codex?.cwd);
   const placeNow=()=>cur()?cur().cwd||'':agentFolder();
-  // A new chat starts with the models (and team) used last, ready to type.
-  // Who a first chat starts with: an agent that is set up here, else a model you connected.
-  function firstMember(){
-    const k=['claude','codex'].find(k=>!(k==='claude'&&claudeOff())&&!window.tandemGuide?.missing(k));if(k)return agentMember(k);
-    const c=choices().find(c=>c.provider!=='claude'&&c.provider!=='codex');return c?plain(c):agentMember(claudeOff()?'codex':'claude');
-  }
-  function lastSetup(){
-    let v={};try{v=JSON.parse(localStorage.tandemLast||'{}')||{}}catch{}
-    const list=uniq((Array.isArray(v.members)?v.members:[]).filter(m=>m&&m.id&&m.label&&m.provider&&!(claudeOff()&&m.provider==='claude')&&!(P.loaded&&m.id.startsWith('p:')&&!P.get(m.id)))).slice(0,MAXMEM);
-    if(!list.length)list.push(firstMember());
-    const team=v.mode==='team'&&teamOk(v.team,list)?v.team:null;
-    return {members:list,team,mode:team?'team':v.mode==='turns'?'turns':'together'};
-  }
-  const remember=t=>{try{localStorage.tandemLast=JSON.stringify({members:members(t).map(plain),team:t.team||null,mode:t.mode})}catch{}};
-  function newChat(space,cwd){
+  // A new chat starts without any model. You pick who answers, every time.
+  function newChat(space,cwd=placeNow()){
     if(space==='local')return newLocal(cwd);
-    const l=lastSetup(),local=l.members.every(m=>m.provider==='local');
-    if(space==='agents'&&local)Object.assign(l,{members:[firstMember()],team:null,mode:'together'});
-    return makeChat(l,l.members.every(m=>m.provider==='local')?'local':'agents',cwd);
+    const empty=T.tabs.find(t=>!members(t).length&&placeOf(t.cwd)===placeOf(cwd)&&!t.msgs.length&&!t.closed&&t.name==='New chat'&&!runs.has(t.id));
+    if(empty){open(empty.id);return empty}
+    return create({name:'New chat',cwd,type:'group',members:[]});
   }
   function makeChat(l,space,cwd=placeNow()){
     const empty=T.tabs.find(t=>placeOf(t.cwd)===placeOf(cwd)&&!t.msgs.length&&!t.closed&&t.name==='New chat'&&spaceOf(t)===space&&!runs.has(t.id));
@@ -270,7 +257,7 @@
     const d=new Date();d.setHours(0,0,0,0);const day=+d;
     return time>=day?'Today':time>=day-864e5?'Yesterday':time>=day-6*864e5?'Previous 7 days':'Older';
   }
-  const spaceOf=t=>members(t).every(m=>m.provider==='local')?'local':'agents';
+  const spaceOf=t=>members(t).length&&members(t).every(m=>m.provider==='local')?'local':'agents';
   const folded=new Set((()=>{try{return JSON.parse(localStorage.cxFolded||'["closed"]')}catch{return ['closed']}})());
   function closeChat(id){
     const t=tab(id);if(!t||busyChat(t))return;
@@ -441,7 +428,7 @@
       ...(many?[{id:'turns',label:'In turn',hint:'each sees the last reply'}]:[]),
       {id:'team',label:'Team',hint:'plan, build, audit'}],done:x=>{
         if(x.id==='team')return makeTeam(t);
-        t.mode=x.id;fresh(t);persist(t);remember(t);paintPage();
+        t.mode=x.id;fresh(t);persist(t);paintPage();
       }});
   };
   $('.cxTeam',page).onclick=()=>showWork();
@@ -457,7 +444,7 @@
     const lead=here[0],rest=here.slice(1,5);
     const builders=(v.builders||[]).filter(known);
     const team={fixes:0,approve:true,...v,planner:no.planner?'':known(v.planner)?v.planner:lead.id,auditor:no.auditor?'':known(v.auditor)?v.auditor:lead.id,builders:builders.length?builders:rest.length?rest.map(m=>m.id):[lead.id],...(v.steps?{steps:v.steps.map(s=>known(s.who)?s:{...s,who:lead.id})}:{})};
-    if(!setTeam(t,team,[lead]))return;t.mode='team';persist(t);remember(t);paintSide();paintPage();showWork();box.focus();
+    if(!setTeam(t,team,[lead]))return;t.mode='team';persist(t);paintSide();paintPage();showWork();box.focus();
   }
   // Every model in the team is in the chat, and nobody else.
   function setTeam(t,team,add=[]){
@@ -475,7 +462,7 @@
   function remembers(t,k,text){
     const now=t.team?.memory?.[k]||'',more=[...String(text||'').matchAll(/^\W{0,4}REMEMBER:\W*(.+)$/gm)].map(m=>m[1].trim().slice(0,300)).filter(x=>x&&!now.includes(x)).slice(0,3);
     if(!more.length||!t.team?.learns?.[k])return;const next=(now?now+'\n':'')+more.map(x=>'- '+x).join('\n');if(next.length>4000)return;
-    t.team={...t.team,memory:{...t.team.memory,[k]:next}};persist(t);remember(t);
+    t.team={...t.team,memory:{...t.team.memory,[k]:next}};persist(t);
   }
   // Called with @: the roles this member has bring their skills and memory along too.
   async function roleKit(t,mem,text){
@@ -487,7 +474,7 @@
   const roleName=(t,k)=>t.team?.names?.[k]||{planner:'Orchestrator',builder:t.team?.builders?.length>1?'Workers':'Worker',auditor:'Auditor'}[k];
   // What the Work tab can change in this chat (team-dialog.js draws it).
   function workEdit(t){
-    const save=()=>{persist(t);remember(t);paintSide();paintPage()},free=()=>!!tab(t.id);
+    const save=()=>{persist(t);paintSide();paintPage()},free=()=>!!tab(t.id);
     const team=(fn,c)=>{if(!free())return;const v=structuredClone(t.team);v.names||={};fn(v);pruneKit(v);if(setTeam(t,v,[c]))save();else paintPage()};
     const step=(id,put,c)=>team(v=>{v.steps||=[];if(put)Object.assign(v.steps.find(s=>s.id===id)||{},put);else v.steps=v.steps.filter(s=>s.id!==id)},c);
     const pick=(el,used,done,here)=>{const ok=new Set(ALL_TEAM().map(c=>c.id));openMenu(el,{models:true,agents:true,here,exclude:{has:id=>used.includes(id)||!ok.has(id)},done:c=>{if(canBuild(c))return done(c);toast(c.label+' needs the tools add-on to work on files. Add it here, then choose it again.');window.showWelcome()}})};
@@ -563,7 +550,7 @@
   const fresh=t=>{if(!runs.has(t.id))t.pipe=null}; // A team that is working keeps its board.
   function setMembers(t,list){
     const was=members(t).map(({id,label})=>({id,label}));
-    if(list.length>1){t.type='group';t.members=list;delete t.member}
+    if(list.length!==1){t.type='group';t.members=list;delete t.member}
     else{t.type='model';t.member=list[0];delete t.members;t.off=[]}
     if(t.mode==='team'&&!teamOk(t.team,list)){t.mode='together';fresh(t);toast('A team role is empty, so this chat went back to Together.')}
     logChange(t,was);
@@ -640,7 +627,7 @@
     if(members(t).some(m=>m.id!==mem.id&&sameName(m.label,name)))return 'Another model in this chat has that name.';
     if(name===own&&!mem.id.includes('~'))delete mem.base;else mem.base=own;
     mem.label=name;for(const m of t.msgs){if(m.who===mem.id)m.label=name;for(const x of m.was||[])if(x.id===mem.id)x.label=name}
-    persist(t);remember(t);paintSide();paintPage();return '';
+    persist(t);paintSide();paintPage();return '';
   }
   function nick(t,id){
     const mem=t&&members(t).find(m=>m.id===id);if(!mem)return;
@@ -655,14 +642,14 @@
     if(members(t).some(m=>m.id===c.id)){if(!copy)return;c=another(t,c)}
     if(members(t).length>=MAXMEM)return toast(MAXMEM+' models at most.');
     setMembers(t,[...members(t),plain(c)]);
-    persist(t);remember(t);paintSide();paintPage();
+    persist(t);paintSide();paintPage();
     if(cxView()==='split')requestAnimationFrame(()=>car?.show(c.id));
   }
   function swapMember(t,id,c){
     if(members(t).some(m=>m.id===c.id))return;
     if(t.team){const f=x=>x===id?c.id:x;t.team=structuredClone(t.team);moveKit(t.team,'w:'+id,'w:'+c.id);t.team={...t.team,planner:f(t.team.planner),auditor:f(t.team.auditor),builders:t.team.builders.map(f),...(t.team.steps?{steps:t.team.steps.map(s=>({...s,who:f(s.who)}))}:{}),...(t.team.tasks?{tasks:t.team.tasks.map(x=>({...x,who:f(x.who)}))}:{})}}
     setMembers(t,members(t).map(m=>m.id===id?plain(c):m));
-    t.off=(t.off||[]).filter(x=>x!==id);paneEls.delete(id);persist(t);remember(t);paintSide();paintPage();
+    t.off=(t.off||[]).filter(x=>x!==id);paneEls.delete(id);persist(t);paintSide();paintPage();
   }
   const swapMenu=(anchor,t,id)=>openMenu(anchor,{models:true,agents:true,exclude:new Set(members(t).map(m=>m.id)),done:c=>swapMember(t,id,c)});
   $('.cxAdd',page).onclick=e=>{const t=cur();if(t?.mode==='team'&&t.team)workEdit(t).addWorker(e.currentTarget);else if(t)openMenu(e.currentTarget,{models:true,agents:true,exclude:new Set(members(t).map(m=>m.id).filter(id=>id.startsWith('p:'))),here:new Set(members(t).map(m=>m.id)),done:c=>addModel(t,c,true)})};
@@ -707,10 +694,12 @@
   // In a team, one model can be picked in the message box: messages then go only to it, without starting a team run.
   const directs=new Map(),directTo=t=>t?.mode==='team'?members(t).find(m=>m.id===directs.get(t.id)):undefined;
   const targetsOf=t=>{const off=new Set(t.off||[]),on=members(t).filter(m=>!off.has(m.id));return on.length?on:members(t)};
+  const pickOne=()=>$('.cxAdd',page).onclick({currentTarget:$('.cxClip',page)}); // The clip stays put; the chips are drawn again.
   // One model: its chip switches model. Several: a chip turns that model on or off for the next message, × removes it.
   $('.cxTo',page).onclick=e=>{
     const t=cur();
     if(e.target.closest('.cxNames')){localStorage.cxNames==='off'?delete localStorage.cxNames:localStorage.cxNames='off';paintPage();return $('.cxNames',page)?.focus()}
+    if(t&&e.target.closest('.cxPickOne'))return pickOne();
     const chip=e.target.closest('[data-id]');if(!t||!chip)return;
     if(e.target.closest('.cxNick'))return nick(t,chip.dataset.id);
     if(e.target.closest('.cxRing'))return;
@@ -755,7 +744,7 @@
       if(t.mode==='team')toast(gone.label+' left the team.'+(passed.length?' '+lead.label+' takes over: '+passed.join(', ')+'.':'')+(lost.length?' Now without: '+names(lost)+'.':''));
     }
     setMembers(t,rest);
-    paneEls.delete(id);persist(t);remember(t);paintSide();paintPage();
+    paneEls.delete(id);persist(t);paintSide();paintPage();
   }
   // Split: panes loop endlessly in both directions; the tabs above jump to a model.
   const car=window.paneCarousel?.($('.cxPanes',page),{onChange:ids=>{for(const b of $$('.cxTab',page))b.setAttribute('aria-selected',String(ids.includes(b.dataset.id)))}});
@@ -1326,7 +1315,7 @@
     }
     if(!m){m={id:j?.id||uid('m'),who:mem.id,label:mem.label,provider:mem.provider,model:mem.model};t.msgs.push(m)}
     Object.defineProperty(m,'live',{value:j,writable:true,configurable:true,enumerable:false});saveLive();
-    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,fresh:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
+    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,fresh:undefined,cut:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
     const ctl=new AbortController();r.ctls.add(ctl);r.by.set(m.id,ctl);const t0=performance.now()-(Date.now()-m.time);
     if(T.active===t.id)paintPage();
     try{for(let tries=0;;)try{
@@ -1376,7 +1365,7 @@
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
-      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({...d.ask,run});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.note){m.note=d.note;draw(m)}else if(d.fresh){m.note='';m.fresh={n:(m.fresh?.n||0)+1,...d.fresh};draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&m.steps.some(s=>/^(bash|edit|multiedit|write)$/i.test(s.tool)))await whatChanged(t,m,base)}
+      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({...d.ask,run});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.note){m.note=d.note;draw(m)}else if(d.trim){m.cut={n:(m.cut?.n||0)+d.trim.n,tokens:(m.cut?.tokens||0)+d.trim.tokens};draw(m)}else if(d.fresh){m.note='';m.fresh={n:(m.fresh?.n||0)+1,...d.fresh};draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&m.steps.some(s=>/^(bash|edit|multiedit|write)$/i.test(s.tool)))await whatChanged(t,m,base)}
   }
   // What it changed in the project, with Undo, like Codex and Claude have. In a team the board does this.
   async function whatChanged(t,m,base){if(leaving)return;m.note='Checking what changed…';draw(m);const c=await teamApi({action:'changes',cwd:t.cwd,before:base}).catch(()=>({}));if(c.files?.length)Object.assign(m,{files:c.files,before:base,after:c.after,cwd:t.cwd})}
@@ -1530,7 +1519,7 @@
       cats.concat(x.size?[{name:'Free space',tokens:free}]:[]).map(c=>'<div class="cat"><i style="background:'+(c.name==='Free space'?'#ffffff1c':catColor(c.name))+'"></i><span>'+esc(c.name)+'</span><span class="n">'+short(c.tokens)+'</span><span class="p">'+(x.size?pc(c.tokens).toFixed(1)+'%':'')+'</span></div>').join('')+
       (own?'<div class="acts"><button class="btn" id="ringUp">Refresh</button><span class="sp"></span><button class="btn primary" id="ringCut"'+(runs.has(t.id)||!t.msgs.length?' disabled':'')+' title="The models carry on with a short note instead of the older messages. You still see the whole chat">Fresh start now</button></div>':'');
     if(!own)return;
-    const set=v=>{v=v<0?-1:Math.round(v);if(v<0)delete mem.max;else mem.max=v;if(agent)post('/autocompact',{agent:mem.provider,tokens:Math.max(0,v)});persist(t);remember(t);document.activeElement?.blur?.();pop.ring='';paintPage();paintRing()};
+    const set=v=>{v=v<0?-1:Math.round(v);if(v<0)delete mem.max;else mem.max=v;if(agent)post('/autocompact',{agent:mem.provider,tokens:Math.max(0,v)});persist(t);document.activeElement?.blur?.();pop.ring='';paintPage();paintRing()};
     $('#ringSize',pop).onchange=e=>{if(e.target.value==='own'){const f=$('.ctxOwn',pop);f.hidden=false;$('input',f).focus()}else set(+e.target.value)};
     $('.ctxOwn',pop).onsubmit=e=>{e.preventDefault();const w=/^([\d.]+)(k|m)?$/i.exec($('.ctxOwn input',pop).value.replace(/[, ]/g,'')),n=w?Math.round(+w[1]*({k:1e3,m:1e6}[w[2]?.toLowerCase()]||1)):0,low=works(t,mem,{})?12000:agent?50000:4000,top=x.known||2e6;if(!(n>=low&&n<=top))return toast('Use a number from '+short(low)+' to '+short(top)+'.');set(n)};
     $('#ringUp',pop).onclick=()=>{if(agent)post('/context',{target:mem.provider});pop.ring='';paintRing()};
@@ -1561,7 +1550,7 @@
   const effortOf=mem=>{const x=thinking(mem);return x?x.on?x.level:'none':undefined};
   const canThink=mem=>mem.provider==='local'&&!!thinking(mem),thinks=mem=>thinking(mem)?.on?'think':'fast';
   async function setThinking(mem,put){
-    if(own(mem)){const t=cur(),level=put.level&&put.level!=='auto'?put.level:'';for(const x of [mem,members(t).find(x=>x.id===mem.id)])if(x){if(level)x.effort=level;else delete x.effort}persist(t);remember(t);paintSide();paintPage();return}
+    if(own(mem)){const t=cur(),level=put.level&&put.level!=='auto'?put.level:'';for(const x of [mem,members(t).find(x=>x.id===mem.id)])if(x){if(level)x.effort=level;else delete x.effort}persist(t);paintSide();paintPage();return}
     const x={...thinking(mem),...put};
     if(mem.provider==='local')localStorage['lcThink:'+mem.model]=JSON.stringify({on:x.on,level:x.level});
     else{const e=window.tandemConnect.endpoint(mem.model);if(x.level)localStorage['cxEffort:'+mem.model]=x.level;await window.tandemConnect.tune(mem.model,e.set.ctx||0,x.on?x.level:'none')}
@@ -1659,8 +1648,9 @@
       const working=!!(a()?.busy||a()?.queued);if(working)seen=true;
       const steps=(S.hist.commands||[]).filter(c=>c.agent===k&&c.start>=since).slice(-60).map(c=>({id:'c'+c.id,tool:c.kind==='shell'?'Run':String(c.kind||'Tool'),text:String(c.text||'').replace(/^(?:\$ |[A-Za-z]+ {2})/,'').slice(0,160),ok:c.status==='running'?undefined:c.status==='ok',...(c.diff?{add:c.add,del:c.del,diff:c.diff}:{})}));
       const shots=live.filter(x=>x.role==='shot').slice(-3).map(x=>({thumb:x.thumbs?.[0],full:x.fullPaths?.[0]})).filter(x=>x.thumb);if(shots.length)m.shots=shots;
+      const cuts=live.filter(x=>x.trim).at(-1)?.trim;if(cuts)m.cut={...cuts};
       const anew=live.filter(x=>x.fresh);if(anew.length)m.fresh={n:anew.length,...anew.at(-1).fresh};
-      const sig=anew.length+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
+      const sig=anew.length+(cuts?.n||0)+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
       if(full!==m.text||sig!==m.sig||wait!==m.note){m.text=full;m.steps=steps;m.sig=sig;m.note=wait;draw(m)}
       if(reply&&!reply.streaming&&(!working||cut>0)){m.src={agent:k,id:reply.id};if(reply.edits)m.edits={files:reply.edits.files,add:reply.edits.add,del:reply.edits.del};return}
       if(!working&&!reply){
@@ -1811,6 +1801,7 @@
       if(busyChat(t))return;
       if(await window.pcPermissions.send(typed))clear();return;
     }
+    if(!members(t).length){toast('Choose a model first. Your message stays here.');return pickOne()}
     if(a.win)return sendWindow(t,a,typed,clear);
     const text=[typed||(a.pics.length&&!a.files.length?'Describe the attached '+(a.pics.length>1?'pictures.':'picture.'):''),a.files.length?'Attached local files (paths only):\n'+a.files.map(p=>JSON.stringify(p)).join('\n'):''].filter(Boolean).join('\n\n');
     if(badMention(t,text)){box.focus();return toast('No one here matches that mention.')}
@@ -1939,7 +1930,7 @@
       el.work.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a==='diff')showDiff(el.msg);if(a==='undo')undoBuild(t,el.msg)})}
     if(m.who!=='you'){window.teamView?.work(el.work,m);paintThink(el,m)}
     const gate=runs.get(t.id)?.gate?.id===m.id;
-    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.fresh?.n,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
+    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.fresh?.n,m.cut?.n,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
     if(el.sig===sig)return el;el.sig=sig;
     const mine=m.who==='you',mem=memberOf(t,m);
     el.classList.toggle('you',mine);el.classList.toggle('live',!!m.streaming);el.dataset.provider=mine?'':m.provider;
@@ -1957,6 +1948,7 @@
     else{body.innerHTML=hue(cur(),md(PRE(m)));window.swatches?.(body)}
     if(m.shots?.length){const strip=document.createElement('div');strip.className='cxShots';m.shots.forEach((s,i)=>{const b=document.createElement('button'),im=new Image();b.type='button';b.title='Look at this picture';im.src=s.thumb;im.alt=mine?'Your picture':'Screenshot';b.append(im);b.onclick=()=>inspectImage(m.pics?.[i]?.src||(s.full?fileSrc(s.full):''),s.thumb);strip.append(b)});body.before(strip)}
     if(m.edits?.files&&!m.streaming){const d=document.createElement('div');d.innerHTML=changeButton(m.edits);const b=d.firstChild;b.type='button';b.savedChange=true;b.onclick=async()=>{const d=await(await post('/turn-changes',m.src)).json().catch(()=>({}));d.error||!d.files?toast(d.error||'Could not load the changes.'):reviewChanges(d)};meta.before(b)}
+    if(m.cut&&!m.streaming){const f=document.createElement('div'),x=m.cut;f.className='cxFresh';f.textContent='Shortened '+x.n+' long result'+(x.n>1?'s':'')+(x.tokens?' · about '+short(x.tokens)+' tokens less to re-read each step':'');f.title='The start, the errors and the end stay. The model can still open the rest. Change it in Permissions.';meta.before(f)}
     if(m.fresh&&!m.streaming){const f=document.createElement('div'),x=m.fresh;f.className='cxFresh';f.textContent='Fresh start'+(x.n>1?' ×'+x.n:'')+(x.from&&x.to?' · '+short(x.from)+' became '+short(x.to)+' tokens':'');f.title='This model had a lot to re-read, so it wrote itself a short note and carried on with that. Your chat here is complete. Change it in Permissions.';meta.before(f)}
     if(m.app&&!m.streaming)meta.before(appCard(t,m));
     const add=(cls,text)=>{const s=document.createElement('span');s.className=cls;s.textContent=text;meta.append(s)};
@@ -2202,9 +2194,9 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   function paintPage(){
     const t=cur();page.classList.toggle('noChat',!t);window.tandemPermits?.paint();if(!t)return;
     if(document.activeElement!==nameIn)nameIn.value=t.name;
-    const isGroup=t.type==='group',split=cxView()==='split',list=members(t),team=t.mode==='team';
+    const isGroup=t.type==='group'&&t.members.length>0,split=cxView()==='split',list=members(t),team=t.mode==='team';
     page.classList.toggle('isGroup',isGroup);page.classList.toggle('split',split);page.classList.toggle('isTeam',team);
-    const plus=$('.cxAdd',page);plus.textContent=team?'+ Worker':'+ Model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=team&&t.team?.builders?.length>=4;
+    const plus=$('.cxAdd',page);plus.textContent=team?'+ Worker':'+ Model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
     const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
     $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':'Together')+chev;
     const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Who does what, the team, talking and the summary: all in the Work tab';
@@ -2214,11 +2206,11 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const hands=list.filter(toolable),tl0=$('.cxTools',page),now=hands.map(m=>toolMode(t,m)),mode=now.find(x=>x!=='off')||'off',mixed=new Set(now).size>1;tl0.hidden=!hands.length||team;
     if(hands.length){tl0.textContent=!hands.some(kitFor)?'Add tools':mixed?'Mixed':TOOL_MODES[mode][0];tl0.title=hands.some(kitFor)?'What '+names(hands.map(m=>m.label))+' may do: '+(mixed?'each has its own setting, see Permissions':TOOL_MODES[mode][1].toLowerCase()):'Let this model edit files and run commands';tl0.setAttribute('aria-pressed',String(mode!=='off'&&!!t.cwd));if(!t.cwd&&hands.some(kitFor)){tl0.textContent='Chat only';tl0.title='Needs a project folder'}}
     const off=new Set(t.off||[]),one=directTo(t),lit=m=>team?!one||one===m:!isGroup||!off.has(m.id);
-    const bare=isGroup&&localStorage.cxNames==='off';$('.cxTo',page).innerHTML=list.map(m=>'<span class="cxToChip" data-id="'+esc(m.id)+'" data-on="'+lit(m)+'"><button type="button"'+(isGroup?' aria-pressed="'+(team?one===m:lit(m))+'"':'')+' title="'+esc(!isGroup?kindName(m)+' · click to switch model':team?(one===m?'Messages go to '+m.label+'. Click to clear':'Message '+m.label):'Send to '+m.label)+(bare&&ROLE(t,m.id)?' · '+esc(ROLE(t,m.id)):'')+'" aria-label="'+esc(tagged(t,m))+'">'+badge(m)+'<span>'+esc(m.label)+'</span>'+(ROLE(t,m.id)?'<small>'+esc(ROLE(t,m.id))+'</small>':'')+(m.base&&!sameName(m.base,m.label)&&!m.id.includes('~')||m.base&&!m.label.startsWith(m.base)?'<small class="cxBase">'+esc(m.base)+'</small>':'')+(isGroup?'':chev)+'</button><button type="button" class="cxNick" aria-label="Name and role of '+esc(m.label)+'" title="'+esc(m.job?'Role: '+m.job.slice(0,200):'Give it a nickname and a role')+'"'+(m.job?' data-job':'')+'>'+PENCIL+'</button>'+ring(m)+(isGroup?'<button type="button" class="cxChipX" aria-label="Remove '+esc(m.label)+'" title="Remove from this chat"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>':'')+'</span>').join('')+
+    const bare=isGroup&&localStorage.cxNames==='off';$('.cxTo',page).innerHTML=(list.length?'':'<button type="button" class="cxPill cxPickOne">Choose a model'+chev+'</button>')+list.map(m=>'<span class="cxToChip" data-id="'+esc(m.id)+'" data-on="'+lit(m)+'"><button type="button"'+(isGroup?' aria-pressed="'+(team?one===m:lit(m))+'"':'')+' title="'+esc(!isGroup?kindName(m)+' · click to switch model':team?(one===m?'Messages go to '+m.label+'. Click to clear':'Message '+m.label):'Send to '+m.label)+(bare&&ROLE(t,m.id)?' · '+esc(ROLE(t,m.id)):'')+'" aria-label="'+esc(tagged(t,m))+'">'+badge(m)+'<span>'+esc(m.label)+'</span>'+(ROLE(t,m.id)?'<small>'+esc(ROLE(t,m.id))+'</small>':'')+(m.base&&!sameName(m.base,m.label)&&!m.id.includes('~')||m.base&&!m.label.startsWith(m.base)?'<small class="cxBase">'+esc(m.base)+'</small>':'')+(isGroup?'':chev)+'</button><button type="button" class="cxNick" aria-label="Name and role of '+esc(m.label)+'" title="'+esc(m.job?'Role: '+m.job.slice(0,200):'Give it a nickname and a role')+'"'+(m.job?' data-job':'')+'>'+PENCIL+'</button>'+ring(m)+(isGroup?'<button type="button" class="cxChipX" aria-label="Remove '+esc(m.label)+'" title="Remove from this chat"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>':'')+'</span>').join('')+
       ((team?one:isGroup&&off.size)?'<button type="button" class="cxToAll" data-id="*">'+'All'+'</button>':'')+
       (isGroup?'<button type="button" class="cxPill cxNames" aria-pressed="'+bare+'" aria-label="Hide names" title="'+(bare?'Show names':'Hide names')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'+(bare?'<path d="M4 20 20 4"/>':'')+'</svg></button>':'');$('.cxTo',page).classList.toggle('bare',bare);
     const tg=isGroup?targetsOf(t):list;
-    box.placeholder=one&&!(runs.get(t.id)?.gate&&one.id===t.team.planner)?'Message '+one.label:team?(runs.get(t.id)?.gate?'What should change in the plan?':'Give the team a goal'):!isGroup?'Message '+list[0].label:'Message '+(tg.length===list.length?'everyone'+(t.mode==='turns'?' in turn':' together'):tg.map(m=>m.label).join(' and '))+' · @Name asks one';
+    box.placeholder=one&&!(runs.get(t.id)?.gate&&one.id===t.team.planner)?'Message '+one.label:team?(runs.get(t.id)?.gate?'What should change in the plan?':'Give the team a goal'):!list.length?'Choose a model, then type your message':!isGroup?'Message '+list[0].label:'Message '+(tg.length===list.length?'everyone'+(t.mode==='turns'?' in turn':' together'):tg.map(m=>m.label).join(' and '))+' · @Name asks one';
     const panes=$('.cxPanes',page),tabs=$('.cxTabs',page);tabs.hidden=!split||list.length<2;
     if(split){
       syncKids(panes,list.map(m=>paintPane(t,m)));panes.style.setProperty('--n',list.length);

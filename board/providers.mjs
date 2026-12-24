@@ -1,3 +1,4 @@
+import {trimHook,trimCommand} from './trim.mjs';
 import path from 'node:path';
 import { clean } from './runtime.mjs';
 import { claudeLock } from './private.mjs';
@@ -53,7 +54,8 @@ function send(p, data) {
   if (!p.killed && p.stdin.writable) p.stdin.write(JSON.stringify(data)+'\n');
 }
 const claudeContent=(prompt,images=[])=>images.length?[...images.map(url=>({type:'image',source:{type:'base64',media_type:(/^data:(image\/(?:png|jpeg|gif|webp));/.exec(url)||[,'image/jpeg'])[1],data:url.split(',')[1]}})),{type:'text',text:prompt}]:prompt;
-export function claudeTurn(p, prompt, ask, event, images=[]) {
+export function claudeTurn(p, prompt, ask, event, images=[], trimmed=null) {
+  if(trimmed)send(p,{type:'control_request',request_id:'trim',request:{subtype:'initialize',hooks:{PostToolUse:[trimHook]}}});
   send(p,{type:'user',message:{role:'user',content:claudeContent(prompt,images)},parent_tool_use_id:null,session_id:''});
   let ended=false;
   const onLine=m=>{
@@ -61,6 +63,7 @@ export function claudeTurn(p, prompt, ask, event, images=[]) {
       const r = m.request || {};
       const answer = allow=>send(p,{type:'control_response',response:{subtype:'success',request_id:m.request_id,
         response:allow?{behavior:'allow',updatedInput:r.input}:{behavior:'deny',message:'Permission not granted by the user.'}}});
+      if(trimmed&&r.subtype==='hook_callback'&&r.callback_id==='trim'){const x=trimCommand(r.input);send(p,{type:'control_response',response:{subtype:'success',request_id:m.request_id,response:x?.put||{}}});if(x)trimmed(x);return}
       if (r.subtype!=='can_use_tool'||!r.tool_name) return answer(false);
       return ask(m.request_id, r.tool_name, [r.decision_reason,r.description,JSON.stringify(r.input,null,2)].filter(Boolean).join('\n'),answer,typeof r.input?.command==='string'?r.input.command:'');
     }
@@ -74,7 +77,7 @@ export function claudeTurn(p, prompt, ask, event, images=[]) {
   return onLine;
 }
 
-export function codexOptions({policy,cwd,session,autoCompact,memDir}) {
+export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
   const opts={
     cwd, sandbox:policy.chat||policy.guide?'read-only':policy.full?'danger-full-access':'workspace-write',
     approvalPolicy:policy.chat?'never':'on-request', approvalsReviewer:policy.mode==='auto'?'auto_review':'user',
@@ -90,6 +93,7 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir}) {
   else if (policy.discord||policy.persona) opts.ephemeral=true;
   if(policy.persona){opts.config.web_search='disabled';opts.config.features={...opts.config.features,memories:false,image_generation:false};}
   if (policy.model) opts.model=policy.model;
+  if (trim) opts.config.tool_output_token_limit=5000; // Codex keeps the start and the end of longer output.
   if (autoCompact && !policy.discord) opts.config.model_auto_compact_token_limit=autoCompact;
   // Local llama.cpp model through Tandem's gateway (Responses API). Compact well before its smaller window fills.
   if (policy.local) {

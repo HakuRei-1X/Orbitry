@@ -95,21 +95,13 @@
     if(t&&!t.msgs.length){t.cwd=folder;t.sessions={};tandemTabs.persist(t);tandemTabs.paint()}
     paint();
   }
-  // The first chat starts with something that can answer.
-  function pickFirst(){
-    if(ready('claude')&&!claudeOff())return;
-    const t=tandemTabs.find(tandemTabs.active);if(!t||t.msgs.length)return;
-    const m=ready('codex')?{id:'agent:codex',kind:'agent',provider:'codex',model:'codex',label:NAMES.codex}:ready('cloud')?window.tandemConnect.models[0]:null;
-    if(m){const {id,kind,provider,model,label}=m,x={id,kind,provider,model,label};localStorage.tandemLast=JSON.stringify({members:[x],team:null,mode:'together'});tandemTabs.setMembers(t,[x]);tandemTabs.persist(t);tandemTabs.paint()}
-    else if(ready('local'))tandemTabs.newChat('local');
-  }
   async function finish(){
     const name=$('.wlName',dlg).value.trim();
     if(first||name!==preferredName){
       const d=await(await post('/profile',{name})).json();if(!d.ok)throw Error(d.error||'Could not save your name.');
       preferredName=d.displayName;window.refreshHomeIdentity?.();window.paintMe?.();
     }
-    if(first)pickFirst();dlg.close();
+    dlg.close();
   }
   const guard=fn=>async()=>{if(busy)return;busy=true;try{await fn()}catch(e){fail(e)}finally{busy=false}};
   window.showWelcome=(isFirst=false)=>{

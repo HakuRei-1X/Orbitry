@@ -113,9 +113,9 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Local llama.cpp models that can drive Claude Code / Codex, through the gateway in localproxy.mjs.
 const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
-const harness=createHarness({allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
+const harness=createHarness({trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
-const opencode=createOpencode({exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
+const opencode=createOpencode({trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
 // Claude Code saves the models it knows in ~/.claude.json, so new ones appear here by themselves. These are only the ones to start from.
@@ -153,6 +153,7 @@ const HIST_FILE = path.join(HERE, 'history.json');
 let saved = {}; try { saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch {}
 // One-time move from Opus 5.5 to 5.6; choosing 5.5 again afterwards sticks.
 if (!saved.opus56 && saved.claude?.model === 'claude-opus-5-5') saved.claude.model = 'claude-opus-5-6';
+let trimOn = saved.trim !== false; // Long tool results are shortened (trim.mjs).
 // One-time move to a fresh start at 100K tokens; another size chosen afterwards sticks.
 if (!saved.fresh100) for (const k of ['codex', 'claude']) if (saved[k] && [150000, 200000].includes(saved[k].autoCompact)) saved[k].autoCompact = 100000;
 // Older builds saved the whole message object as msgId; keep only its id.
@@ -348,7 +349,7 @@ function flushState() {
     clearTimeout(saveT);saveT=null;
     const L = hist.codex.length + ',' + hist.claude.length + ',' + hist.commands.length + ',' + (hist.codex.at(-1)?.text?.length||0) + ',' + (hist.claude.at(-1)?.text?.length||0); if (L !== flushState.last) { flushState.last = L; persistHist(); }
     const keep = a => ({ __: 0, draft:a.draft, permission:a.permission==='full'?'ask':a.permission, cwd: a.cwd, prefaced: a.prefaced, model: a.model, effort: a.effort, usage: a.usage, ctx: a.ctx, autoCompact: a.autoCompact, carry: a.carry, chatOnly: !!a.chatOnly, paused: !!a.paused, queue: [a.queue, ...(a.later || [])].filter(Boolean) });
-    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, fresh100: true, codex: keep(agents.codex), claude: keep(agents.claude), phoneOn: typeof phoneOn !== 'undefined' && phoneOn, phoneMode: typeof phoneMode !== 'undefined' ? phoneMode : 'wifi' })); } catch {}
+    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, fresh100: true, trim: trimOn, codex: keep(agents.codex), claude: keep(agents.claude), phoneOn: typeof phoneOn !== 'undefined' && phoneOn, phoneMode: typeof phoneMode !== 'undefined' ? phoneMode : 'wifi' })); } catch {}
 }
 
 // ---------- SSE ----------
@@ -683,7 +684,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
     policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key };
-  const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
+  const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
   if (!isolated && memDir===path.join(HERE,'memory')) {
     options.memDir=memDir;
@@ -721,7 +722,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
     started:(id,model)=>{a.liveModel=model||'';saveSession(a,id);emitAgent(a);},
     notify:(method,data)=>codexNotification(a,method,data),
     fail:error=>{r.failed=true;codexError(a,error);}, done:()=>{r.finished=true;}
-  }):claudeTurn(p,prompt,ask,m=>claudeEvent(a,m),options.images);
+  }):claudeTurn(p,prompt,ask,m=>claudeEvent(a,m),options.images,trimOn?x=>trimNote(a,x):null);
   // Only steer ordinary local chat turns (not compaction/summary, not chat-only or phone/Discord policies).
   if(kind==='chat' && !policy.chat && !policy.discord && (job.source||'desktop')==='desktop') r.steer=line.steer;
   readline.createInterface({input:p.stdout}).on('line',l=>{
@@ -914,6 +915,12 @@ function output(c,text) {
   outputs.set(c.id,value);
   if(outputs.size>80) outputs.delete(outputs.keys().next().value);
   emitLocal({t:'output',id:c.id,text:value});
+}
+// One line for each turn that counts up.
+function trimNote(a, x) {
+  const r = a.run; if (!r) return; const old = r.trimNote, trim = { n: (old?.trim.n || 0) + x.n, tokens: (old?.trim.tokens || 0) + x.tokens };
+  const text = 'Shortened ' + trim.n + ' long result' + (trim.n > 1 ? 's' : '') + (trim.tokens ? ', about ' + fmtK(trim.tokens) + ' tokens less to re-read.' : '.');
+  if (old) { Object.assign(old, { trim, text }); updMsg(a, old); } else r.trimNote = addMsg(a, { role: 'note', text, trim });
 }
 // The model wrote itself a short note and carried on with that instead of the whole conversation.
 function freshNote(a, f = {}) {
@@ -2054,7 +2061,7 @@ const server = http.createServer(async (req, res) => {
           CLAUDE_CODE_SUBAGENT_MODEL:ls.id,CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(ls.ctx),CLAUDE_CODE_MAX_OUTPUT_TOKENS:'8192',ENABLE_CLAUDEAI_MCP_SERVERS:'false',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'});
       }
       // A long session that is picked up again starts with a note right away: reading all of it again costs the most.
-      b.fresh=!ls&&+b.fresh>=1000?(+b.had>60000?Math.min(+b.fresh,FRESH_LEAST):+b.fresh):0;if(b.provider==='claude'&&!ls)freshEnv(env,b.fresh);
+      b.trim=trimOn;b.fresh=!ls&&+b.fresh>=1000?(+b.had>60000?Math.min(+b.fresh,FRESH_LEAST):+b.fresh):0;if(b.provider==='claude'&&!ls)freshEnv(env,b.fresh);
       const folder=b.cwd?chatFolder(b.cwd,''):noFolder();
       if(!folder)return json({error:"This chat's project folder is not available."},400);
       // Builders change files, so they only run after a checkpoint that can undo them.
@@ -2190,13 +2197,14 @@ const server = http.createServer(async (req, res) => {
         harness.every(b.every);
         if(b.every)for(const a of Object.values(agents))if(a.run&&a.run.policy.source!=='discord')for(const r of [...a.run.approvals.values()])if(r.rule.id==='all-commands'||b.every==='all'&&r.view.cmd)dismissApproval(a,r,true);
       }
+      if(typeof b.trim==='boolean'){trimOn=b.trim;flushState()}
       if(b.clear){allowRules={};try{fs.writeFileSync(RULES_FILE,'{}');}catch{}}
       else if(b.remove&&Object.hasOwn(allowRules,String(b.remove.key))){
         const k=String(b.remove.key),left=allowRules[k].filter(x=>x!==b.remove.id);if(left.length)allowRules[k]=left;else delete allowRules[k];
         try{fs.writeFileSync(RULES_FILE,JSON.stringify(allowRules,null,1));}catch(e){return json({error:'Could not save: '+e.message},500)}
       }
       if(b.sessionOff){harness.session(true);for(const a of Object.values(agents)){if(a.run)a.run.every=false;a.everyIn=null;emitAgent(a)}}
-      return json({rules:allowRules,every:harness.every(),session:anyEvery()});
+      return json({rules:allowRules,trim:trimOn,every:harness.every(),session:anyEvery()});
     }
     case '/send': {
       const text = String(b.text || '').trim(); if (!text) return json({ ok: false });
