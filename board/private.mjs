@@ -11,7 +11,7 @@ const personal=[...at(HOME,'Pictures','Videos','Music','OneDrive','Contacts','Sa
 // Tandem's folder can be reached under two names when it is a link.
 const homes=[...new Set([HERE,real(HERE)])];
 const ours=homes.flatMap(h=>at(h,'chats','local-chats','webview-data','display-profile','edge-profile')).map(p=>path.normalize(p));
-const files=homes.flatMap(h=>at(h,'history.json','history-meta.json','connections.json','discord.json','devices.json','learned.json','state.json','activity.json')).map(p=>path.normalize(p));
+const files=homes.flatMap(h=>at(h,'history.json','history-meta.json','connections.json','discord.json','devices.json','learned.json','state.json','activity.json','claude-usage.json')).map(p=>path.normalize(p));
 const PERSONAL_KIND=/\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|raw|cr2|nef|arw|psd|mp4|mov|mkv|avi|webm|wmv|m4v|mp3|wav|flac|m4a|ogg|opus|aac|pdf|docx?|xlsx?|pptx?|odt|rtf|eml|msg|pst|ost|vcf|kdbx|pem|pfx|p12|ppk)$/i;
 const WHY='This is private. The user does not let any model open personal files, media or chats. Do not try another way.';
 const low=p=>path.resolve(p).toLowerCase(),within=(root,p)=>{const a=low(root),b=low(p);return a===b||b.startsWith(a.endsWith(path.sep)?a:a+path.sep)};

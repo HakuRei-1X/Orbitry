@@ -8,6 +8,7 @@ import {createAgent} from './local-agent.mjs';
 import {createLocalHistory} from './local-history.mjs';
 import {createChatLog} from './chat-log.mjs';
 import {createLearned} from './learn.mjs';
+import {createClaudeUsage} from './claude-usage.mjs';
 import {createHarness,findOmp} from './harness.mjs';
 import {closedCommand,codexLock,named} from './private.mjs';
 import {RISKY,createAllow} from './allow.mjs';
@@ -159,6 +160,7 @@ let hist = { codex: [], claude: [], commands: [] }; try { hist = Object.assign(h
 const statsPath=path.join(HERE,'activity.json');
 const cutoff=()=>Date.now()-94*86400000;
 let activity=[];
+const claudeHistory=createClaudeUsage(path.join(HERE,'claude-usage.json'),path.join(process.env.CLAUDE_CONFIG_DIR||HOME+'/.claude','projects'));
 function saveActivity(){
   const old=new Map(),recent=[],limit=cutoff();
   for(const r of activity){
@@ -2471,7 +2473,8 @@ case '/turn-changes': {
         row.estimated||=!!b.estimated;row.meter=2;
         activity.push(row);saveActivity();return json({ok:true});
       }
-      return json({rows:activity.filter(x=>!x.daily&&x.time>=cutoff()),archive:activity.filter(x=>x.daily||x.time<cutoff()).map(({time,tokens,duration,estimated})=>({time,tokens,duration,estimated})),chats:localHistory.handle({action:'list'}).chats});
+      await claudeHistory.sync();const all=claudeHistory.merge(activity);
+      return json({rows:all.filter(x=>!x.daily&&x.time>=cutoff()),archive:all.filter(x=>x.daily||x.time<cutoff()).map(({time,tokens,duration,estimated})=>({time,tokens,duration,estimated})),chats:localHistory.handle({action:'list'}).chats});
     }
     case '/profile': {
       if(typeof b.name!=='string'||b.name.length>48||/[\p{Cc}\p{Zl}\p{Zp}]/u.test(b.name))return json({error:'Use a single line up to 48 characters.'},400);
