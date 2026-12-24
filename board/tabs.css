@@ -446,3 +446,5 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 
 /* A model carried on with a short note instead of the whole conversation. */
 .cxFresh{margin:8px 0 0;padding-left:10px;border-left:2px solid rgb(var(--acc));color:var(--dim);font:12px/1.5 var(--sans)}
+
+.cxFound{outline:1px solid rgb(var(--acc));outline-offset:6px;border-radius:4px}

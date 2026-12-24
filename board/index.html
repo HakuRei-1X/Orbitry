@@ -742,7 +742,7 @@ function agentView(k) {
   if (a.busy && a.ram > 50e6) text += ' · ' + (a.ram / 1073741824).toFixed(1) + ' GB RAM';
   if (!a.busy && u.limited) text = u.limited;
   const colors = { done: '#79d79a', error: '#ff7d6e', stopped: '#ff9e91', limited: '#ff7d6e', idle: '#8d8d96' };
-  const meter = (cls, label, v, reset) => `<div class="meter ${cls}"><div class="row"><span>${label}</span><b>${v == null ? '--' : Math.round(v * 100) + '% used'}</b></div><div class="bar"><div class="${v >= .9 ? 'hot' : ''}" style="width:${v == null ? '0' : Math.max(2, Math.min(100, v * 100)) + '%'}"></div></div><div class="sub">${v == null ? (k === 'claude' ? 'Shows after Claude next replies' : 'Waiting for Codex logs') : (reset ? 'Resets ' + whenUnix(reset) + '  ·  ' : '') + 'seen ' + ago(u.seen)}</div></div>`;
+  const meter = (cls, label, v, reset) => `<div class="meter ${cls}"><div class="row"><span>${label}</span><b>${v == null ? '--' : Math.round(v * 100) + '% used'}</b></div><div class="bar"><div class="${v >= .9 ? 'hot' : ''}" style="width:${v == null ? '0' : Math.max(2, Math.min(100, v * 100)) + '%'}"></div></div><div class="sub">${v == null ? (k === 'claude' ? 'Shows after Claude next replies' : 'Waiting for Codex logs') : (reset ? 'Resets ' + whenUnix(reset) + '  ·  ' : '') + (cls === 'm5' && window.tandemPlus?.forecast(k) || 'seen ' + ago(u.seen))}</div></div>`;
   const check = k === 'claude' ? '<button class="mcheck" title="Check Claude\'s current usage now (one tiny Haiku request)"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '';
   return { ...modelChoices(k), state: text, color: a.busy ? (k === 'claude' ? '#e58d6c' : 'rgb(var(--acc))') : u.limited ? colors.limited : colors[a.state] || colors.idle, mode,
     meters: meter('m5', '5-HOUR LIMIT' + check, u.five, u.fiveReset) + meter('mw', 'WEEKLY LIMIT', u.week, u.weekReset),
@@ -1653,7 +1653,7 @@ addEventListener('keydown', e => { if (e.key === 'F5' || (e.ctrlKey && e.key.toL
 
 // Tell the server when the board is minimised or hidden, so the always-on-top pop-up can show.
 const viewId = Math.random().toString(36).slice(2);
-const reportVis = () => TOKEN && post('/vis', { id: viewId, wallpaper:window.TandemSurface?.stats, visible: (typeof hostVisible === 'boolean' ? hostVisible : true) && document.visibilityState === 'visible' });
+const reportVis = () => TOKEN && post('/vis', { id: viewId, wallpaper:window.TandemSurface?.stats, visible: localStorage.tandemGame !== 'on' && (typeof hostVisible === 'boolean' ? hostVisible : true) && document.visibilityState === 'visible' });
 document.addEventListener('visibilitychange', reportVis); setInterval(reportVis, 8000);
 addEventListener('pagehide', () => post('/vis', { id: viewId, closing: true }, { keepalive: true }));
 
@@ -2438,6 +2438,6 @@ dialog.pfCrop{padding:22px 24px 24px;width:min(480px,94vw);max-height:94vh;box-s
 .pfCrop footer button:first-child{margin-right:auto;padding-left:0;min-width:0;background:none;border:none;color:#a4acff}
 .pfCrop footer button:last-child{background:#5865f2;border-color:#6470ff}
 .pfCrop button:hover{filter:brightness(1.22)}
-</style><link rel="stylesheet" href="/canvas/editor.css"><script src="/canvas/editor.js"></script><link rel="stylesheet" href="/menus.css"><script src="/menus.js"></script><link rel="stylesheet" href="/welcome.css"><script src="/welcome.js"></script>
+</style><link rel="stylesheet" href="/canvas/editor.css"><script src="/canvas/editor.js"></script><link rel="stylesheet" href="/menus.css"><script src="/menus.js"></script><link rel="stylesheet" href="/plus.css"><script src="/plus.js"></script><link rel="stylesheet" href="/welcome.css"><script src="/welcome.js"></script>
 </body>
 </html>

@@ -66,6 +66,9 @@ export function cleanChat(c) {
   return { id: c.id, type: c.type, name: str(c.name, 60) || 'Chat', ...(c.type === 'group' ? { members } : { member: members[0] }),
     rounds: Math.min(5, Math.max(1, +c.rounds || 2)), ...(c.talk === true ? { talk: true } : {}), mode: ['turns', 'team'].includes(c.mode) ? c.mode : 'together',
     team: team(c.team, new Set(members.map(m => m.id))), sessions: sessions(c.sessions), work: Object.fromEntries(Object.entries(c.work && typeof c.work === 'object' ? c.work : {}).filter(([k, v]) => k.length <= 300 && /^[0-9a-f-]{20,60}$/i.test(String(v))).slice(-24)), ...(['off', 'read', 'edit', 'ask'].includes(c.tools) ? { tools: c.tools } : {}), cwd: str(c.cwd, 400) || '', closed: c.closed === true, ...(c.pinned === true ? { pinned: true } : {}), ...(c.queue?.length ? { queue: queue(c.queue), held: c.held === true } : {}), from: str(c.from, 220),
+    ...(Array.isArray(c.rules) && c.rules.length ? { rules: c.rules.filter(x => typeof x === 'string' && x).slice(0, 12).map(x => x.slice(0, 1000)) } : {}),
+    ...(Array.isArray(c.todos) && c.todos.length ? { todos: c.todos.filter(x => x && typeof x.text === 'string').slice(0, 100).map(x => ({ id: str(x.id, 40), text: x.text.slice(0, 300), done: x.done === true })) } : {}),
+    ...(Array.isArray(c.later) && c.later.length ? { later: c.later.filter(x => x && typeof x.text === 'string' && +x.at > 0).slice(0, 20).map(x => ({ at: +x.at, text: x.text.slice(0, 20000), ...(x.why ? { why: str(x.why, 20) } : {}) })) } : {}),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),
     created: +c.created || Date.now(), updated: +c.updated || Date.now(), msgs };
 }

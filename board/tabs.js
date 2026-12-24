@@ -185,7 +185,7 @@
     '<div class="cxStatus"><span class="cxNow" aria-hidden="true"></span><span class="cxSay" role="status"></span></div>'+
     '<form class="cxComposer"><div class="cxReview review" hidden></div><div class="cxAsks" hidden></div><div class="cxQueue" hidden></div><div class="cxFiles" hidden></div><textarea rows="1" spellcheck="true" writingsuggestions="false" data-gramm="false"></textarea>'+
     '<div class="cxBar"><button type="button" class="cxPill cxClip" title="Attach pictures or files" aria-label="Attach pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg></button><span class="cxTo" aria-label="Models in this chat"></span><button type="button" class="cxPill cxAdd" title="Add a model to this chat">+ Model</button>'+
-    '<button type="button" class="cxPill cxMode" title="How the models work together"></button><button type="button" class="cxPill cxLocal" title="How the local model answers" hidden></button><button type="button" class="cxPill cxTools" aria-haspopup="menu" hidden></button><button type="button" class="cxPill cxTeam" title="Choose who plans, builds and audits"></button>'+
+    '<button type="button" class="cxPill cxMode" title="How the models work together"></button><button type="button" class="cxPill cxLocal" title="How the local model answers" hidden></button><button type="button" class="cxPill cxTools" aria-haspopup="menu" hidden></button><button type="button" class="cxPill cxTeam" title="Choose who plans, builds and audits"></button><button type="button" class="cxPill cxKit" title="More tools for this chat" aria-haspopup="menu">Tools</button>'+
     '<span class="cxActs"><button type="button" class="cxSteer" title="Send this into the reply that is running now" hidden>Steer</button><button type="button" class="cxStop" title="Stop everything in this chat (Esc)">Stop</button>'+
     '<button type="submit" class="cxSend" title="Send (Enter) · Ctrl+Enter stops the current turn and sends now" aria-label="Send">'+sendIcon+'</button></span></div></form></main>';
   $('#app').append(page);
@@ -694,6 +694,7 @@
   // In a team, one model can be picked in the message box: messages then go only to it, without starting a team run.
   const directs=new Map(),directTo=t=>t?.mode==='team'?members(t).find(m=>m.id===directs.get(t.id)):undefined;
   const targetsOf=t=>{const off=new Set(t.off||[]),on=members(t).filter(m=>!off.has(m.id));return on.length?on:members(t)};
+  $('.cxKit',page).onclick=e=>window.tandemPlus?.menu(e.currentTarget);
   const pickOne=()=>$('.cxAdd',page).onclick({currentTarget:$('.cxClip',page)}); // The clip stays put; the chips are drawn again.
   // One model: its chip switches model. Several: a chip turns that model on or off for the next message, × removes it.
   $('.cxTo',page).onclick=e=>{
@@ -1336,7 +1337,7 @@
       m.stats=((performance.now()-t0)/1000).toFixed(1)+'s'+(m.ctx?' · context '+ctxText(m.ctx):'');
     }catch(e){if(leaving)return new Promise(()=>{}); // The page is going away; the next one carries on.
       m.error=e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message;if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
-    finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';if(j){j.done=true;j.error=m.error;delete j.job}persist(t);saveLive();if(T.active===t.id){paintPage()}}}
+    finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';if(j){j.done=true;j.error=m.error;delete j.job}persist(t);saveLive();window.tandemPlus?.done(t,m);if(T.active===t.id){paintPage()}}}
     if(ctl.steer&&!r.stopped){
       const part=m.text;if(!part&&!m.steps.length)t.msgs.splice(t.msgs.indexOf(m),1);
       const next=text+(part?'\n\n[You had started to answer]\n'+part.slice(-3000):'')+'\n\n[The user added this while you were working. Follow it]\n'+ctl.steer;if(j){j.steer=next;saveLive()}
@@ -1347,6 +1348,8 @@
   const group=(t,mem)=>t.type==='group'?{group:t.name,members:t.members.filter(m=>m.id!==mem?.id).map(m=>tagged(t,m))}:{};
   // Work Tandem asks for itself (summaries, memory): only the prompt goes along, not the chat.
   const aside=m=>m.event==='recap'||m.event==='learn';
+  // Rules pinned in this chat go with every message, so a fresh start never loses them.
+  const pins=(t,m)=>t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'';
   // Past this many tokens a model writes itself a short note and goes on with that. 0: never.
   const freshAt=mem=>mem?.max>0?mem.max:+(localStorage.tandemFresh??100000)||0;
   // One memory per model and role: the auditor should not remember being the planner.
@@ -1361,7 +1364,7 @@
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
@@ -1379,7 +1382,7 @@
     if(aside(m))messages=[{role:'user',content:m.prompt.slice(0,space||(cloud?40000:9000))}];
     else if(t.type==='group'){
       const context=(ctx?transcript(t,m,2000,space):transcript(t,m)).map(r=>r.who+': '+r.text).join('\n\n').slice(-(space||12000));
-      messages=[{role:'user',content:'[You are '+mem.label+' in the group chat "'+t.name+'" with the user and '+t.members.filter(x=>x!==mem).map(x=>tagged(t,x)).join(', ')+'. Speak only as yourself. Be brief. '+AT+']\n\n'+(context?'[Chat so far]\n'+context+'\n[End]\n\n':'')+'[Your turn]\n'+persona(mem,(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem)))}];
+      messages=[{role:'user',content:'[You are '+mem.label+' in the group chat "'+t.name+'" with the user and '+t.members.filter(x=>x!==mem).map(x=>tagged(t,x)).join(', ')+'. Speak only as yourself. Be brief. '+AT+']\n\n'+(context?'[Chat so far]\n'+context+'\n[End]\n\n':'')+'[Your turn]\n'+persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem)))}];
     }else{
       messages=[];
       // Only this model's own replies count as things it said. Anyone else's are quoted with their name.
@@ -1390,7 +1393,7 @@
       else if(messages.length>25){const first=messages[0].content,cut=messages.slice(-24);while(cut.length&&cut[0].role!=='user')cut.shift();if(cut.length)cut[0].content=first+'\n\n[Older messages left out]\n\n'+cut[0].content;messages=cut}
       while(messages.length&&messages[0].role!=='user')messages.shift();
       if(messages.at(-1)?.role!=='user')messages.push({role:'user',content:m.prompt});
-      const last=messages.at(-1);last.content=(m.kit||'')+roster(t,mem)+last.content;messages[0].content=persona(mem,messages[0].content);
+      const last=messages.at(-1);last.content=pins(t,m)+(m.kit||'')+roster(t,mem)+last.content;messages[0].content=persona(mem,messages[0].content);
       // Leave out the oldest exchanges when they no longer fit this model's context.
       if(!cloud){const fit=duo.plan(messages.slice(0,-1),last,Math.min(duo.cap(cfg),mem.max||1e9));if(!fit)throw Error('This message is too long for '+mem.label+'. Shorten it, or raise the context size in Local models.');messages=fit.messages;room=fit.reply}
     }
@@ -1429,7 +1432,7 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
@@ -1637,7 +1640,7 @@
       :!kept&&prior.length>1?'[Conversation so far]\n'+fresh+'\n[End. Answer the latest message.]':(last>=0&&prior.slice(last+1).some(x=>isSaid(x)||x.event==='who')?'[Since your last message]\n'+prior.slice(last+1).filter(x=>x.who!=='you').map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n')+'\n\n':'')+m.prompt;
     if(!sent&&mem.max>=0&&S.agents[k]?.autoCompact!==mem.max)await post('/autocompact',{agent:k,tokens:mem.max}).catch(()=>{});
     const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old};saveLive()}
-    const d=sent?{ok:true}:m.go?await m.go():await(await post('/send',{text:persona(mem,(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
+    const d=sent?{ok:true}:m.go?await m.go():await(await post('/send',{text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
     if(!d.ok){if(m.live)delete m.live.sent;throw Error(d.error||'Could not reach '+NAMES[k]+'.')}
     const until=since+60*60000;let seen=false,idle=0;musing[k]=m;
     try{for(;;){
@@ -1715,13 +1718,14 @@
   mainArea.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();form.classList.remove('drop');takeFiles(e.dataTransfer.files);box.focus()});
 
   // ---------- typed commands ----------
-  const COMMANDS=[['/new','Start a new chat'],['/split','Work as a team: plan, build, check'],['/fresh','Fresh start: the models carry on with a short note'],['/status','Ask a local model where it runs'],['/connection','Local models and connections'],['/memory','What local models remember'],['/remember','Add a note for local models'],['/tasks','Schedules'],['/daily','A prompt every day: /daily 09:00 …'],['/hourly','A prompt every hour'],['/tools','Tools for local models'],['/display','Open the Display tab'],['/help','Show this list']];
+  const COMMANDS=[['/new','Start a new chat'],['/split','Work as a team: plan, build, check'],['/fresh','Fresh start: the models carry on with a short note'],['/status','Ask a local model where it runs'],['/connection','Local models and connections'],['/memory','What local models remember'],['/remember','Add a note for local models'],['/tasks','Schedules'],['/daily','A prompt every day: /daily 09:00 …'],['/hourly','A prompt every hour'],['/tools','Tools for local models'],['/display','Open the Display tab'],['/btw','A side question that is not added to the chat'],['/pin','Pin a rule for every model here'],['/todo','To-do of this chat'],['/find','Search every chat'],['/prompts','Saved prompts'],['/later','Send something at a set time'],['/snip','Show a part of your screen'],['/compare','Answers side by side'],['/help','Show this list']];
   const helpMenu=()=>openMenu(form,{wide:true,items:COMMANDS.map(([id,hint])=>({id,label:id,hint})),done:x=>{box.value=x.id+' ';grow();box.focus()}});
   // true: handled here. Anything else is sent, so Claude's own commands keep working.
   function command(t,text){
     const [,name,rest]=text.match(/^(\/[a-z]+)(?:\s+([\s\S]+))?$/i)||[],cmd=name?.toLowerCase(),arg=rest?.trim()||'';
     const localId=members(t).find(m=>m.provider==='local'&&!isLocalAgent(m))?.model,agent=(...a)=>window.localMain.agent(...a,localId);
     const note=text.match(/^remember that\s+([\s\S]+)/i);if(note&&localId&&members(t).length===1){agent('memory',{note:note[1]});return true}
+    if(cmd&&window.tandemPlus?.command(t,cmd,arg))return true;
     if(cmd==='/remember'&&arg)agent('memory',{note:arg});
     else if(cmd==='/daily'&&/^([01]\d|2[0-3]):[0-5]\d\s+\S/.test(arg))agent('tasks',{time:arg.slice(0,5),prompt:arg.slice(5).trim()});
     else if(cmd==='/hourly'&&arg)agent('tasks',{prompt:arg});
@@ -1805,6 +1809,7 @@
     if(a.win)return sendWindow(t,a,typed,clear);
     const text=[typed||(a.pics.length&&!a.files.length?'Describe the attached '+(a.pics.length>1?'pictures.':'picture.'):''),a.files.length?'Attached local files (paths only):\n'+a.files.map(p=>JSON.stringify(p)).join('\n'):''].filter(Boolean).join('\n\n');
     if(badMention(t,text)){box.focus();return toast('No one here matches that mention.')}
+    const over=!force&&!a.pics.length&&!a.files.length&&await window.tandemPlus?.before(t,text);if(over){clear();$('.cxComposer textarea',page).value='';return send(over,text)}
     const pics=a.pics.length?[...a.pics]:undefined;clear();clips.delete(t.id);paintClips();
     if(pics){const blind=(mentioned(t,text)||(directTo(t)?[directTo(t)]:targetsOf(t))).filter(m=>oc(m)||isLocalAgent(m));if(blind.length&&(t.mode!=='team'||directTo(t)))toast(names(blind.map(m=>m.label))+' cannot see pictures.')}
     // While a plan waits for your OK, a message to its planner is about that plan.
@@ -1964,6 +1969,7 @@
         const r=newRun(t);paintSide();
         turn(t,members(t).find(x=>x.id===m.who),m.prompt,r,m,{edits:undefined,src:undefined,shots:undefined}).finally(()=>{if(runs.get(t.id)===r)runs.delete(t.id);paintSide();if(T.active===t.id)paintPage()});
       });
+      window.tandemPlus?.buttons(t,m,btn);
       if(!busy)btn('Remove',()=>{t.msgs.splice(t.msgs.indexOf(m),1);for(const [k,e] of els)if(e.msg===m)els.delete(k);persist(t);paintSide();paintPage()});
     }
     return el;
@@ -2288,7 +2294,11 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   // What the Permissions tab needs to know about this chat.
   const permits={modes:TOOL_MODES,list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),looks:looksOnly(m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},
     set(id,mode){const t=cur(),m=t&&members(t).find(x=>x.id===id);if(!m)return;m.tools=mode;persist(t);paintPage()}};
-  window.tandemTabs={hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  const jumpTo=(t,m)=>{
+    const i=t.msgs.indexOf(m);if(T.active!==t.id||i<0)return;feed.stick=false;feed.win={from:Math.max(0,i-10),to:Math.min(t.msgs.length,i+11),tail:false};paintPage();
+    const e=els.get('log|'+m.id);if(!e?.isConnected)return;feed.stick=false;e.scrollIntoView({block:'center'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
+  };
+  window.tandemTabs={kit:{send,turn,newRun,runs,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};
