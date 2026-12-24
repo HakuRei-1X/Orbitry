@@ -203,12 +203,14 @@
   }
 
   // ---------- settings ----------
+  const more=[];
   function settings(){
     const s=dialog('Chat helpers'),row=(k,d,name,text,on)=>{const r=el('label','plRow'),i=el('input');i.type='checkbox';i.checked=flag(k,d);i.onchange=()=>{localStorage[k]=i.checked?'on':'off';on?.(i.checked)};const w=el('span','plText');w.append(el('b','',name),el('small','',text));r.append(i,w);s.append(r)};
     row('tandemNotify','on','Windows notifications','When a chat finishes or needs you while you are in another window.');
     row('tandemKeepGoing','off','Go on by itself after a limit','Continues when the limit resets. Off: it asks you, and only goes on by itself when you are away.');
     row('tandemTopic','on','Ask when the subject changes','In long chats, offers a clean one, which uses fewer tokens.');
     row('tandemSmallLocal','off','Local models for small jobs','Side questions use a model on this PC when one is running. Free, but often weaker.');
+    for(const x of more)row(...x);
     row('tandemGame','off','Game mode','No notifications, and the moving wallpaper and effects pause.',game);
   }
   const game=on=>{document.documentElement.classList.toggle('plGame',on);try{reportVis()}catch{}};
@@ -224,8 +226,11 @@
   // The profile of this chat's model, or a new one, with its character card in view.
   const card=t=>{const p=K().members(t).map(m=>window.tandemProfiles.get(m.id)).find(Boolean);window.tandemProfiles.edit(p||null,()=>K().choices().filter(c=>c.group!=='Profiles'));document.querySelector('.prCardPick').scrollIntoView({block:'center'})};
   const ITEMS=[['card','Character card','give a model a personality',card],['prompts','Saved prompts','use again with one click',prompts],['side','Side question','not added to the chat',side],['snip','Snip and draw','show a part of your screen',snip],['later','Send later','at a time you choose',sendLater],['todo','To-do','',todos],['rules','Pinned rules','sent with every message',rules],['compare','Compare answers','side by side',compare],['auto','Pick a model for me','fits what you typed',pickForMe],['search','Search every chat','',()=>search()],['saver','Tokens saved','',saver],['set','Chat helpers','notifications, limits, game mode',settings]];
+  // Everything in the Tools menu as one flat list, for the command menu.
+  const flat=t=>[...window.tandemPlus.top.map(x=>[...x,'Tools']),...ITEMS.map(x=>[...x,'Tools']),...window.tandemPlus.groups.flatMap(g=>g.items.map(x=>[...x.slice(0,4),g.label]))].map(x=>({n:x[1],h:x[2],g:x[4]||'Tools',f:()=>x[3](t)}));
+  const PLACE={};
   function menu(anchor){const t=cur();if(!t)return;const n=(t.todos||[]).filter(x=>!x.done).length,h={todo:n?n+' open':'things to do from this chat',rules:t.rules?.length?t.rules.length+' pinned':'sent with every message',later:t.later?.length?t.later.length+' waiting':'at a time you choose'};
-    const PART={flow:'Build and test',arena:'Build and test',build:'Build and test',hunt:'Build and test',map:'Build and test',saver2:'Models',prompts:'Write and send',side:'Write and send',snip:'Write and send',later:'Write and send',card:'Models',auto:'Models',compare:'Models',todo:'This chat',rules:'This chat',search:'This chat',saver:'This chat',set:'Settings',gProject:'Settings',gTandem:'Settings'},parts=['Build and test','Write and send','Models','This chat','Settings'];
+    const PART={...PLACE,flow:'Build and test',arena:'Build and test',build:'Build and test',hunt:'Build and test',map:'Build and test',saver2:'Models',prompts:'Write and send',side:'Write and send',snip:'Write and send',later:'Write and send',card:'Models',auto:'Models',compare:'Models',todo:'This chat',rules:'This chat',search:'This chat',saver:'This chat',set:'Settings',gProject:'Settings',gTandem:'Settings'},parts=['Build and test','Write and send','Models','This chat','Settings'];
     const sub=(list,back)=>K().openMenu(anchor,{wide:true,items:(list.some(i=>PART[i[0]])?[...list].sort((a,b)=>parts.indexOf(PART[a[0]])-parts.indexOf(PART[b[0]])):list).map(([id,label,hint])=>({id,label,hint:h[id]??hint,group:PART[id]})),done:x=>list.find(i=>i[0]===x.id)[3](t)}),groups=window.tandemPlus.groups;
     // The menu closes itself after a click, so the next one opens right after.
     sub([...window.tandemPlus.top,...ITEMS,...groups.filter(g=>g.items.length).map(g=>[g.id,g.label+' ›',g.hint,()=>setTimeout(()=>sub(g.items),0)])])}
@@ -239,5 +244,5 @@
       if(m.streaming&&!m.asks?.length&&Date.now()-(m.heard||m.time)>300000&&!told.has(m.id)){told.add(m.id);const text=m.label+' has been silent for 5 minutes. Press Stop, then Retry, if it does not go on.';document.hasFocus()?toast(text):tell(t.name+' may be stuck',text)}
     }
   },15000);
-  window.tandemPlus={buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],groups:[{id:'gProject',label:'Project',hint:'apps, copies, timeline, sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'safety, backup, check-up',items:[]}],COMMANDS};
+  window.tandemPlus={buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'apps, copies, timeline, sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'safety, backup, check-up',items:[]}],COMMANDS};
 })();

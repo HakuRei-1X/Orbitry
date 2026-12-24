@@ -658,7 +658,7 @@
     toggleAudio();
   }
   function shortcuts(){
-    closeCtx();
+    closeCtx();if(window.tandemKeys)return window.tandemKeys.show();
     const dlg=document.createElement('dialog');
     dlg.className='tandemKeys';dlg.setAttribute('aria-label','Keyboard shortcuts');
     dlg.innerHTML='<form method="dialog"><div><h3>Keyboard shortcuts</h3><button class="winbtn" aria-label="Close">✕</button></div></form>'+

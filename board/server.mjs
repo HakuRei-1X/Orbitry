@@ -41,6 +41,7 @@ import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
 import {createProject} from './project.mjs';
 import {createLab} from './lab.mjs';
+import {createDesk} from './desk.mjs';
 import {nda} from './nda.mjs';
 import {capOf} from './think.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
@@ -125,6 +126,7 @@ const harness=createHarness({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn
 const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState()});
 const project=createProject({here:HERE,spawn,run:(...x)=>run(...x),ckpt,nda,tools:()=>{const c=readCfg();return {claude:c.claude_exe,codex:c.codex_exe}}});
 const lab=createLab({spawn,run:(...x)=>run(...x),folder:project.folder,browser:project.browser,picture:project.picture,own:()=>PORT});
+const desk=createDesk({spawn,run:(...x)=>run(...x),folder:project.folder});
 const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
 const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
@@ -1917,7 +1919,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/daily.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -2083,6 +2085,10 @@ const server = http.createServer(async (req, res) => {
     case '/lab': {
       if(!local)return json({error:'Desktop only'},403);
       return json(await lab.handle(b));
+    }
+    case '/desk': {
+      if(!local)return json({error:'Desktop only'},403);
+      return json(await desk.handle(b));
     }
     case '/project': {
       if(!local)return json({error:'Desktop only'},403);

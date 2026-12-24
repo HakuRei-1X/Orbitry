@@ -797,21 +797,23 @@
   // One entry per role somebody holds in a team: orchestrator, workers, auditor, then the added ones.
   const norm2=s=>s.replace(/\s+/g,''),heldRows=t=>{const v=t.team;if(!v)return [];const all=[[v.planner,roleName(t,'planner')],...v.builders.map(id=>[id,v.names?.builder||'Worker']),[v.auditor,roleName(t,'auditor')],...(v.steps||[]).map(s=>[s.who,s.name])];
     const seen=new Set();return all.map(([id,role])=>({m:members(t).find(m=>m.id===id),role})).filter(x=>x.m&&x.role&&!seen.has(x.m.id+'/'+x.role)&&seen.add(x.m.id+'/'+x.role))};
+  const askedAt=new Set(); // Folders whose files are known, so the list is drawn again only once.
   function paintAt(){
     const t=cur(),end=box.selectionStart,m=end===box.selectionEnd&&/(?:^|[^\w@\/.])@([^\n@]{0,60})$/.exec(box.value.slice(0,end)),key=m?t?.id+':'+(end-m[1].length):'';
     if(!t||!m||document.activeElement!==box||key===atOff)return closeAt();atOff='';
     const norm=s=>s.toLowerCase().replace(/\s+/g,''),q=norm(m[1]),was=atList[atI]?.put,team=t.mode==='team';
     atList=team?heldRows(t).filter(({m:x,role})=>[x.label,role,x.label+'/'+role].some(n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q)))).map(({m:x,role})=>({m:x,role,put:norm2(x.label)+'/'+norm2(role)})):members(t).map(x=>{const names=callsOf(t,x),at=n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q));return at(x.label)?{m:x,put:x.label}:{m:x,put:rolesOf(t,x.id).find(at)||(names.some(at)?x.label:'')}}).filter(x=>x.put);
     if(members(t).length>1&&'everyone'.startsWith(q))atList.push({all:true,put:'everyone'});
+    const people=atList.length;if(t.cwd&&window.tandemFind&&!/\s/.test(m[1])){const go=()=>window.tandemFind.now(t.cwd,m[1]);for(const f of go())atList.push({file:f,put:'\u0001'+f});window.tandemFind.load(t.cwd).then(l=>{if(l.length&&!askedAt.has(t.cwd)){askedAt.add(t.cwd);paintAt()}})}
     if(!atList.length||/\s$/.test(m[1])&&mentioned(t,'@'+m[1].trim()))return closeAt();
     // A shared name or role would call several, so the one that only means this member is written.
-    if(!team)for(const x of atList){if(x.all)continue;const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
+    if(!team)for(const x of atList){if(x.all||x.file)continue;const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
     atFrom=end-m[1].length;atI=Math.max(0,atList.findIndex(x=>x.put===was));if(am.hidden||!q)atI=0;
-    am.innerHTML='<h6>Mention</h6>'+atList.map((x,i)=>'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+(x.all?'<b class="cxAtAll" aria-hidden="true">@</b>':badge(x.m))+'<span class="cxOptL">'+esc(x.all?'everyone':x.m.label)+'</span><small>'+esc(x.all?'Each one answers':x.role||ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
+    am.innerHTML=(atList[0].file?'':'<h6>Mention</h6>')+atList.map((x,i)=>x.file?(atList[i-1]?.file?'':'<h6>Files</h6>')+'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'"><span class="cxOptL">'+esc(x.file.split('/').pop())+'</span><small>'+esc(x.file.includes('/')?x.file.slice(0,x.file.lastIndexOf('/')):'')+'</small></button>':'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+(x.all?'<b class="cxAtAll" aria-hidden="true">@</b>':badge(x.m))+'<span class="cxOptL">'+esc(x.all?'everyone':x.m.label)+'</span><small>'+esc(x.all?'Each one answers':x.role||ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
     am.hidden=false;box.setAttribute('aria-controls','cxAt');box.setAttribute('aria-activedescendant','cxAt'+atI);
     const r=box.getBoundingClientRect(),h=am.offsetHeight;am.style.left=Math.max(8,Math.min(r.left,innerWidth-am.offsetWidth-8))+'px';am.style.top=Math.max(8,r.top-8-h)+'px';
   }
-  function pickAt(i){const x=atList[i];if(!x)return;const end=box.selectionStart;box.setRangeText('@'+x.put+' ',atFrom-1,end,'end');closeAt();box.focus();box.dispatchEvent(new Event('input',{bubbles:true}));closeAt()}
+  function pickAt(i){const x=atList[i];if(!x)return;const end=box.selectionStart;if(x.file){const t=cur();box.setRangeText('`'+x.file+'` ',atFrom-1,end,'end');closeAt();box.focus();attach({files:[t.cwd.replace(/[\\/]+$/,'')+'\\'+x.file.replaceAll('/','\\')]},t);box.dispatchEvent(new Event('input',{bubbles:true}));return closeAt()}box.setRangeText('@'+x.put+' ',atFrom-1,end,'end');closeAt();box.focus();box.dispatchEvent(new Event('input',{bubbles:true}));closeAt()}
   am.onmousedown=e=>{e.preventDefault();const b=e.target.closest('[data-i]');if(b)pickAt(+b.dataset.i)};
   box.addEventListener('input',paintAt);box.addEventListener('click',paintAt);box.addEventListener('blur',closeAt);addEventListener('resize',closeAt);
   document.addEventListener('keydown',e=>{
@@ -909,7 +911,7 @@
     if(r)r.stop();
     const team=t.mode==='team'&&!targets&&!mentioned(t,text);if(team&&!job)job=goOn(t,text);const all=!targets&&!mentioned(t,text);
     targets=team?[members(t).find(m=>m.id===(t.team.planner||t.team.builders[0]))]:targets||mentioned(t,text)||targetsOf(t);
-    if(t.name==='New chat'){t.name=strip(text).slice(0,48).trim()||'Chat'}
+    if(t.name==='New chat'){t.name=window.tandemNames?.from(text)||strip(text).slice(0,48).trim()||'Chat';if(window.tandemNames)setTimeout(()=>window.tandemNames.better(t),4000)}
     const to=targets.length<members(t).length?targets.map(m=>m.id):undefined;
     t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to,...(pics?.length?{pics,shots:pics.map(p=>({thumb:p.thumb,...(p.still?{still:true}:{})}))}:{})});persist(t);
     start(t,{text,targets,rounds:all&&!team&&t.talk&&t.type==='group'?t.rounds||2:0,team,pics,...job});
@@ -1762,16 +1764,18 @@
 
   // ---------- pictures and files for the next message ----------
   const grow=()=>box.dispatchEvent(new Event('input',{bubbles:true})),clips=new Map(),tray=$('.cxFiles',page);
-  const clip=t=>{let a=clips.get(t.id);if(!a)clips.set(t.id,a={pics:[],files:[],win:null,wait:0});return a};
+  const clip=t=>{let a=clips.get(t.id);if(!a)clips.set(t.id,a={pics:[],files:[],texts:[],win:null,wait:0});return a};
   const IMG=/^image\/(jpeg|png|webp|gif|bmp|avif|x-icon|vnd.microsoft.icon)$/i,crossX='<svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
   function paintClips(){
-    const t=cur(),a=t&&clip(t);tray.hidden=!a||!(a.pics.length||a.files.length||a.win||a.wait);tray.replaceChildren();if(tray.hidden)return;
+    const t=cur(),a=t&&clip(t);tray.hidden=!a||!(a.pics.length||a.files.length||a.texts.length||a.win||a.wait);tray.replaceChildren();if(tray.hidden)return;
     const add=(cls,label,drop)=>{const el=document.createElement('span'),x=document.createElement('button');el.className=cls;x.type='button';x.className='cxClipX';x.innerHTML=crossX;x.title='Remove';x.setAttribute('aria-label','Remove '+label);x.onclick=()=>{drop();paintClips();box.focus()};el.append(x);tray.append(el);return el};
     a.pics.forEach((p,i)=>{const b=document.createElement('button'),im=new Image();b.type='button';b.title='Look at picture '+(i+1);im.src=p.thumb;im.alt='Picture '+(i+1);b.append(im);b.onclick=()=>inspectImage(p.src,p.thumb);add('cxPic','picture '+(i+1),()=>a.pics.splice(a.pics.indexOf(p),1)).prepend(b)});
     for(const f of a.files){const s=document.createElement('span');s.textContent=f.split(/[\\/]/).pop();s.title=f;add('cxFileChip',f,()=>a.files.splice(a.files.indexOf(f),1)).prepend(s)}
+    for(const x of a.texts){const s=document.createElement('button');s.type='button';s.textContent='Pasted text · '+x.split('\n').length+' lines';s.title='Put it in the message box instead';s.onclick=()=>{a.texts.splice(a.texts.indexOf(x),1);box.value+=(box.value?'\n':'')+x;grow();paintClips();box.focus()};add('cxFileChip','pasted text',()=>a.texts.splice(a.texts.indexOf(x),1)).prepend(s)}
     if(a.win){const s=document.createElement('span');s.textContent='One action in '+a.win.title;add('cxFileChip','window request',()=>{pcTell('end');a.win=null}).prepend(s)}
     if(a.wait){const s=document.createElement('small');s.textContent='Adding…';tray.append(s)}
   }
+  const addText=text=>{const t=cur();if(!t)return;const a=clip(t);if(a.texts.length>=5)return toast('Up to 5 pasted texts per message.');a.texts.push(text.replace(/\r\n/g,'\n'));paintClips()};
   // pics: JPEG data URLs, or {src,thumb} from an earlier message. files: full paths on this PC.
   async function attach({pics=[],files=[]},t=cur()){
     if(!t)return false;const a=clip(t),room=3-a.pics.length;
@@ -1893,19 +1897,20 @@
     const t=cur();if(!t)return;const a=clip(t),typed=box.value.trim();
     if(typed&&!t.msgs.length&&!typed.startsWith('/')&&window.tandemGuide?.block())return;
     if(a.wait)return toast('Still adding your files.');
-    if(!typed&&!a.pics.length&&!a.files.length)return box.focus();
+    if(!typed&&!a.pics.length&&!a.files.length&&!a.texts.length)return box.focus();
     const clear=()=>{box.value='';grow()};
-    if(!a.pics.length&&!a.files.length&&!a.win&&command(t,typed)){clear();return}
+    if(!a.pics.length&&!a.files.length&&!a.texts.length&&!a.win&&command(t,typed)){clear();return}
     if(window.pcPermissions?.applies(box)){
-      if(a.pics.length||a.files.length)return toast('Remove the attachments before asking for computer use.');
+      if(a.pics.length||a.files.length||a.texts.length)return toast('Remove the attachments before asking for computer use.');
       if(busyChat(t))return;
       if(await window.pcPermissions.send(typed))clear();return;
     }
     if(!members(t).length){toast('Choose a model first. Your message stays here.');return pickOne()}
     if(a.win)return sendWindow(t,a,typed,clear);
-    const text=[typed||(a.pics.length&&!a.files.length?'Describe the attached '+(a.pics.length>1?'pictures.':'picture.'):''),a.files.length?'Attached local files (paths only):\n'+a.files.map(p=>JSON.stringify(p)).join('\n'):''].filter(Boolean).join('\n\n');
-    if(badMention(t,text)){box.focus();return toast('No one here matches that mention.')}
-    const over=!force&&!a.pics.length&&!a.files.length&&await window.tandemPlus?.before(t,text);if(over){clear();$('.cxComposer textarea',page).value='';return send(over,text)}
+    const fenced=x=>{let f='```';while(x.includes(f))f+='`';return f+'\n'+x+'\n'+f};
+    const text=[typed||(a.pics.length&&!a.files.length?'Describe the attached '+(a.pics.length>1?'pictures.':'picture.'):''),a.files.length?'Attached local files (paths only):\n'+a.files.map(p=>JSON.stringify(p)).join('\n'):'',...a.texts.map(x=>'Pasted text:\n'+fenced(x))].filter(Boolean).join('\n\n');
+    if(badMention(t,typed)){box.focus();return toast('No one here matches that mention.')}
+    const over=!force&&!a.pics.length&&!a.files.length&&!a.texts.length&&await window.tandemPlus?.before(t,text);if(over){clear();$('.cxComposer textarea',page).value='';return send(over,text)}
     const pics=a.pics.length?[...a.pics]:undefined;clear();clips.delete(t.id);paintClips();
     if(pics){const blind=(mentioned(t,text)||(directTo(t)?[directTo(t)]:targetsOf(t))).filter(m=>oc(m)||isLocalAgent(m));if(blind.length&&(t.mode!=='team'||directTo(t)))toast(names(blind.map(m=>m.label))+' cannot see pictures.')}
     // While a plan waits for your OK, a message to its planner is about that plan.
@@ -1924,7 +1929,7 @@
   const wdlg=document.createElement('dialog');wdlg.id='cxWindowDlg';wdlg.innerHTML='<header><strong>Use one window</strong><button type="button" class="btn">Close</button></header><section></section>';document.body.append(wdlg);
   $('button',wdlg).onclick=()=>wdlg.close();wdlg.onclose=()=>window.pcPermissions.close();
   function askForWindow(){
-    const t=cur();if(!t||busyChat(t))return;const a=clip(t);if(a.pics.length||a.files.length||a.win)return toast('Remove what is attached first.');
+    const t=cur();if(!t||busyChat(t))return;const a=clip(t);if(a.pics.length||a.files.length||a.texts.length||a.win)return toast('Remove what is attached first.');
     $('section',wdlg).replaceChildren();wdlg.showModal();
     window.pcPermissions.open('local',$('section',wdlg),p=>{a.win=p;wdlg.close();paintClips();box.focus()});
   }
@@ -1986,9 +1991,10 @@
   // ---------- chat menu ----------
   function chatMenu(id,anchor){
     const t=tab(id);if(!t)return;const ses=Object.entries(t.sessions||{}).filter(([,v])=>v);
-    openMenu(anchor,{items:[{id:'pin',label:t.pinned?'Unpin':'Pin to top'},{id:'name',label:'Rename'},{id:'copy',label:'Continue in a new chat'},...ses.map(([k,v])=>({id:'s:'+v,label:'Copy session ID',hint:NAMES[k]||P.get(k)?.name||''})),{id:'temp',label:t.temp?'Save this chat':'Do not save this chat'},{id:'close',label:t.closed?'Delete for good':'Close'}],done:x=>{
+    openMenu(anchor,{items:[{id:'pin',label:t.pinned?'Unpin':'Pin to top'},{id:'name',label:'Rename'},{id:'unread',label:unread.has(id)?'Mark as read':'Mark as unread'},{id:'copy',label:'Continue in a new chat'},...ses.map(([k,v])=>({id:'s:'+v,label:'Copy session ID',hint:NAMES[k]||P.get(k)?.name||''})),{id:'temp',label:t.temp?'Save this chat':'Do not save this chat'},{id:'close',label:t.closed?'Delete for good':'Close'}],done:x=>{
       if(x.id==='pin'){t.pinned=!t.pinned;persist(t);paintSide()}
       else if(x.id==='name'){open(id);nameIn.focus();nameIn.select()}
+      else if(x.id==='unread'){unread.has(id)?unread.delete(id):unread.add(id);paintSide()}
       else if(x.id==='copy')duplicate(t);
       else if(x.id==='temp'){t.temp=!t.temp;if(t.temp)post('/chat-log',{action:'delete',id}).catch(()=>{});persist(t);paintSide();toast(t.temp?'This chat is gone when Tandem closes.':'This chat is saved on this PC again.')}
       else if(x.id==='close')t.closed?remove(id):closeChat(id);
@@ -2085,7 +2091,7 @@
       const pre=$('pre',host),node=document.createTextNode('');pre.append(node);host._t={b:$('button',host),say:$('span',host),pre,node,key};
       host._t.b.onclick=()=>{const k=host._t.key;thinkOpen.has(k)?thinkOpen.delete(k):thinkOpen.add(k);host._t.again()};
     }
-    const u=host._t,open=thinkOpen.has(key),s=x.from?Math.round(((live?Date.now():x.to)-x.from)/1000):0,say=live?'Thinking…'+(s>0?' '+secs(s):''):s>0?'Thought for '+secs(s):'Thinking';
+    const u=host._t,open=thinkOpen.has(key)!==(window.tandemDetail==='all'),s=x.from?Math.round(((live?Date.now():x.to)-x.from)/1000):0,say=live?'Thinking…'+(s>0?' '+secs(s):''):s>0?'Thought for '+secs(s):'Thinking';
     u.key=key;u.again=()=>paintThought(host,key,x,false);host.classList.toggle('now',live);host.classList.toggle('open',open);
     u.b.setAttribute('aria-expanded',String(open));if(u.say.textContent!==say)u.say.textContent=say;
     if(!open)return;const end=u.pre.scrollHeight-u.pre.scrollTop-u.pre.clientHeight<30,was=u.node.data;
@@ -2347,7 +2353,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     unread.delete(id);T.active=id||'';root.classList.add('inTab');sessionStorage.cxSeen='1';closeMenu();syncTop();position();approvals.paint();setTimeout(()=>window.redockAsks?.());
     for(const b of $$('button',spaces))b.setAttribute('aria-pressed',String(b===chatsBtn));
     persist();paintSide();paintPage();
-    if(t)box.focus();
+    if(t)box.focus();dispatchEvent(new Event('tandem-open'));
   }
   const showing=()=>root.classList.contains('inTab');
   $('.cxMore',page).onclick=e=>{const k=e.target.closest('[data-more]')?.dataset.more;if(k==='connect')window.tandemConnect.show();if(k==='older')older();if(k==='local')window.openLocalLLM('setup');if(k==='jobs')window.localMain.agent('tasks')};
@@ -2404,7 +2410,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const i=t.msgs.indexOf(m);if(T.active!==t.id||i<0)return;feed.stick=false;feed.win={from:Math.max(0,i-10),to:Math.min(t.msgs.length,i+11),tail:false};paintPage();
     const e=els.get('log|'+m.id);if(!e?.isConnected)return;feed.stick=false;e.scrollIntoView({block:'center'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
-  window.tandemTabs={kit:{send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.tandemTabs={kit:{send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,drop,redraw:()=>{els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};

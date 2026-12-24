@@ -618,8 +618,12 @@ const looksFile = t => !/\s/.test(t) && t.length < 260 && (/^[A-Za-z]:[\\/]|^htt
 const shortRef = t => /^https?:/.test(t) ? t.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48) + (t.length > 56 ? '…' : '') : t.split(/[\\/]/).slice(-2).join('/');
 const fileSrc = t => /^https?:/.test(t) ? t : FILE_BASE ? FILE_BASE + t.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/') : '';
 function refImg(t, alt) { const src = /^[A-Za-z]:|^https?:/.test(t) ? fileSrc(t) : ''; return src ? `<img class="refimg" data-open="${t}" src="${src}" alt="${alt || ''}" loading="lazy" onerror="this.remove()">` : `<a class="ref" data-open="${t}">${alt || shortRef(t)}</a>`; }
+// Math in a line: \(…\), or $…$ when it looks like math and not like money. Code stays code.
 function inline(s) {
-  s = esc(s);
+  const eq = []; if (window.tandemDraw && /\$|\\\(/.test(s)) s = s.split(/(`[^`]+`)/).map((p, i) => i % 2 ? p : p.replace(/\\\((.+?)\\\)|\$(?=\S)([^$\n]{1,300}?\S|\S)\$(?![\d\w])/g, (m, a, b) => { if (!a && !/^[A-Za-z]$|[\\^_=]/.test(b)) return m; const x = tandemDraw.math(a || b); return x ? '\u0002' + (eq.push(x) - 1) + '\u0003' : m; })).join('');
+  s = esc(s); if (eq.length) return inline0(s).replace(/\u0002(\d+)\u0003/g, (m, i) => eq[i] || ''); return inline0(s);
+}
+function inline0(s) {
   s = s.replace(/`([^`]+)`/g, (m, c) => '\u0000' + c + '\u0001');
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, t) => refImg(t, alt));
@@ -631,7 +635,7 @@ function md(text,format=inline) {
   const lines = String(text || '').replace(/\r/g, '').split('\n'); let out = '', i = 0;
   while (i < lines.length) {
     let l = lines[i];
-    if (/^\s*```/.test(l)) { let code = []; i++; while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]); i++; const lang=l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,'').toLowerCase(); out += `<div class="canvasBar"><span>${esc(l.trim().slice(3).trim().split(/\s/)[0]||"code")}</span><button type="button" class="openCanvas" data-lang="${esc(l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,""))}">Open in Canvas</button></div><pre><code class="chatSyntax">${chatSyntax(code,lang)}</code></pre>`; continue; }
+    if (/^\s*```/.test(l)) { let code = []; const end = new RegExp('^\\s*`{' + /`{3,}/.exec(l)[0].length + ',}'); i++; while (i < lines.length && !end.test(lines[i])) code.push(lines[i++]); i++; const lang=l.trim().replace(/^`+/,'').trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,'').toLowerCase(); const pic = lang === 'mermaid' && window.tandemDraw?.diagram(code.join('\n')); if (pic) { out += `<div class="tdPic">${pic}<details><summary>Code</summary><pre><code>${esc(code.join('\n'))}</code></pre></details></div>`; continue; } out += `<div class="canvasBar"><span>${esc(l.trim().slice(3).trim().split(/\s/)[0]||"code")}</span><button type="button" class="openCanvas" data-lang="${esc(l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,""))}">Open in Canvas</button></div><pre><code class="chatSyntax">${chatSyntax(code,lang)}</code></pre>`; continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       const row = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
       let h = row(l); i += 2; let body = '';
@@ -646,8 +650,13 @@ function md(text,format=inline) {
       out += ordered ? `<ol>${items}</ol>` : `<ul>${items}</ul>`; continue;
     }
     if (!l.trim()) { i++; continue; }
+    if (window.tandemDraw && /^\s*(\$\$|\\\[)/.test(l)) {
+      const end = /^\s*\$\$/.test(l) ? '$$' : '\\]', body = []; let j = i, x = l.trim().slice(2);
+      for (;;) { const at = x.lastIndexOf(end); if (at >= 0 && !x.slice(at + 2).trim()) { body.push(x.slice(0, at)); break; } body.push(x); if (++j >= lines.length || j - i > 60) { body.length = 0; break; } x = lines[j]; }
+      const eq = body.length && tandemDraw.math(body.join(' '), true); if (eq) { out += '<div class="tdMath">' + eq + '</div>'; i = j + 1; continue; }
+    }
     let para = [l]; i++;
-    while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|[-*]\s|\d+[.)]\s|\|)/.test(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|[-*]\s|\d+[.)]\s|\||\$\$|\\\[)/.test(lines[i])) para.push(lines[i++]);
     out += `<p>${para.map(format).join('<br>')}</p>`;
   }
   return out;
@@ -1324,7 +1333,7 @@ document.addEventListener('contextmenu', e => {
   }
   const items = [];
   if (sel) items.push({ label: 'Copy', key: 'Ctrl+C', run: () => copy(sel) });
-  if (ref) items.push({ label: img ? 'Open image' : 'Open', run: () => ref.click() }, { label: 'Copy path', run: () => copy(ref.dataset.open) });
+  if (ref) items.push({ label: img ? 'Open image' : 'Open', run: () => ref.click() }, ...(window.tandemRef?.(ref) || [{ label: 'Copy path', run: () => copy(ref.dataset.open) }]));
   if (items.length) items.push('-');
   items.push({ label: 'Refresh board', key: 'F5', run: reloadBoard }, { label: 'Minimize', run: () => winCmd('min') }, { label: 'Maximize or restore', run: () => winCmd('max') }, { label: 'Reset “Always allow” commands', run: async () => { const r = await (await post('/allowrules', {})).json(); const n = Object.values(r.rules || {}).flat().length; if (!n) return toast('No commands are always allowed.'); if (await askUser('Forget all ' + n + ' always-allowed commands? Codex and Claude will ask again.', 'Reset always allow', 'Reset')) { await post('/allowrules', { clear: true }); toast('Always-allow rules cleared.'); } } });
   appMenu(e.clientX, e.clientY, items);
@@ -1496,7 +1505,7 @@ function inspectImage(src,thumb=''){
   document.body.append(dlg);dlg.showModal();img.src=src||thumb;
 }
 </script>
-<script src="/display.js"></script>
+<script src="/draw.js"></script><script src="/display.js"></script>
 <script>
 'use strict';
 // ---------- context popover ----------
@@ -2442,6 +2451,6 @@ dialog.pfCrop{padding:22px 24px 24px;width:min(480px,94vw);max-height:94vh;box-s
 .pfCrop footer button:first-child{margin-right:auto;padding-left:0;min-width:0;background:none;border:none;color:#a4acff}
 .pfCrop footer button:last-child{background:#5865f2;border-color:#6470ff}
 .pfCrop button:hover{filter:brightness(1.22)}
-</style><link rel="stylesheet" href="/canvas/editor.css"><script src="/canvas/editor.js"></script><link rel="stylesheet" href="/menus.css"><script src="/menus.js"></script><link rel="stylesheet" href="/plus.css"><script src="/plus.js"></script><script src="/care.js"></script><script src="/project.js"></script><link rel="stylesheet" href="/lab.css"><script src="/pages.js"></script><script src="/flow.js"></script><script src="/lab.js"></script><link rel="stylesheet" href="/welcome.css"><script src="/welcome.js"></script>
+</style><link rel="stylesheet" href="/canvas/editor.css"><script src="/canvas/editor.js"></script><link rel="stylesheet" href="/menus.css"><script src="/menus.js"></script><link rel="stylesheet" href="/plus.css"><script src="/plus.js"></script><script src="/care.js"></script><script src="/project.js"></script><link rel="stylesheet" href="/lab.css"><script src="/pages.js"></script><script src="/flow.js"></script><script src="/lab.js"></script><link rel="stylesheet" href="/daily.css"><script src="/daily.js"></script><link rel="stylesheet" href="/welcome.css"><script src="/welcome.js"></script>
 </body>
 </html>
