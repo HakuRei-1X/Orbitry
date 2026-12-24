@@ -184,8 +184,10 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   // Subagents, when the user switched them on. Each of their steps passes the same gate as the model's own.
   const helps=b.subs===true&&gated(b,local)&&!local&&!!share?.helper,tasks=new Map(),kids={in:0,out:0,cached:0},met=new Map();let asked=0,hold=null;
   const scratch=gated(b,local)&&share?scratchFor(b.chat):'';
+  const links=gated(b,local)&&share&&b.mcp?b.mcp():null;
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit||!!cap}:null;
-  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='codex'){if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
+  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='claude'&&may){const i=l.indexOf('--strict-mcp-config');l.splice(i,0,...(b.more||[]).flatMap(f=>['--add-dir',f.path]),...(links?['--mcp-config',links.file]:[]))}
+    if(b.provider==='codex'){const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
   // Subagents run on the model you picked, never on a costlier one it chooses by itself.
   const begin=()=>spawn(exe,args(),{cwd,env:{...env,...shellEnv,...(scratch?{TEMP:scratch,TMP:scratch,TMPDIR:scratch,CLAUDE_CODE_TMPDIR:scratch}:{}),...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:b.model}:{})},windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
@@ -194,12 +196,12 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const send=o=>{if(!res.writableEnded)res.write('data: '+JSON.stringify(o)+'\n\n')};
   let done=false,text='',err='';const asks=gated(b,local)&&!!share,token=randomBytes(24).toString('hex');
   // The same questions, answers and saved permissions as the connected models have.
-  const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,scratch,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
+  const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,more:b.more,mcp:new Set(links?.names),scratch,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
   const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0},skip:0});
   if(asks||meter)share.runs.set(token,run);if(asks||meter||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
   const stopSub=id=>{const t=tasks.get(id);if(!t||!p.stdin.writable)return false;p.stdin.write(JSON.stringify({type:'control_request',request_id:'sub'+(++asked),request:{subtype:'stop_task',task_id:t.id}})+'\n');return true};
   const subs=helps?createSubs(run.name,v=>{share.helper(v,()=>stopSub(v.id.slice(4)));send({sub:v})}):null;
-  const over=()=>{run.over=true;subs?.endAll('stopped');for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
+  const over=()=>{run.over=true;links?.done();subs?.endAll('stopped');for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
   const finish=o=>{if(done)return;done=true;over();send(o);res.end()};
   async function permit(o){
     const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);

@@ -34,8 +34,10 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
   // Ask/plan/to-do cards in Tandem. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
   const deny=policy.guide?['Edit','Write','NotebookEdit']:[]; // Planner and auditor turns guide; they never edit.
   if (policy.tools) { servers.tandem=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode'); }
+  // More folders of this chat. Those that are only to look at stay unchanged.
+  if(policy.more?.length){args.push('--add-dir',...policy.more.map(f=>f.path));for(const f of policy.more)if(!f.edit)for(const t of ['Edit','Write'])deny.push(t+'(//'+f.path[0].toLowerCase()+f.path.slice(2).replace(/\\/g,'/')+'/**)')}
   if (deny.length) args.push('--disallowedTools',...deny);
-  if (Object.keys(servers).length) args.push('--mcp-config',JSON.stringify({mcpServers:servers}));
+  const setups=[...(Object.keys(servers).length?[JSON.stringify({mcpServers:servers})]:[]),...(policy.links?[policy.links.file]:[])];if(setups.length)args.push('--mcp-config',...setups);
   const allow = policy.mode === 'ask' && !policy.discord ? [] : ['WebSearch','WebFetch'];
   if (policy.tools) allow.push('mcp__tandem__ask_user','mcp__tandem__propose_plan','mcp__tandem__update_todos','mcp__tandem__ask_agent');
   if(policy.full) allow.push('Read','Write','Edit','Glob','Grep','Bash','PowerShell','NotebookEdit');
@@ -112,6 +114,7 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
   // A shared memory file in a parent folder must not grant writes to that entire folder.
   if(!policy.chat && memDir && path.basename(memDir)==='memory' && !policy.discord)
     opts.config.sandbox_workspace_write={writable_roots:[memDir]};
+  const open=(policy.more||[]).filter(f=>f.edit).map(f=>f.path);if(!policy.chat&&open.length)opts.config.sandbox_workspace_write={writable_roots:[...(opts.config.sandbox_workspace_write?.writable_roots||[]),...open]};
   return opts;
 }
 

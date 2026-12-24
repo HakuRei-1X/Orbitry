@@ -8,5 +8,7 @@ export default async function(pi){
     try{do r=await say('/gate',{id:e.toolCallId,tool:e.toolName,input:e.input});while(r.wait)}catch{r=null}
     if(r?.allow!==true)return {block:true,reason:r?.reason||'Tandem did not allow this.'};
   });
-  await say('/hello',{});
+  const {tools=[]}=await say('/hello',{});
+  // Connectors the user added. Tandem makes the call itself.
+  for(const t of tools)pi.registerTool({name:t.id,label:t.link+': '+t.tool,description:t.about,parameters:t.input,approval:'read',async execute(id,input){const r=await say('/connector',{id,tool:t.id,input});return {content:[{type:'text',text:String(r.text??'')}],details:{}}}});
 }

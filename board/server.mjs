@@ -10,7 +10,7 @@ import {createChatLog} from './chat-log.mjs';
 import {createLearned} from './learn.mjs';
 import {createUsageHistory} from './usage-history.mjs';
 import {createHarness,findOmp} from './harness.mjs';
-import {closedCommand,codexLock,named} from './private.mjs';
+import {closed,closedCommand,codexLock,named} from './private.mjs';
 import {RISKY,createAllow} from './allow.mjs';
 import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
@@ -41,7 +41,7 @@ import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
 import {createProject} from './project.mjs';
 import {createLab} from './lab.mjs';
-import {createDesk} from './desk.mjs';
+import {createDesk} from './desk.mjs';import {createWork,createShells} from './work.mjs';import {createMcp} from './mcp.mjs';
 import {nda} from './nda.mjs';
 import {capOf} from './think.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
@@ -121,12 +121,18 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Local llama.cpp models that can drive Claude Code / Codex, through the gateway in localproxy.mjs.
 const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
-const harness=createHarness({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
+const harness=createHarness({connectors:{tools:()=>mcp.tools(),use:(...x)=>mcp.use(...x),free:n=>mcp.free(n)},guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState()});
 const project=createProject({here:HERE,spawn,run:(...x)=>run(...x),ckpt,nda,tools:()=>{const c=readCfg();return {claude:c.claude_exe,codex:c.codex_exe}}});
 const lab=createLab({spawn,run:(...x)=>run(...x),folder:project.folder,browser:project.browser,picture:project.picture,own:()=>PORT});
 const desk=createDesk({spawn,run:(...x)=>run(...x),folder:project.folder});
+const endTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
+const shells=createShells({spawn,kill:endTree,env:cliEnv,emit:e=>emitLocal(e),folder:project.folder});
+const mcp=createMcp({file:path.join(HERE,'connectors.json'),dpapi,spawn,kill:endTree,env:cliEnv});
+const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),folder:project.folder});
+// More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
+function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
 const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
 const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
@@ -623,6 +629,7 @@ function send(a, prompt, shown, opts = {}) {
   if(opts.paired)job.paired=true;
   if(opts.guide)job.guide=true;
   if(opts.about)job.about=true;
+  if(Array.isArray(opts.folders)&&opts.folders.length)job.folders=opts.folders;
   if(opts.unified)Object.assign(job,{unified:true,paired:opts.paired,retried:opts.retried,sharedId:opts.sharedId,folder:agentCwd(a),permission:a.permission,chatOnly:!!a.chatOnly});
   if (job.source==='discord') job.model = discordModel(a.key);
   clearSuggestion(a);
@@ -706,6 +713,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
     policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key };
+  if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude()}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
   if (!isolated && memDir===path.join(HERE,'memory')) {
@@ -755,6 +763,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
     try{line(msg);}catch(e){a.errTail=clean(e.message);r.failed=true;stopProcess(p);}
   });
   closeAfterExit(p);
+  p.on('close',()=>policy.links?.done());
   p.on('close',code=>{
     if(a.proc!==p)return;
     for(const entry of r.approvals.values())dismissApproval(a,entry,false,false);
@@ -1827,7 +1836,7 @@ function winSend(c) { const had = winWaiters.size; for (const w of winWaiters) {
 function openWindow() { winSend('show'); }
 function quit() {
   for (const a of Object.values(agents)) stop(a);
-  flushState(); flushHist(); winSend('quit');
+  shells.stop();mcp.stop();flushState(); flushHist(); winSend('quit');
   setTimeout(() => {
     process.exit(0);
   }, 300);
@@ -1919,7 +1928,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/daily.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -2086,6 +2095,14 @@ const server = http.createServer(async (req, res) => {
       if(!local)return json({error:'Desktop only'},403);
       return json(await lab.handle(b));
     }
+    case '/work': {if(!local)return json({error:'Desktop only'},403);return json(await work(b))}
+    case '/shell': {if(!local)return json({error:'Desktop only'},403);return json(await shells.handle(b))}
+    case '/connectors': {if(!local)return json({error:'Desktop only'},403);return json(await mcp.handle(b))}
+    // Windows' own voice typing (Win+H) types into the box that has the focus.
+    case '/dictate': {
+      if(!local)return json({error:'Desktop only'},403);
+      const p=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Add-Type -Name K -Namespace T -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte a,byte b,uint c,System.IntPtr d);';$z=[IntPtr]::Zero;[T.K]::keybd_event(0x5B,0,1,$z);[T.K]::keybd_event(0x48,0,0,$z);[T.K]::keybd_event(0x48,0,2,$z);[T.K]::keybd_event(0x5B,0,3,$z)"],{windowsHide:true,stdio:'ignore'});p.on('error',()=>{});return json({ok:true});
+    }
     case '/desk': {
       if(!local)return json({error:'Desktop only'},403);
       return json(await desk.handle(b));
@@ -2128,6 +2145,7 @@ const server = http.createServer(async (req, res) => {
       if(b.images!==undefined&&(ls||!validImages(b.images)))return json({error:ls?ls.id+' cannot see pictures.':'Invalid picture.'},400);
       const pictures=b.images?.length?cacheImages(b.images).filter(Boolean):[];
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
+      b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.mcp=!b.aside&&!nda.find(folder)?()=>mcp.claude():null;
       b.notes=b.aside===true?'':learned.note(folder);
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
       if(b.role||!b.cwd||b.aside===true)b.tools=undefined;
@@ -2195,7 +2213,7 @@ const server = http.createServer(async (req, res) => {
       const cwd=chatFolder(b.cwd,'');if(!b.cwd||!cwd)return json({error:'Choose a project folder first, then this model can work in it.'},400);
       const onPc=b.provider==='local',spec=onPc?localSpec(LOCAL_PREFIX+String(b.model||'')):null;
       if(onPc&&!spec)return json({error:String(b.model)+' is not installed.'},400);
-      b.notes=learned.note(cwd,onPc?1000:1600);b.can='You have tools for the project folder.';b.role=undefined;
+      b.more=moreFolders(b.folders,cwd);b.notes=learned.note(cwd,onPc?1000:1600);b.can='You have tools for the project folder.';b.role=undefined;
       const prompt=nameHint()+extraPrompt({...b,transcript:b.all},b.model),again=extraPrompt({...b,transcript:b.transcript},b.model);
       if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
       // A checkpoint first, so Versions can bring the folder back.
@@ -2287,7 +2305,7 @@ const server = http.createServer(async (req, res) => {
       const invite=parallel&&/^(?:please\s+)?split (?:the |this )?(?:work|task) with (?:claude(?: code)?|codex)[.!]?$/i.test(text);
       const assignment=invite?'Continue the current project task using the latest Tandem handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
       const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use tandem-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
-      for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,about:local&&b.about===true});
+      for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,about:local&&b.about===true,folders:local?b.folders:undefined});
       shared('YOU  ->  ' + (both ? 'CODEX + CLAUDE CODE' : targets[0] === 'codex' ? 'CODEX' : 'CLAUDE CODE'), text);
       return json({ ok: true,...(parallel?{started:targets}:{}) });
     }
@@ -2781,7 +2799,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-const uiVersion=()=>['index.html','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
+const uiVersion=()=>['index.html','draw.js','daily.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
 const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','site.mjs','hunt.mjs','project.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
@@ -2812,7 +2830,7 @@ setInterval(() => {
   const style=mtime('surface.css');if(style && style!==styleStamp){styleStamp=style;emitLocal({t:'style',version:style});}
   const u = uiVersion(); if (u !== uiStamp) { uiStamp = u; emit({ t: 'reload' }); }
   const sv = serverVersion(); if (sv !== srvStamp) { srvStamp = sv; restartPending = true; emit({ t: 'update', pending: true }); }
-  if (restartPending && !localAgent.running && !jobs.busy() && !extrasBusy() && !codeRunner.busy() && !Object.values(agents).some(a => a.proc)) selfRestart();
+  if (restartPending && !localAgent.running && !jobs.busy() && !extrasBusy() && !codeRunner.busy() && !shells.busy() && !Object.values(agents).some(a => a.proc)) selfRestart();
 }, 1500);
 setInterval(()=>{
   if(!restartPending&&server.listening)try{localAgent.tick()}catch{console.warn('Local scheduler could not advance.')}

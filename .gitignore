@@ -20,6 +20,7 @@ board/codex-usage.json
 board/devices.json
 board/discord.json
 board/connections.json
+board/connectors.json
 board/learned.json
 board/harness/
 board/allow-rules.json
