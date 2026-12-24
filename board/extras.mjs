@@ -142,6 +142,7 @@ export function extraPrompt(b,local='',again=false){
     :(may==='read'||may==='check')&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
   return [again?'':ABOUT,typeof b.notes==='string'?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
     context?(again?'[New in the conversation since your last reply]\n':'[Conversation so far]\n')+context+'\n[End of conversation]':'',
+    again?'[You still have everything you read earlier in this session. Answer from it. Open a file again only when it changed or you need a part you have not seen yet.]':'',
     again&&Array.isArray(b.moved)&&b.moved.length?'[Files changed since your last reply. Read them again before you rely on them]\n'+b.moved.filter(x=>typeof x==='string').slice(0,40).map(x=>x.slice(0,200)).join('\n'):'',
     (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)].filter(Boolean).join('\n\n');
 }
@@ -166,7 +167,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   let done=false,text='',err='';const asks=gated(b,local)&&!!share,token=randomBytes(24).toString('hex');
   // The same questions, answers and saved permissions as the connected models have.
   const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
-  const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0}});
+  const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0},skip:0});
   if(asks||meter)share.runs.set(token,run);if(asks||meter||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
   const over=()=>{run.over=true;for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
   const finish=o=>{if(done)return;done=true;over();send(o);res.end()};
@@ -224,7 +225,8 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   // What this reply has used so far. Each step sends the conversation again, so it adds up.
   function count(o){
     const e=o.type==='stream_event'?o.event:null,u=e?.type==='message_start'?e.message?.usage:null;
-    if(u){const all=(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0);run.use.in+=all;run.use.cached+=u.cache_read_input_tokens||0;run.last=all;if(!local&&all)send({use:{...run.use}})}
+    if(u){const all=(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0);run.use.in+=all;if(keep?.resume)run.skip+=Math.min(all,Math.max(0,(+b.had||0)-10000)); // What it remembers comes along with every step, cheaply. The limit is about this reply.
+      run.use.cached+=u.cache_read_input_tokens||0;run.last=all;if(!local&&all)send({use:{...run.use}})}
     if(e?.type==='message_delta'&&e.usage?.output_tokens){run.lastOut=e.usage.output_tokens;run.use.out+=e.usage.output_tokens}
   }
   listen();
