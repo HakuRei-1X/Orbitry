@@ -262,7 +262,7 @@ const Display = (() => {
     const box = dv.getBoundingClientRect(), visible = tab === 'display' && dv.getClientRects().length > 0;
     if (taking && (!visible || !box.width || !box.height || document.hidden)) endShot();
     if (taking?.overlay) return;
-    if (!native || !visible || box.width < 40 || box.height < 40 || document.hidden || document.querySelector('dialog[open], #pop:not([hidden]),.pickMenu,.cmenu,.dsMenu,.pgMenu')) return hostPage('hide');
+    if (!native || !visible || box.width < 40 || box.height < 40 || document.hidden || document.querySelector('dialog[open], .fullPage, #pop:not([hidden]),.pickMenu,.cmenu,.dsMenu,.pgMenu')) return hostPage('hide');
     hostPage('view', { id: native.id, url: native.src, x: box.left, y: box.top, width: box.width, height: box.height, scale: devicePixelRatio });
   }
   function schedule() { if (!pendingResize) pendingResize = requestAnimationFrame(position); }

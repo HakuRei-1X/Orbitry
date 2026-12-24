@@ -142,7 +142,10 @@
         folds(fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box}),skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],lock),memoryFold(n,E,t,'s:'+s.id,s.name,lock))];
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
-    if(team){
+    if(team?.flow?.on){
+      use('flow',[team.flow.nodes.length],()=>{const o=btn('tnGo','Open the flow',()=>window.tandemFlow.open(t)),x=btn('tnAdd','Use the simple order',()=>E.team(v=>{v.flow.on=false}));x.disabled=busy;return [el('b','','Flow'),el('p','','This team works in the order of the lines in its flow.'),row(o,x)]});
+      for(const s of [...team.flow.nodes].sort((a,b)=>a.x-b.x||a.y-b.y))use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>[row(el('b','',s.name)),row(who(E,by(s.who),busy,a=>E.pick(a,[],c=>E.team(v=>{v.flow.nodes.find(x=>x.id===s.id).who=c.id},c)))),folds(skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],busy),memoryFold(n,E,t,'s:'+s.id,s.name,busy))],parts.cards.get('s:'+s.id)||[]);
+    }else if(team){
       const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,kit(k)],n=>{
         const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
         return [row(grip(b,k,names[k]||label,E),name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),folds(instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock),memoryFold(n,E,t,k,names[k]||label,lock))];
@@ -157,7 +160,7 @@
       steps('audit');
       if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??0),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
       steps('end');
-      use('add',[no.planner,no.auditor,(team.steps||[]).length],()=>{const a=btn('tnAdd','+ Add a role',a=>E.addRole(a));a.disabled=lock;return [a]}).classList.add('tnPlus');
+      use('add',[no.planner,no.auditor,(team.steps||[]).length],()=>{const a=btn('tnAdd','+ Add a role',a=>E.addRole(a)),f=btn('tnAdd','Open as a flow',()=>window.tandemFlow.open(t),'Boxes and lines: work side by side, branches and loops');a.disabled=lock;return [row(a,f)]}).classList.add('tnPlus');
     }else use('models',[list.length],()=>{const a=btn('tnAdd','+ Add a model',a=>E.addModel(a));a.disabled=lock;return [row(el('b','',list.length>1?'Models':'Model'),a)]},parts.cards.get('models')||[]);
     if(list.length>1&&!team)use('talk',[!!t.talk,t.rounds],()=>{
       const c=check(!!t.talk,'After every message',v=>E.talk({talk:v})),r=pickBox(String(t.rounds||2),[1,2,3,4,5].map(i=>[String(i),i===1?'1 round':i+' rounds']),v=>E.talk({rounds:+v}),'Rounds'),g=btn('tnSmall','Talk now',()=>E.talkNow());g.disabled=busy;

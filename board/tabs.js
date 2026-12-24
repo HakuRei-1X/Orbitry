@@ -28,6 +28,7 @@
       if(!t||!t.id||!(t.type==='model'?t.member:Array.isArray(t.members)&&(t.members.length||!t.msgs?.length)))continue;
       t.msgs=(Array.isArray(t.msgs)?t.msgs:[]).filter(m=>m&&(m.text||m.error));
       t.rounds=t.rounds||2;t.mode=['turns','team'].includes(t.mode)?t.mode:'together';t.sessions=t.sessions||{};
+      if(t.flow?.stage==='run'&&!runs.has(t.id))t.flow.stage='stopped';
       if(t.pipe&&!runs.has(t.id)&&['plan','wait','build','audit'].includes(t.pipe.stage))t.pipe.stage='stopped';
       if(t.queue?.length&&!runs.has(t.id))t.held=true; // Nothing is sent by itself after a restart.
       t.updated=t.updated||t.msgs.at(-1)?.time||Date.now();t.created=t.created||t.msgs[0]?.time||t.updated;
@@ -428,8 +429,11 @@
     openMenu(e.currentTarget,{wide:true,items:[
       {id:'together',label:many?'Together':'Chat',hint:many?'everyone answers at once':'one model'},
       ...(many?[{id:'turns',label:'In turn',hint:'each sees the last reply'}]:[]),
-      {id:'team',label:'Team',hint:'plan, build, audit'}],done:x=>{
+      {id:'team',label:'Team',hint:'plan, build, audit'},
+      {id:'saver',label:'Saver',hint:'local first, stronger one when stuck'}],done:x=>{
         if(x.id==='team')return makeTeam(t);
+        if(x.id==='saver')return window.tandemPlus.lab.saver(t);
+        if(t.saver?.on)t.saver={...t.saver,on:false};
         t.mode=x.id;fresh(t);persist(t);paintPage();
       }});
   };
@@ -437,7 +441,7 @@
   const showWork=()=>{if(panelOff('cxLog'))setPanel('cxLog',true);$('#logDock [data-tab=work]')?.click()};
   // ---------- team roles ----------
   const ALL_TEAM=()=>{const all=choices();return all.filter(c=>c.provider!=='local'||isLocalAgent(c)||!all.some(x=>isLocalAgent(x)&&x.model==='local:'+c.model))},TEAM_MODELS=()=>ALL_TEAM().filter(canBuild); // Every model. A local one that is also there as an agent shows once.
-  function teamOk(team,list){const has=id=>list.some(m=>m.id===id);return !!team&&(team.no?.planner||has(team.planner))&&(team.no?.auditor||has(team.auditor))&&(team.steps||[]).every(s=>has(s.who))&&Array.isArray(team.builders)&&team.builders.length>0&&team.builders.every(has)}
+  function teamOk(team,list){const has=id=>list.some(m=>m.id===id);return !!team&&(!team.flow?.on||team.flow.nodes.every(n=>has(n.who)))&&(team.no?.planner||has(team.planner))&&(team.no?.auditor||has(team.auditor))&&(team.steps||[]).every(s=>has(s.who))&&Array.isArray(team.builders)&&team.builders.length>0&&team.builders.every(has)}
   // Turns a chat into a team, using only the models you put in it. One model can have every role.
   function makeTeam(t){
     const all=TEAM_MODELS(),here=members(t).filter(canBuild),known=id=>members(t).some(m=>m.id===id),v=t.team||{},no=v.no||{};
@@ -445,12 +449,12 @@
     if(!here.length){toast(names(members(t).map(m=>m.label))+' needs the tools add-on before it can work in a team.');return window.showWelcome()}
     const lead=here[0],rest=here.slice(1,5);
     const builders=(v.builders||[]).filter(known);
-    const team={fixes:0,approve:true,...v,planner:no.planner?'':known(v.planner)?v.planner:lead.id,auditor:no.auditor?'':known(v.auditor)?v.auditor:lead.id,builders:builders.length?builders:rest.length?rest.map(m=>m.id):[lead.id],...(v.steps?{steps:v.steps.map(s=>known(s.who)?s:{...s,who:lead.id})}:{})};
+    const team={fixes:0,approve:true,...v,planner:no.planner?'':known(v.planner)?v.planner:lead.id,auditor:no.auditor?'':known(v.auditor)?v.auditor:lead.id,builders:builders.length?builders:rest.length?rest.map(m=>m.id):[lead.id],...(v.steps?{steps:v.steps.map(s=>known(s.who)?s:{...s,who:lead.id})}:{}),...(v.flow?{flow:{...v.flow,nodes:v.flow.nodes.map(n=>known(n.who)?n:{...n,who:lead.id})}}:{})};
     if(!setTeam(t,team,[lead]))return;t.mode='team';persist(t);paintSide();paintPage();showWork();box.focus();
   }
   // Every model in the team is in the chat, and nobody else.
   function setTeam(t,team,add=[]){
-    const all=[...members(t),...add.filter(Boolean).map(plain)],ids=[...new Set([team.planner,...team.builders,team.auditor,...(team.steps||[]).map(s=>s.who)].filter(Boolean))];
+    const all=[...members(t),...add.filter(Boolean).map(plain)],ids=[...new Set([team.planner,...team.builders,team.auditor,...(team.steps||[]).map(s=>s.who),...(team.flow?.on?team.flow.nodes.map(n=>n.who):[])].filter(Boolean))];
     if(ids.length>MAXMEM){toast(MAXMEM+' models at most.');return false}
     const list=ids.map(id=>all.find(m=>m.id===id)).filter(Boolean),same=list.length===members(t).length&&list.every(m=>members(t).some(x=>x.id===m.id));
     t.team=team;if(!same){fresh(t);setMembers(t,list)}return true;
@@ -458,7 +462,7 @@
   // Skills and memory belong to one agent of the team: planner, auditor, w:<worker>, s:<your own role>.
   const KITS=['skills','memory','learns'];
   const moveKit=(v,from,to)=>{for(const k of KITS)if(v[k]&&from in v[k]){v[k][to]=v[k][from];delete v[k][from]}};
-  const pruneKit=v=>{const has=new Set(['planner','auditor','builder',...v.builders.map(id=>'w:'+id),...(v.steps||[]).map(s=>'s:'+s.id)]);for(const k of KITS)for(const x of Object.keys(v[k]||{}))if(!has.has(x))delete v[k][x]};
+  const pruneKit=v=>{const has=new Set(['planner','auditor','builder',...v.builders.map(id=>'w:'+id),...(v.steps||[]).map(s=>'s:'+s.id),...(v.flow?.nodes||[]).map(s=>'s:'+s.id)]);for(const k of KITS)for(const x of Object.keys(v[k]||{}))if(!has.has(x))delete v[k][x]};
   const skillText=async(names,most=4000)=>(await Promise.all((names||[]).map(name=>post('/skills',{action:'read',name}).then(r=>r.json()).catch(()=>({}))))).filter(d=>d.text).map(x=>'\n\n[Skill: '+x.name+']\n'+x.text.slice(0,most)).join('');
   const memoryText=(v,k)=>(v.memory?.[k]?'\n\n[Your memory in this team. Follow it]\n'+v.memory[k]:'')+(v.learns?.[k]?'\n\n[If you learned something that will help you next time, end with one short line that starts with REMEMBER: . Leave it out otherwise.]':'');
   function remembers(t,k,text){
@@ -912,6 +916,7 @@
   }
   // "Continue" after a team stopped: the same goal, and only what is left of it.
   function goOn(t,text){
+    if(t.team?.flow?.on){const f=t.flow;return f?.goal&&['failed','stopped'].includes(f.stage)&&/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim())?{goal:f.goal,again:f.did}:undefined}
     const p=t.pipe;if(!p?.goal||!['failed','stopped'].includes(p.stage)||!/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim()))return;
     const list=p.next?.length?p.next:p.tasks.filter(undone).map(y=>({title:y.title,details:y.details,files:y.files,who:y.by}));
     return {goal:p.goal,...(list.length?{tasks:list}:{})};
@@ -1038,21 +1043,23 @@
     runs.get(t.id)?.stop();
     const r=newRun(t),at=live?t.msgs.findIndex(m=>m.id===live.last):-1,old=(live&&at>=0?t.msgs.slice(0,at+1):live?[]:t.msgs).map(m=>m.id),add=job.pics||job.go||job.win?{pics:job.pics,go:job.go,win:job.win}:undefined;
     // Pictures go along when they are small enough to keep.
-    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
+    r.live=live||(job.win?null:{job:{text:job.text,targets:job.targets.map(m=>m.id),rounds:job.rounds,team:job.team,tasks:job.tasks,goal:job.goal,again:job.again,...(job.pics&&JSON.stringify(job.pics).length<1.5e6?{pics:job.pics}:{})},members:members(t).map(plain),setup:job.team?structuredClone(t.team):undefined,last:t.msgs.at(-1)?.id,at:Date.now(),turns:[],api:[],gates:[],give:{},skip:{}});
     r.count={};r.apis=r.gates=0;saveLive();paintSide();paintPage();
     (async()=>{
       try{
-        if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks);if(!t.pipe&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
+        if(job.team&&r.live.setup?.flow?.on)await flowRun(t,job.goal||job.text,r,job.pics,job.again);
+        else if(job.team){await teamRun(t,job.goal||job.text,r,job.pics,job.tasks);if(!t.pipe&&!r.stopped&&t.type==='group')await answerMentions(t,r,old)}
+        else if(job.text&&saving(t,job.targets)){await saverRun(t,job.text,r,add)}
         else if(job.text){
           if(t.mode==='turns'||job.targets.length<2){for(const m of job.targets){if(r.stopped)return;await turn(t,m,job.text,r,null,add)}}
           else await Promise.all(job.targets.map(m=>turn(t,m,job.text,r,null,add)));
           if(t.type==='group'&&!r.stopped)await answerMentions(t,r,old);
         }
         for(let i=0;i<job.rounds;i++)for(const m of r.live?.members||members(t)){if(r.stopped)return;await turn(t,m,CONT,r)}
-        if(t.type==='group'&&!r.stopped&&(!job.team||t.pipe?.stage==='done'))await recap(t,r,old);
+        if(t.type==='group'&&!r.stopped&&(!job.team||(r.live?.setup?.flow?.on?t.flow:t.pipe)?.stage==='done'))await recap(t,r,old);
       }catch(e){t.msgs.push({id:uid('m'),time:Date.now(),who:'tandem',label:'Team',provider:'local',model:'',text:'',error:e.message});if(t.pipe)t.pipe.stage='failed'}
       finally{
-        if(r.stopped&&t.pipe&&!['done','failed'].includes(t.pipe.stage))t.pipe.stage='stopped';
+        if(r.stopped&&t.pipe&&!['done','failed'].includes(t.pipe.stage))t.pipe.stage='stopped';if(t.flow?.stage==='run')t.flow.stage=r.stopped?'stopped':'failed';
         if(runs.get(t.id)===r)runs.delete(t.id);saveLive();
         if(!r.stopped)await showApp(t,old).catch(()=>{});
         if(T.active!==t.id)unread.add(t.id);if(away()){const l=t.msgs.findLast(m=>m.who!=='you'&&m.who!=='tandem');if(l?.error!=='Stopped')ended.set(t.id,{state:l?.error?'failed':'done',at:Date.now(),who:l?.label||''})}
@@ -1061,6 +1068,20 @@
         pump(t);
       }
     })();
+  }
+  // ---------- Saver: the cheap model tries first, the stronger one takes over when that is not enough ----------
+  const saving=(t,to)=>t.saver?.on&&t.mode==='together'&&[t.saver.first,t.saver.then].every(id=>to.some(m=>m.id===id));
+  const HARD=/\b(architecture|whole (?:project|app|codebase)|entire|security|rewrite|redesign|refactor|migrate)\b/i,CHANGES=/\b(fix|build|make|create|write|add|change|implement|remove|rename|update)\b/i;
+  async function saverRun(t,text,r,add){
+    const a=members(t).find(m=>m.id===t.saver.first),b=members(t).find(m=>m.id===t.saver.then);let why='',m=null;
+    if(HARD.test(text)||text.length>4000)why='This is a big job.';
+    else{
+      m=await turn(t,a,text+'\n\n[Do this yourself if you can. If it is too hard for you, or you are not sure that your answer is right, reply with one line instead: NEED HELP: and why.]',r,null,add);if(r.stopped)return;
+      const help=/^\W{0,4}NEED HELP\b:?\W*(.*)$/mi.exec(m.text||''),wrote=[...m.steps||[]].some(q=>q.ok!==false&&/^(edit|multiedit|write|notebookedit|bash|powershell|commandexecution)$/i.test(q.tool||''))||m.files?.length;
+      why=m.error?m.error:help?help[1].slice(0,200)||'It asked for help.':t.cwd&&toolMode(t,a)==='edit'&&CHANGES.test(text)&&/\b(file|page|code|app|button|bug|function|script|style|css|html|test)/i.test(text)&&!wrote?'It changed nothing.':'';
+      if(!why){m.saved=true;persist(t);return}
+    }
+    note(t,b.label+' takes over. '+why);await turn(t,b,text+(m?'\n\n['+a.label+' tried this first and could not finish it: '+why+']'+(m.text?'\n'+m.text.slice(0,3000):'')+(m.files?.length?'\nIt changed: '+m.files.map(f=>f.path).join(', ')+'. Check that first.':''):''),r,null,add);
   }
   // ---------- team: plan, build, audit ----------
   const teamApi=b=>post('/team',b).then(r=>r.json());
@@ -1220,6 +1241,59 @@
       m.dir=names;from=audit.label;
     }
   }
+  // ---------- flow: roles as boxes, run in the order of their lines (flow.js draws them) ----------
+  // Every role starts as soon as everything before it is ready, so branches work at the same time. A check can send work back.
+  async function flowRun(t,goal,r,pics,again){
+    const L=r.live,V=window.teamView,F=window.tandemFlow,team=L.setup,f=team.flow,G=F.graph(f),crowd=L.members,by=id=>crowd.find(m=>m.id===id),bad=F.wrong(f,crowd);if(bad)throw Error(bad);
+    // Done once, also after a reload: checkpoints, what changed and your answers.
+    const kept=L.flow||={},once=async(k,fn)=>{if(k in kept)return kept[k];const d=await fn();if(leaving)return new Promise(()=>{});kept[k]=d?.patch?{...d,patch:d.patch.slice(0,12000)}:d;saveLive();return kept[k]};
+    const st={},said={},verdict={},open=new Map(),live=new Map(),count={},fix={},sent=[];let rounds=0,dead='',gate=Promise.resolve(),patches=[];
+    const box=t.flow={goal:goal.slice(0,12000),at:L.at,stage:'run',state:st,did:{...again}},show=()=>{if(T.active===t.id)paintPage()};
+    const settle=id=>{for(const l of G.next(id))open.set(l.a+l.b,st[id]==='ok'&&(l.when==='ok'||l.when===verdict[id]))};
+    for(const n of f.nodes){const d=again?.[n.id];st[n.id]=d?'ok':'todo';if(d){said[n.id]=d.text;verdict[n.id]=d.verdict}}for(const n of f.nodes)if(st[n.id]==='ok')settle(n.id);
+    const beside=n=>f.nodes.filter(x=>x.id!==n.id&&!G.after(n.id).has(x.id)&&!G.after(x.id).has(n.id));
+    async function work(n){
+      const c=count[n.id]=(count[n.id]||0)+1,k=n.id+'.'+c,b=by(n.who),near=beside(n),before=G.ins(n.id).filter(l=>open.get(l.a+l.b)).map(l=>f.nodes.find(x=>x.id===l.a));let extra='',m;warm(b);
+      for(let tries=0;;tries++){
+        let snap;if(n.edit){snap=await once(k+'b'+tries,()=>teamApi({action:'snapshot',cwd:t.cwd}));if(!snap.hash)throw Error(snap.error||'Could not checkpoint the project folder.')}if(r.stopped)return;
+        const from=before.map(x=>x.name+':\n'+String(said[x.id]||'').slice(0,Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+'\n\n[Goal from the user]\n'+goal.slice(0,6000)+(from?'\n\n[What the roles before you said]\n'+from:'')
+          +(near.length?'\n\n[Working at the same time as you: '+near.map(x=>x.name).join(', ')+'. '+(n.edit?'Do only your own part, and do not touch files that belong to theirs.':'')+']':'')
+          +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000):'')+extra
+          +(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
+        const mine={role:n.edit?'builder':'auditor',step:{id:n.id,name:n.name},dir:G.next(n.id).map(l=>f.nodes.find(x=>x.id===l.b).name).join(', ')||'You',cwd:t.cwd,...(snap?{before:snap.hash}:{}),...(pics&&!before.length?{pics}:{})};
+        sent.push({n:n.id,from:Date.now()});const me=sent.at(-1);m=await turn(t,b,text,r,null,mine);me.to=Date.now();
+        if(snap){
+          const ch=await once(k+'c'+tries,()=>teamApi({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({})));
+          // Others changed files in the meantime: only what this role's own steps touched is its work.
+          const shared=sent.some(x=>x!==me&&f.nodes.find(y=>y.id===x.n)?.edit&&(!x.to||x.to>me.from)),own=(ch.files||[]).filter(y=>!shared||touched({x:{files:[]},m},y.path));
+          if(ch.files){m.files=own;m.after=ch.after;if(own.length&&ch.patch)patches=[...patches,ch.patch].slice(-4);persist(t)}
+        }
+        if(r.stopped)return;if(m.error)return m.error;
+        if(n.check){let v=V.verdict(m.text);if(!v){m=await turn(t,b,text+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite only the line VERDICT: PASS or VERDICT: FIX now, with what must change.',r,null,mine);if(r.stopped)return;if(m.error)return m.error;v=V.verdict(m.text)}if(!v)return n.name+' gave no clear verdict.';verdict[n.id]=v}
+        remembers(t,'s:'+n.id,m.text);if(!n.ask||tries>=6)break;
+        // One question at a time.
+        const g=await(gate=gate.then(()=>r.stopped?{stop:true}:once(k+'g'+tries,()=>new Promise(done=>{r.gate={id:m.id,flow:n.name,done:x=>{r.gate=null;done(x)}};show()}))));if(g.stop||r.stopped)return;if(g.ok)break;
+        extra='\n\n[You already answered]\n'+m.text.slice(0,6000)+'\n\n[The user wants this changed]\n'+String(g.feedback||'').slice(0,4000);
+      }
+      said[n.id]=m.text;box.did={...box.did,[n.id]:{text:m.text.slice(0,8000),...(verdict[n.id]?{verdict:verdict[n.id]}:{})}};
+    }
+    const back=[];
+    for(;;){
+      for(const x of [...back]){const s=G.body(x.to);if([...s].some(i=>live.has(i)))continue;back.splice(back.indexOf(x),1);for(const i of s){st[i]='todo';delete verdict[i];delete box.did[i];for(const l of G.next(i))open.delete(l.a+l.b)}fix[x.to]=x.text}
+      const held=new Set(back.flatMap(x=>[...G.body(x.to)]));let moved=true;
+      while(moved){moved=false;for(const n of f.nodes)if(st[n.id]==='todo'&&!held.has(n.id)){const l=G.ins(n.id);if(l.length&&l.every(x=>open.has(x.a+x.b))&&!l.some(x=>open.get(x.a+x.b))){st[n.id]='skip';settle(n.id);moved=true}}}
+      if(!dead&&!r.stopped)for(const n of f.nodes)if(live.size<4&&st[n.id]==='todo'&&!held.has(n.id)&&!live.has(n.id)&&G.ins(n.id).every(x=>open.has(x.a+x.b))){
+        st[n.id]='now';live.set(n.id,work(n).then(e=>{
+          if(r.stopped)st[n.id]='todo';else if(e){st[n.id]='failed';dead||=e}
+          else{st[n.id]='ok';const l=G.links.filter(l=>l.a===n.id&&l.back&&verdict[n.id]==='fix');
+            if(l.length&&rounds<(f.rounds||2)){rounds++;for(const x of l)back.push({to:x.b,text:said[n.id]})}
+            else{if(l.length||verdict[n.id]==='fix'&&!G.next(n.id).some(x=>x.when==='fix')){dead||=n.name+' still wants fixes'+(rounds?' after '+rounds+(rounds===1?' round.':' rounds.'):'.');delete box.did[n.id]}settle(n.id)}}
+        },e=>{st[n.id]='failed';dead||=e.message}).finally(()=>{live.delete(n.id);persist(t);show()}));
+      }
+      show();if(!live.size)break;await Promise.race(live.values());if(leaving)return new Promise(()=>{});
+    }
+    if(r.stopped)return;if(dead)note(t,'The flow stopped. '+dead+' Say continue to go on from there.');box.stage=dead?'failed':'done';persist(t);show();
+  }
   // Buttons on the task board. i: the task's place in the current round.
   const canBuild=m=>m.kind==='agent'||isLocalAgent(m)||!['cloud','local'].includes(m.provider)||kitFor(m); // Connected and plain local models work through the tools add-on.
   const othersFor=(t,id)=>members(t).filter(m=>canBuild(m)&&m.id!==id);
@@ -1318,6 +1392,10 @@
     while(i>0&&(left-=all[i-1].text.length+20)>=0)i--;return all.slice(Math.min(i,Math.max(0,all.length-1)));
   }
   async function turn(t,mem,text,r,m,extra){
+    // The most one request may use is reached: nothing new starts until you say so.
+    const spent=r.live&&!m?.event&&!extra?.event&&window.tandemPage?.over(t);
+    if(spent&&!r.stopped){r.stopped=true;for(const c of r.ctls)c.abort();note(t,'Paused: this request used '+big(spent)+' tokens, and your limit in Live is '+big(+localStorage.tandemBudget)+'. Say continue to go on.')}
+    if(spent)return {id:uid('m'),text:'',error:'Stopped',steps:[]};
     // Only team roles get the reminder; steer and retry turns keep the one they already have.
     const pr=P.get(mem.id);
     if(extra?.role&&(pr?.card||pr?.instructions)&&!text.includes(VOICE(mem)))text+=VOICE(mem);
@@ -1364,7 +1442,7 @@
   // Work Tandem asks for itself (summaries, memory): only the prompt goes along, not the chat.
   const aside=m=>m.event==='recap'||m.event==='learn';
   // Rules pinned in this chat go with every message, so a fresh start never loses them.
-  const pins=(t,m)=>(aside(m)?'':window.tandemPlus?.brain?.(t)||'')+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
+  const pins=(t,m)=>(aside(m)?'':(window.tandemPlus?.map?.(t,m)||'')+(window.tandemPlus?.brain?.(t)||''))+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
   // Past this many tokens a model writes itself a short note and goes on with that. 0: never.
   const freshAt=mem=>mem?.max>0?mem.max:+(localStorage.tandemFresh??100000)||0;
   // One memory per model and role: the auditor should not remember being the planner.
@@ -1499,7 +1577,7 @@
     if(gate){
       const key='gate'+t.id+gate.id;let g=old.get(key);
       if(!g){
-        g=document.createElement('div');g.key=key;g.className='cxGate';g.innerHTML='<b>Build this plan?</b><span>Or type what to change below.</span><button type="button">Cancel</button><button type="button" class="go">Build it</button>';
+        g=document.createElement('div');g.key=key;g.className='cxGate';g.innerHTML='<b>Build this plan?</b><span>Or type what to change below.</span><button type="button">Cancel</button><button type="button" class="go">Build it</button>';if(gate.flow){$('b',g).textContent=gate.flow+' is done. Go on?';$('.go',g).textContent='Go on'}
         const [no,yes]=$$('button',g);no.onclick=()=>runs.get(t.id)?.stop(true);yes.onclick=()=>runs.get(t.id)?.gate?.done({ok:true});
       }
       want.push(g);
@@ -2224,7 +2302,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     else{if(colEl.firstElementChild?.classList.contains('cxPaneEmpty'))colEl.replaceChildren();show(feedEl,colEl,list,msgs=>syncKids(colEl,msgs.map(m=>row(t,m,'p:'+mem.id))))}
     return p;
   }
-  const ROLE=(t,id)=>t.mode==='team'&&t.team?members(t).length===1&&!t.team.steps?.length&&t.team.planner&&t.team.auditor?'Every role':[t.team.planner===id&&roleName(t,'planner'),t.team.builders.includes(id)&&(t.team.names?.builder||'Worker'),t.team.auditor===id&&roleName(t,'auditor'),...(t.team.steps||[]).filter(s=>s.who===id).map(s=>s.name)].filter(Boolean).join(' + '):'';
+  const ROLE=(t,id)=>t.mode==='team'&&t.team?.flow?.on?t.team.flow.nodes.filter(n=>n.who===id).map(n=>n.name).slice(0,3).join(' + '):t.mode==='team'&&t.team?members(t).length===1&&!t.team.steps?.length&&t.team.planner&&t.team.auditor?'Every role':[t.team.planner===id&&roleName(t,'planner'),t.team.builders.includes(id)&&(t.team.names?.builder||'Worker'),t.team.auditor===id&&roleName(t,'auditor'),...(t.team.steps||[]).filter(s=>s.who===id).map(s=>s.name)].filter(Boolean).join(' + '):'';
   function paintPage(){
     const t=cur();page.classList.toggle('noChat',!t);window.tandemPermits?.paint();if(!t)return;
     if(document.activeElement!==nameIn)nameIn.value=t.name;
@@ -2232,7 +2310,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     page.classList.toggle('isGroup',isGroup);page.classList.toggle('split',split);page.classList.toggle('isTeam',team);
     const plus=$('.cxAdd',page);plus.textContent=team?'+ Worker':'+ Model';plus.title=team?'Add a worker to this team':'Add a model to this chat';plus.hidden=!list.length||team&&t.team?.builders?.length>=4;$('.cxMode',page).hidden=!list.length;
     const folder=$('.cxFolder',page);folder.textContent=folderName(t.cwd);folder.title=t.cwd?'Project folder: '+t.cwd:'No project folder';folder.classList.toggle('none',!t.cwd);paintVer(t);
-    $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':'Together')+chev;
+    $('.cxMode',page).innerHTML=(team?'Team':!isGroup?'Chat':t.mode==='turns'?'In turn':t.mode==='together'&&saving(t,list)?'Saver':'Together')+chev;
     const tp=$('.cxTeam',page);tp.textContent='Work';tp.title='Who does what, the team, talking and the summary: all in the Work tab';
     const busy=runs.has(t.id);$('.cxStop',page).hidden=!busy;$('.cxSteer',page).hidden=!busy||!!runs.get(t.id)?.gate;$('.cxSend',page).title=busy?'Queue for after this turn (Enter) · Ctrl+Enter stops the current turn and sends now':'Send (Enter)';
     syncWork(t);
@@ -2326,7 +2404,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const i=t.msgs.indexOf(m);if(T.active!==t.id||i<0)return;feed.stick=false;feed.win={from:Math.max(0,i-10),to:Math.min(t.msgs.length,i+11),tail:false};paintPage();
     const e=els.get('log|'+m.id);if(!e?.isConnected)return;feed.stick=false;e.scrollIntoView({block:'center'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
-  window.tandemTabs={kit:{send,turn,newRun,runs,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.tandemTabs={kit:{send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};

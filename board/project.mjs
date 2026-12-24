@@ -82,5 +82,6 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
     },
     nda(b){if(b.set!==undefined)nda.set(b.cwd,b.set===true,Array.isArray(b.ok)?b.ok:[]);const x=nda.find(b.cwd);return {on:!!x,ok:x?.ok||[],folder:x?.cwd||'',all:nda.all().map(y=>y.cwd)}}
   };
-  return {async handle(b){if(!Object.hasOwn(act,b.action))return {error:'Unknown action.'};try{return await act[b.action](b)}catch(e){return {error:e.message}}}};
+  const snap=async f=>{const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-shot-'));try{return await picture(f,tmp,'page')}finally{fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300},()=>{})}};
+  return {folder,browser,picture:snap,async handle(b){if(!Object.hasOwn(act,b.action))return {error:'Unknown action.'};try{return await act[b.action](b)}catch(e){return {error:e.message}}}};
 }

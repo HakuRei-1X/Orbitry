@@ -425,10 +425,10 @@
     const rank=m=>t.mode!=='team'?1:m.id===team.planner?0:m.id===team.auditor?2:1;
     const plan=t.mode==='team'&&t.pipe?.tasks?.length&&t.pipe.tasks[0].n?t.pipe:null;el.classList.toggle('hasKan',!!plan);
     // With a plan, the workers are on the task cards; the orchestrator and auditor keep their own.
-    const list=[...people(t)].sort((x,y)=>rank(x)-rank(y)).filter(m=>!plan||m.id===team.planner||m.id===team.auditor),want=[],busy=!!ctx.busy;
+    const list=(t.mode==='team'&&team.flow?.on?[]:[...people(t)]).sort((x,y)=>rank(x)-rank(y)).filter(m=>!plan||m.id===team.planner||m.id===team.auditor),want=[],busy=!!ctx.busy;
     // A worker with several tasks at once gets a card for each.
     const jobs=list.flatMap(p=>{const mine=all.filter(m=>m.who===p.id&&!m.step&&!(plan&&(m.role==='builder'||m.time<(plan.at||0)))),on=mine.filter(m=>m.streaming);return (on.length?on:[mine.at(-1)]).map((m,i)=>({p,m,key:p.id+(i?'#'+i:'')}))});
-    if(t.mode==='team')for(const s of team.steps||[]){const p=people(t).find(x=>x.id===s.who),m=all.findLast(m=>m.step?.id===s.id&&m.time>=(t.pipe?.at||0));if(p&&m)jobs.push({p,m,key:'s:'+s.id,step:s})}
+    if(t.mode==='team')for(const s of team.flow?.on?team.flow.nodes:team.steps||[]){const p=people(t).find(x=>x.id===s.who),m=all.findLast(m=>m.step?.id===s.id&&m.time>=((team.flow?.on?t.flow:t.pipe)?.at||0));if(p&&m)jobs.push({p,m,key:'s:'+s.id,step:s})}
     const cards=new Map(),place=(k,c)=>cards.set(k,[...(cards.get(k)||[]),c]);
     for(const {p,m,key,step} of jobs){
       let c=b.cards.get(key);if(!c){c=workCard();b.cards.set(key,c)}want.push(c);
