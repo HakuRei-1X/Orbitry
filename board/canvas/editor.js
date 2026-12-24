@@ -23,6 +23,7 @@ function load(){
   document.head.append(s);
  });
 }
+window.tandemMonaco=load;
 function display(){
  editor?.dispose();host.replaceChildren();
  const options={theme:'vs-dark',automaticLayout:true,minimap:{enabled:false},fontSize:14,padding:{top:14},scrollBeyondLastLine:false,wordWrap:'on',renderSideBySide:panel.clientWidth>830,links:false};

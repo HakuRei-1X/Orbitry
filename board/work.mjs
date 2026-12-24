@@ -61,6 +61,13 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
   }
   const mine=async(cwd,dir)=>{const c=await copies(cwd),x=c.list.find(x=>typeof dir==='string'&&same(x.dir,dir));if(!x)throw Error('That copy is gone.');return {...x,main:c.main}};
   const trees={
+    // What is not saved yet, or everything since another branch, for a review.
+    async diff(cwd,b){
+      await top(cwd);const from=/^origin\/[\w./-]{1,100}$/.test(b.from||'')?b.from:'HEAD',MOST=40000;const [d,u]=await Promise.all([need(cwd,'diff',from,'--','.'),need(cwd,'ls-files','-o','--exclude-standard')]),fresh=u.split('\n').filter(f=>f&&!SECRETS.test(f));let patch=d.split(/^(?=diff --git )/m).filter(x=>!SECRETS.test(/^diff --git a\/.* b\/(.*)$/m.exec(x)?.[1]?.trim()||'')).join('');
+      for(const f of fresh.slice(0,40)){if(patch.length>MOST)break;try{const p=path.join(cwd,f);if(fs.statSync(p).size>60000)continue;const s=fs.readFileSync(p,'utf8');if(!s.includes('\0'))patch+='\ndiff --git a/'+f+' b/'+f+'\nnew file\n+++ b/'+f+'\n'+s.split('\n').map(l=>'+'+l).join('\n')}catch{}}
+      return {patch:patch.slice(0,MOST),cut:patch.length>MOST,fresh};
+    },
+    async check(cwd,b){const p=folder(b.path);if(nda.find(p)&&!nda.find(cwd))throw Error('That folder is under NDA, so it only fits in a chat about that project.');if(same(p,cwd))throw Error('That is the project folder.');return {ok:true}},
     async list(cwd){
       const c=await copies(cwd),here=await top(cwd),base=c.main.branch||'HEAD';
       const list=await Promise.all(c.list.map(async x=>{const [d,a]=await Promise.all([dirty(x.dir).catch(()=>0),git(cwd,'rev-list','--count',base+'..'+x.branch)]);return {dir:x.dir,name:x.branch.slice(7),dirty:d,ahead:+a.out||0,here:same(x.dir,here)}}));
@@ -110,7 +117,7 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
     // Only after the user pressed the button that says what goes where.
     async create(cwd,b){
       const s=await prs.status(cwd);if(!s.remote)throw Error('This project is not on GitHub yet. Put it there first with Versions.');if(s.pr)throw Error('There is a pull request for this branch already.');if(s.repo!==b.repo)throw Error('The repository changed. Look again.');
-      const title=line(b.title,200);if(!title)throw Error('Give it a title.');let branch=s.branch;
+      const title=line(b.title,200);if(!title)throw Error('Give it a title.');if(!s.dirty&&!s.commits.length)throw Error('There is nothing new to put in a pull request.');let branch=s.branch;
       if(!branch||branch===s.base){const name='tandem/'+(slug(title)||'change');branch=name;for(let n=2;(await git(cwd,'show-ref','--verify','-q','refs/heads/'+branch)).code===0;n++)branch=name+'-'+n;await need(cwd,'switch','-q','-c',branch)}
       const left=await commit(cwd,title);if(!(+(await need(cwd,'rev-list','--count','origin/'+s.base+'..HEAD'))))throw Error('There is nothing new to put in a pull request.');
       await need(cwd,'push','-q','-u','origin','HEAD');const url=await hub(cwd,'pr','create','--title',title,'--body',String(b.body||'').slice(0,20000),'--base',s.base,'--head',branch,...(b.draft?['--draft']:[]));return {ok:true,url:line(url.split('\n').pop()),branch,left:Array.isArray(left)?left:undefined};

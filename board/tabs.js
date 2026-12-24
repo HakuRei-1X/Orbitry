@@ -103,7 +103,7 @@
     M={anchor,...opts,more:new Set()};mq.value='';view='all';mq.hidden=!opts.models;menu.hidden=false;
     if(opts.models){const m=M;m.finding=findLocal(()=>{m.finding=false;if(M===m)paintMenu()})}
     paintMenu();
-    const r=anchor.getBoundingClientRect(),w=opts.models||opts.wide?330:220;menu.style.width=w+'px';
+    const r=anchor.getBoundingClientRect(),w=opts.cols?Math.min(960,innerWidth-16):opts.models||opts.wide?330:220;menu.classList.toggle('cols',!!opts.cols);menu.style.width=w+'px';
     menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';
     const below=innerHeight-r.bottom>360||r.top<innerHeight/2;
     menu.style.top=below?r.bottom+6+'px':'';menu.style.bottom=below?'':innerHeight-r.top+6+'px';
@@ -1440,7 +1440,7 @@
   // Work Tandem asks for itself (summaries, memory): only the prompt goes along, not the chat.
   const aside=m=>m.event==='recap'||m.event==='learn';
   // Rules pinned in this chat go with every message, so a fresh start never loses them.
-  const pins=(t,m)=>(aside(m)?'':(window.tandemPlus?.map?.(t,m)||'')+(window.tandemPlus?.brain?.(t)||''))+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
+  const pins=(t,m)=>(aside(m)?'':(window.tandemPlus?.map?.(t,m)||'')+(window.tandemPlus?.brain?.(t)||'')+(window.tandemPlus?.folders?.(t)||''))+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
   // Past this many tokens a model writes itself a short note and goes on with that. 0: never.
   const freshAt=mem=>mem?.max>0?mem.max:+(localStorage.tandemFresh??100000)||0;
   // One memory per model and role: the auditor should not remember being the planner.
@@ -1448,14 +1448,16 @@
   function goesOn(t,mem,m){
     const all=past(t,m),k=jobOf(m),at=all.findLastIndex(x=>x.who===mem.id&&jobOf(x)===k),was=all[at],id=t.work?.[mem.id+'#'+k];if(!was||!id)return {};
     if(mem.max>0&&mem.max<67000&&(was.ctx?.used||0)>Math.min(60000,mem.max))return {}; // A size too small for a note of its own: only what fits is sent.
-    const after=all.slice(at+1);return {session:id,had:was.ctx?.used||0,since:m.role==='builder'?[]:transcript(t,m,after.length),moved:[...new Set(after.flatMap(x=>x.files||[]).map(f=>f.path))]};
+    const after=all.slice(at+1),since=m.role==='builder'?[]:transcript(t,m,after.length);
+    if(mem.max>0&&since.reduce((n,x)=>n+x.text.length,0)>Math.max(6000,(mem.max-16000)*3))return {}; // It missed more than fits: start again with what does.
+    return {session:id,had:was.ctx?.used||0,since,moved:[...new Set(after.flatMap(x=>x.files||[]).map(f=>f.path))]};
   }
   // Tokens one reply may use before it asks you. 0: no limit.
   const tokenLimit=()=>{return +localStorage.tandemLimit||0},thinkLimit=m=>aside(m)?undefined:+localStorage.tandemThink||undefined;
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const lv=roleLevel(t,mem,m),res=await ask(m,'/extra',{think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'&&own(mem)&&mem.provider==='claude'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem,lv):own(mem)&&effortOf(mem,lv)!=='auto'?effortOf(mem,lv):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const lv=roleLevel(t,mem,m),res=await ask(m,'/extra',{think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'&&own(mem)&&mem.provider==='claude'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,folders:t.folders,effort:local?effortOf(mem,lv):own(mem)&&effortOf(mem,lv)!=='auto'?effortOf(mem,lv):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
@@ -1523,7 +1525,7 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem,roleLevel(t,mem,m)),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem,roleLevel(t,mem,m)),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,folders:t.folders,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
@@ -1555,7 +1557,7 @@
       g.setAttribute('aria-label','Token limit');add('b',m.label+' has used '+short(a.used)+' tokens on this reply');add('span','You set a limit of '+short(a.limit)+', so it is waiting. Finish now: it answers with what it has.');
       button('Finish now','',say('no'));button('Turn the limit off','For every reply, also the ones running now. Change it in Permissions.',()=>window.tandemPermits.setLimit('0'));button('Keep going','',say('once'),true);return g;
     }
-    const title={command:'Run this command?',edit:'Change this file?',web:'Open this web page?'}[a.kind]||'Allow this?';g.setAttribute('aria-label',m.label+': '+title);
+    const title={command:'Run this command?',edit:'Change this file?',web:'Open this web page?',tool:'Use this connector?'}[a.kind]||'Allow this?';g.setAttribute('aria-label',m.label+': '+title);
     add('b',m.label+': '+title);if(m.task?.title)add('small',m.task.title);
     add('pre',a.kind==='edit'?a.text+'\n\n'+(a.old!==undefined?a.old.split('\n').map(l=>'- '+l).join('\n')+'\n':'')+a.put.split('\n').map(l=>'+ '+l).join('\n'):a.text);
     add('span',a.kind==='command'?(a.where?'Runs in '+a.where+'. ':'')+'A command can reach your whole PC, not only this folder.'+(always?'':' This one can do lasting damage.'):'');
@@ -1564,6 +1566,7 @@
       button(progs?'Always allow '+names(progs)+' here':'Always allow this one here',(progs?'Any '+names(progs)+' command':'This exact command')+' in this project, for every local and connected model. Take it back in Permissions.',say('always'));
       button('Allow all in this chat','Only in this chat, until Tandem restarts. Risky commands still ask.',say('session'));
     }
+    if(a.kind==='tool')button('Allow in this chat','Every use of this connector during this reply.',say('session'));
     if(a.kind==='command')button('Allow every command','Never ask before a command again, in every project and for every model. Change it in Permissions.',()=>window.tandemPermits.setEvery('all'));
     button(a.kind==='command'?'Run once':'Allow','',say('once'),true);return g;
   }
@@ -1644,7 +1647,12 @@
     const set=e.set.effort||'',usual=e.as?'high':e.info.effort&&e.info.effort!=='none'?e.info.effort:'';
     return {on:set?set!=='none':e.info.effort!=='none',level:set&&set!=='none'?set:localStorage['cxEffort:'+mem.model]||usual,levels,as:e.as||{},off:!!e.as||e.custom&&!said.length||(e.info.efforts||[]).includes('none'),unsure:e.custom&&!said.length};
   }
-  const roleLevel=(t,mem,m)=>t.mode==='team'&&(m.step?.id||m.role)?t.team?.effort?.[m.step?.id?'s:'+m.step.id:m.role==='builder'?'w:'+mem.id:m.role]:undefined;
+  // Called by name in a team chat, a model uses the effort of the role you named, or of its only role.
+  const jobsOf=(t,id)=>{const v=t.team||{};return [...(v.planner===id?[['planner',roleName(t,'planner'),'Orchestrator','Planner']]:[]),...(v.builders?.includes(id)?[['w:'+id,v.names?.builder||'Worker','Worker','Builder']]:[]),...(v.auditor===id?[['auditor',roleName(t,'auditor'),'Auditor','Checker']]:[]),...(v.steps||[]).filter(s=>s.who===id).map(s=>['s:'+s.id,s.name])]};
+  const roleLevel=(t,mem,m)=>{
+    if(t.mode!=='team'||!t.team?.effort)return;if(m.step?.id||m.role)return t.team.effort[m.step?.id?'s:'+m.step.id:m.role==='builder'?'w:'+mem.id:m.role];if(m.event)return;
+    const norm=s=>String(s).toLowerCase().replace(/\s+/g,''),jobs=jobsOf(t,mem.id),said=norm(String(t.msgs.findLast(x=>x.who==='you')?.text||'')),named=jobs.filter(j=>j.slice(1).some(n=>n&&said.includes('/'+norm(n)))),j=named[0]||(jobs.length===1?jobs[0]:null);return j?t.team.effort[j[0]]:undefined;
+  };
   const effortOf=(mem,v)=>{const x=thinking(v?{...mem,roleLevel:v}:mem);return x?x.on?x.level:'none':undefined};
   const canThink=mem=>mem.provider==='local'&&!!thinking(mem),thinks=mem=>thinking(mem)?.on?'think':'fast';
   async function setThinking(mem,put){
@@ -1736,7 +1744,7 @@
       :!kept&&prior.length>1?'[Conversation so far]\n'+fresh+'\n[End. Answer the latest message.]':(last>=0&&prior.slice(last+1).some(x=>isSaid(x)||x.event==='who')?'[Since your last message]\n'+prior.slice(last+1).filter(x=>x.who!=='you').map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n')+'\n\n':'')+m.prompt;
     if(!sent&&mem.max>=0&&S.agents[k]?.autoCompact!==mem.max)await post('/autocompact',{agent:k,tokens:mem.max}).catch(()=>{});
     const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old};saveLive()}
-    const d=sent?{ok:true}:m.go?await m.go():await(await post('/send',{text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
+    const d=sent?{ok:true}:m.go?await m.go():await(await post('/send',{text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
     if(!d.ok){if(m.live)delete m.live.sent;throw Error(d.error||'Could not reach '+NAMES[k]+'.')}
     const until=since+60*60000;let seen=false,idle=0;musing[k]=m;
     try{for(;;){

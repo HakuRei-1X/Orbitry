@@ -112,6 +112,7 @@ class Host : Form {
   [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+  [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint what);
   [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
   protected override void OnHandleCreated(EventArgs e){
     base.OnHandleCreated(e);
@@ -170,6 +171,7 @@ class Host : Form {
         st.AreDefaultContextMenusEnabled = false; st.AreDevToolsEnabled = false; st.IsStatusBarEnabled = false; st.IsZoomControlEnabled = false;
         st.AreBrowserAcceleratorKeysEnabled = false; st.IsGeneralAutofillEnabled = false; st.IsPasswordAutosaveEnabled = false; st.IsNonClientRegionSupportEnabled = false; // With it on, every tiny change in the top bar (a clock digit, a pressed button) stalled the window for 200 ms.
         Quiet.Apply(core,Api.Base);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.tandemHost={popout:1,awake:1}"); // What this version of the app can do for the page.
         // Saving a file: into Downloads, without the browser's list. The page says where it went.
         core.DownloadStarting += (o,m)=>{
           m.Handled=true;var file=m.DownloadOperation;
@@ -201,6 +203,8 @@ class Host : Form {
             wv.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="draftFiles",key=c.Substring(6),paths=paths}));
             return;
           }
+          if(c=="awake:1"||c=="awake:0"){SetThreadExecutionState(c=="awake:1"?0x80000001:0x80000000);return;} // Windows forgets it by itself when Tandem ends.
+          if(c=="pop"){Pop(root);return;}
           if(c.StartsWith("display:")){page.Handle(c.Substring(8));return;}
           if(c.StartsWith("pc:")){computer.Handle(c.Substring(3));return;}
           if(c.StartsWith("wall:")){wallpaper.Handle(c.Substring(5));return;}
@@ -245,6 +249,11 @@ class Host : Form {
       if (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 2 : 1) >= 0) return;
       var p = Cursor.Position; ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)part, (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)));
     }));
+  }
+  PopOut pop;
+  void Pop(string root) {
+    if(pop!=null&&!pop.IsDisposed){if(pop.WindowState==FormWindowState.Minimized)pop.WindowState=FormWindowState.Normal;pop.Activate();return;}
+    pop=new PopOut(wv.CoreWebView2.Environment,Path.Combine(root,"board","popout.txt"),Icon);pop.Show();
   }
   public void Command(string c) {
     if (c == "min") WindowState = FormWindowState.Minimized;

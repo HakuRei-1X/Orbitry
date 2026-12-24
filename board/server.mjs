@@ -1933,8 +1933,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
   }
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control':'no-store','x-frame-options':'DENY','referrer-policy':'no-referrer' }); return res.end(fs.readFileSync(path.join(HERE, 'index.html')));
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/pop.html')) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control':'no-store','x-frame-options':'DENY','referrer-policy':'no-referrer' }); return res.end(fs.readFileSync(path.join(HERE, url.pathname==='/pop.html'?'pop.html':'index.html')));
   }
   if (url.pathname === '/history') return json({ items: histMetaApply(scanHistory()), agents: { codex: agentCwd(agents.codex), claude: agentCwd(agents.claude) }, sessions: { codex: agents.codex.sessionId, claude: agents.claude.sessionId } });
   if (url.pathname === '/github') {
@@ -2096,6 +2096,11 @@ const server = http.createServer(async (req, res) => {
       return json(await lab.handle(b));
     }
     case '/work': {if(!local)return json({error:'Desktop only'},403);return json(await work(b))}
+    case '/picture': {
+      if(!local)return json({error:'Desktop only'},403);const mine=id=>!nda.refuse(b.cwd,id);if(b.action==='models')return json(await connect.pictureModels(mine));if(b.action!=='make')return json({error:'Unknown action.'},400);{const no=nda.refuse(b.cwd,String(b.id));if(no)return json({error:no})}
+      const r=await connect.picture(b);if(r.error)return json(r);const dir=path.join(HOME,'Pictures','Tandem'),d=new Date(),f=path.join(dir,(String(b.prompt).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'picture')+'-'+d.toISOString().slice(0,19).replace(/\D/g,'')+'.'+r.ext);
+      try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(f,r.data,{flag:'wx'})}catch{return json({error:'Could not save the picture in '+dir+'.'})}return json({path:f,src:'data:image/'+(r.ext==='jpg'?'jpeg':r.ext)+';base64,'+r.data.toString('base64')});
+    }
     case '/shell': {if(!local)return json({error:'Desktop only'},403);return json(await shells.handle(b))}
     case '/connectors': {if(!local)return json({error:'Desktop only'},403);return json(await mcp.handle(b))}
     // Windows' own voice typing (Win+H) types into the box that has the focus.

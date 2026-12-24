@@ -61,7 +61,7 @@
       for(const [a,b] of [['Send','Enter'],['New line','Shift+Enter'],['Stop and send now','Ctrl+Enter'],['Your last messages','Up arrow in an empty box'],['Close menu or stop','Esc'],['Chat list','Ctrl+B'],['Side panel','Ctrl+Shift+D'],['Wallpaper library','Ctrl+Shift+L'],['Mute wallpaper','Ctrl+Shift+M'],['Full screen','F11'],['Refresh','F5'],['This list','Ctrl+/']])if((a+' '+b).toLowerCase().includes(w)){const r=el('div','plRow');r.append(el('span','plText',a),el('kbd','',b));out.append(r)}};
     f.oninput=draw;draw();if(Object.keys(mine()).length)s.append(btn('Reset all',()=>{delete localStorage.tandemKeys;draw()}));f.focus();
   }
-  window.tandemKeys={show:keys,add:x=>extra.push(x)};
+  window.tandemKeys={show:keys,add:(...x)=>extra.push(...x)};
 
   // ---------- command menu ----------
   function palette(){
@@ -134,7 +134,7 @@
   // ---------- keep the PC awake while something works ----------
   let held=false;const awake=()=>{const on=localStorage.tandemAwake!=='off'&&K().runs.size>0;if(on!==held&&window.tandemHost?.awake){held=on;window.chrome?.webview?.postMessage('awake:'+(on?1:0))}};setInterval(awake,5000);
   P.settings.push(['tandemAwake','on','Keep the PC awake while a model works','The screen may still turn off. It can sleep again when the work is done.',awake],['tandemAiNames','off','Let a small model name new chats','Better names, for a few tokens per new chat. Off: the name comes from your first message.']);
-  P.items0.push(['view','How much a chat shows','simple, normal or everything',viewMenu,'This chat'],['find','Find in this chat','Ctrl+F',()=>openFind(),'This chat'],['keys','Keyboard shortcuts','see and change them',()=>keys(),'Settings']);
+  P.items0.push(['view','Chat detail','simple, normal or everything',viewMenu,'This chat'],['find','Find in this chat','Ctrl+F',()=>openFind(),'This chat'],['keys','Keyboard shortcuts','see and change them',()=>keys(),'Settings']);
   window.tandemDaily={openFind,palette,latest,closeFind,keys,desk};
   addEventListener('tandem-open',()=>{closeFind();back=null;away()});
 })();

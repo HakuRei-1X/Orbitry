@@ -237,5 +237,21 @@ export function createConnect(file,dpapi){
     }));
     if(changed)write();return changed;
   }
-  return {manage,chat,limits,forward,refresh};
+  // ---- pictures. Only when the user presses the button: each one costs money at the service.
+  const DRAWS=/image|imagen|flux|dall-?e|stable-diffusion|seedream|recraft|ideogram/i,drawn=new Map();
+  async function pictureModels(ok=()=>true){
+    const l=await Promise.all(Object.keys(saved).map(async id=>{const p=find(id);if(!p||p.fixed||!ok(id))return [];const had=drawn.get(id);if(had&&Date.now()-had.at<6e5)return had.l;const key=keyOf(id);if(!key&&!p.custom)return [];
+      try{const r=await call(p,saved[id].region,key,id==='openrouter'?'/models?output_modalities=image':'/models',{signal:AbortSignal.timeout(12000)});if(!r.ok){await r.body?.cancel();return []}const d=await r.json(),l=(Array.isArray(d?.data)?d.data:[]).filter(m=>typeof m?.id==='string'&&(id==='openrouter'?m.architecture?.output_modalities?.includes('image'):DRAWS.test(m.id)&&!/vision|embed/i.test(m.id))).map(m=>({id,name:p.name,model:m.id.replace(/^models\//,'')})).slice(0,40);drawn.set(id,{at:Date.now(),l});return l}catch{return []}}));
+    return {list:l.flat()};
+  }
+  async function picture(b){
+    const p=find(b.id);if(!p||!saved[p.id])return {error:'Connect this AI first, in Connect an AI.'};const key=keyOf(p.id),prompt=String(b.prompt||'').trim().slice(0,4000),model=String(b.model||'').slice(0,200);if(!prompt||!model)return {error:'Say what should be in the picture.'};
+    try{
+      const chat=p.id==='openrouter',r=await call(p,saved[p.id].region,key,chat?'/chat/completions':'/images/generations',{method:'POST',signal:AbortSignal.timeout(180000),body:JSON.stringify(chat?{model,modalities:['image','text'],messages:[{role:'user',content:prompt}]}:{model,prompt,n:1})});if(!r.ok)return {error:await problem(p,r,key)};
+      const d=await r.json(),x=chat?d.choices?.[0]?.message?.images?.[0]?.image_url?.url:d.data?.[0]?.b64_json||d.data?.[0]?.url;if(typeof x!=='string'||!x)return {error:p.name+' answered without a picture.'};let data;
+      if(/^https:\/\//.test(x)){const q=await fetch(x,{signal:AbortSignal.timeout(60000)});if(!q.ok)return {error:'The picture could not be fetched.'};data=Buffer.from(await q.arrayBuffer())}else data=Buffer.from(x.slice(x.startsWith('data:')?x.indexOf(',')+1:0),'base64');
+      const ext=data.subarray(1,4).toString()==='PNG'?'png':data[0]===0xff&&data[1]===0xd8?'jpg':data.subarray(8,12).toString()==='WEBP'?'webp':'';if(!ext||data.length>40e6)return {error:p.name+' sent something that is not a picture.'};return {data,ext};
+    }catch(e){return {error:offline(p,e)}}
+  }
+  return {manage,chat,limits,forward,refresh,picture,pictureModels};
 }
