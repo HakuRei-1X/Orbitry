@@ -1,6 +1,7 @@
 import {ABOUT} from './team.mjs';
 import {modelFetch} from './core.mjs';
 ﻿import {toolStream,tools} from './tool-loop.mjs';
+import {capOf,capThinking} from './think.mjs';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 
@@ -322,6 +323,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
       const installed=spec&&b.startQwen===true&&ids.includes(spec.id)?installedModels().filter(m=>!m.endpoint).map(m=>({id:m.id,base:m.origin+'/v1'})):[];
       return json({models:ids.sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b)),...(installed.length?{installed}:{})});
     }
+    r=capThinking(r,{cap:capOf(b.think),spent:0,hit:false},text=>{const next={...payload,messages:[...payload.messages,{role:'user',content:text}]};delete next.thinking_budget_tokens;if(spec)next.chat_template_kwargs={enable_thinking:false};return request(next)});
     const type=!enabled&&r.headers.get('content-type')?.includes('application/json')?'application/json':'text/event-stream';
     res.writeHead(200,{'content-type':type,'cache-control':'no-store','x-content-type-options':'nosniff'});
     await pipeline(enabled?Readable.from(toolStream(r,request,body,b.agent===true?3:1)):Readable.fromWeb(r.body),res);

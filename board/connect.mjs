@@ -2,6 +2,7 @@
 // Keys are encrypted with Windows DPAPI (only this Windows account can read them), kept in board/connections.json, sent
 // only to the provider's address (fixed below, or the custom endpoint's own), and never to the page.
 import fs from 'node:fs';
+import {capOf,capThinking} from './think.mjs';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {ABOUT} from './team.mjs';
@@ -182,6 +183,7 @@ export function createConnect(file,dpapi){
     yield 'data: [DONE]\n\n';
   }
   async function chat(b,res,json,nameHint=''){
+    const muse={cap:capOf(b.think),spent:0,hit:false};
     const p=find(b.id);if(!p||!saved[p.id])return json({error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'},409);
     if(typeof b.model!=='string'||!b.model||b.model.length>200)return json({error:'Choose a model.'},400);
     if(!Array.isArray(b.messages)||!b.messages.length||b.messages.length>1000||b.messages.some(m=>!['user','assistant'].includes(m?.role)||typeof m.content!=='string')||JSON.stringify(b.messages).length>12000000)return json({error:'Shorten the message or start a new chat.'},400);
@@ -193,8 +195,9 @@ export function createConnect(file,dpapi){
     // Pictures go with the newest message, in the form each service expects.
     if(pics.length){const last=messages.at(-1);last.content=p.responses?[{type:'input_text',text:last.content},...pics.map(x=>({type:'input_image',image_url:x}))]:[{type:'text',text:last.content},...pics.map(url=>({type:'image_url',image_url:{url}}))]}
     try{
-      const r=await call(p,saved[p.id].region,key,p.responses?'/responses':'/chat/completions',{method:'POST',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(600000)]),
-        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages,...(AS[p.id]?{stream_options:{include_usage:true}}:{}),...thinkBody(p,effort)})});
+      const once=(messages,quiet)=>call(p,saved[p.id].region,key,p.responses?'/responses':'/chat/completions',{method:'POST',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(600000)]),
+        body:JSON.stringify(p.responses?{model:b.model,stream:true,store:false,input:messages}:{model:b.model,stream:true,messages,...(AS[p.id]?{stream_options:{include_usage:true}}:{}),...thinkBody(p,least(p,effort,quiet))})});
+      let r=await once(messages,false);if(!p.responses&&r.ok)r=capThinking(r,muse,text=>once([...messages,{role:'user',content:text}],true));
       if(!r.ok)return json({error:await problem(p,r,key)+(pics.length&&[400,404,415,422].includes(r.status)?' This model may not be able to see pictures.':'')},502);
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
       await pipeline(p.responses?Readable.from(fromResponses(r.body)):Readable.fromWeb(r.body),res);
@@ -211,11 +214,13 @@ export function createConnect(file,dpapi){
     return {ctx:s.set?.[model]?.ctx||s.info?.[model]?.ctx||0,responses:!!p.responses};
   }
   // One request for a model that works with tools. The key is added here and never leaves this file.
-  async function forward(id,model,route,body,signal){
+  // After the thinking limit: off where a service can do that, else low when a level was chosen before.
+  const least=(p,effort,quiet)=>!quiet?effort:AS[p.id]?'none':effort?'low':effort;
+  async function forward(id,model,route,body,signal,quiet=false){
     const p=find(id);if(!p||!saved[p.id])return {error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'};
     if(route!==(p.responses?'/responses':'/chat/completions'))return {error:p.name+' cannot be used this way.'};
     const key=keyOf(p.id);if(!key&&!p.custom)return {error:'Windows could not read the saved '+p.name+' key. Add it again in Connect an AI.'};
-    const effort=!p.responses&&saved[p.id].set?.[model]?.effort;
+    const effort=!p.responses&&least(p,saved[p.id].set?.[model]?.effort,quiet);
     try{
       const r=await call(p,saved[p.id].region,key,route,{method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(900000)]),body:JSON.stringify({...body,model,...(p.responses?{store:false}:thinkBody(p,effort)),...(AS[p.id]&&effort!=='none'&&body.max_tokens?{max_tokens:Math.max(body.max_tokens,32768)}:{})})}); // Thinking counts toward the answer's length there.
       return r.ok?{response:r}:{error:await problem(p,r,key)};

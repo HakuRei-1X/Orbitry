@@ -1,20 +1,35 @@
-#helperBox{position:fixed;left:18px;top:70px;z-index:8000;width:min(360px,42vw);max-height:40vh;overflow:auto;padding:10px 12px;border-radius:var(--r-lg,6px);background:#17181eee;border:1px solid #ffffff1a;box-shadow:0 12px 40px #0009;color:#dfe0e6;font:13px/1.45 var(--sans);backdrop-filter:blur(12px)}
-.atHome #helperBox{display:none}
-#helperBox header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-#helperBox header small{color:#9a9ca6}
-#helperBox .hlpClear{margin-left:auto;all:unset;margin-left:auto;cursor:pointer;color:#9a9ca6;font-size:12px}
-#helperBox .hlpClear:hover{color:#fff}
-.hlp{border-top:1px solid #ffffff10;padding:6px 0}
-.hlp summary{display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none;min-width:0}
-.hlp summary::-webkit-details-marker{display:none}
-.hlpArrow{color:#777}
-.hlpQ{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#c9cad2}
+#helperBox{position:fixed;right:18px;top:142px;z-index:8000;display:flex;flex-direction:column;width:min(340px,42vw);max-height:40vh;overflow:auto;padding:10px 12px;border-radius:var(--r-lg,6px);background:#17181e;border:1px solid #ffffff1a;box-shadow:0 12px 40px #0009;color:#dfe0e6;font:13px/1.45 var(--sans);user-select:text}
+#helperBox[hidden],.atHome #helperBox{display:none}
+#helperBox.chatting{width:min(400px,46vw);height:calc(100vh - 170px);max-height:none;overflow:hidden}
+#helperBox header,.hlpCard header{display:flex;align-items:center;gap:8px;min-width:0}
+#helperBox header b,.hlpCard header b{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#helperBox.chatting header b{flex:1}
+#helperBox button,.hlpCard button{all:unset;flex:none;box-sizing:border-box;cursor:pointer;color:#b9bac3;font:12px/1.4 var(--sans)}
+#helperBox button:hover,.hlpCard button:hover{color:#fff}
+#helperBox button:focus-visible,.hlpCard button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px;border-radius:var(--r,4px)}
+#helperBox .hlpFold{flex:1}
+#helperBox .hlpClose{font-size:18px;line-height:1;padding:0 4px}
 .hlpState{flex:none;font-size:11px;color:#9a9ca6}
-.hlp.running .hlpState{color:rgb(var(--acc))}
-.hlp.done .hlpState{color:#5bd18b}
-.hlp.failed .hlpState,.hlp.stopped .hlpState{color:#e8877a}
-.hlpStop{all:unset;cursor:pointer;font:600 11px var(--sans);padding:2px 8px;border-radius:var(--r,4px);border:1px solid #ffffff22;color:#e8877a}
-.hlpStop:hover{border-color:#e8877a}
-.hlpBody{margin-top:6px;color:#b9bac3}
-.hlpBody p{margin:0 0 6px;overflow-wrap:anywhere}
-.hlpRes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;padding:6px 8px;border-radius:var(--r,4px);background:#101115;color:#e4e5ea}
+#helperBox .hlp{display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid #ffffff10}
+#helperBox .hlp .hlpOpen{flex:1;min-width:0;display:grid}
+#helperBox .hlp .hlpOpen b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#dfe0e6}
+.running>.hlpOpen .hlpState,.hlpCard.running .hlpState{color:rgb(var(--acc))}
+.failed .hlpState,.hlpState.failed{color:#e8877a!important}
+#helperBox button.hlpStop,.hlpCard button.hlpStop{padding:2px 8px;border:1px solid #ffffff22;border-radius:var(--r,4px);color:#e8877a}
+#helperBox button.hlpStop:hover,.hlpCard button.hlpStop:hover{border-color:#e8877a}
+.hlpStop:disabled{opacity:.6}
+.hlpChat{flex:1;min-height:0;overflow:auto;margin-top:8px;overflow-wrap:anywhere}
+.hlpAsk{margin:0 0 10px;padding:8px 10px;border-radius:var(--r,4px);background:#ffffff0d;white-space:pre-wrap;max-height:180px;overflow:auto}
+.hlpStep{display:flex;gap:6px;min-width:0;margin:3px 0;color:#9a9ca6;font:12px/1.5 var(--sans)}
+.hlpStep b{flex:none;font-weight:600;color:#c9cad2}
+.hlpStep span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hlpStep.bad b{color:#e8877a}
+.hlpSay{margin:3px 0;color:#b9bac3;font:12.5px/1.5 var(--sans);overflow-wrap:anywhere}
+.hlpList{display:grid;gap:8px;margin:8px 0}
+.hlpList[hidden]{display:none}
+.hlpCard{min-width:0;padding:9px 11px;border:1px solid var(--line2,#ffffff1f);border-radius:var(--r,4px);background:#ffffff06;color:var(--fg,#dfe0e6);font:13px/1.45 var(--sans)}
+.hlpCard header b{flex:1}
+.hlpTag{flex:none;color:#9a9ca6;font-size:11px}
+.hlpNow{margin-top:5px;max-height:96px;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){.hlpStep.live b,.hlpLive{animation:hlpLive 1.4s ease-in-out infinite alternate}}
+@keyframes hlpLive{from{opacity:.5}}

@@ -4,6 +4,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 // Each answer is its own process. With tools it can go on from its own earlier session (b.session), so it does not look everything up again.
 import {ABOUT} from './team.mjs';
 import {thinkArgs} from './providers.mjs';
+import {capOf,answerNow} from './think.mjs';
 import readline from 'node:readline';
 import fs from 'node:fs';import path from 'node:path';
 
@@ -166,9 +167,11 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const may=mayOf(b,local),old=/^[0-9a-f-]{36}$/i.test(b.session||'')&&!using.has(b.session)?b.session:'',keeps=b.keep===true&&!local&&!!may;
   // The limit pauses Claude before its next step. Codex cannot be asked in the middle of a reply.
   const limit=b.provider==='claude'&&!local&&may&&+b.limit>=1000?+b.limit:0;
-  const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit}:null;
-  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,b.effort,keep);const add=[];if(b.provider==='codex'){if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
-  const begin=()=>spawn(exe,args(),{cwd,env,windowsHide:true});
+  // Past the thinking limit Claude is stopped and goes on in the same session, with low effort and no more thinking.
+  const cap=b.provider==='claude'&&!local?capOf(b.think):0;let capped=0,thought=0,mused='',usedUp=null;
+  const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit||!!cap}:null;
+  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(b.provider==='codex'){if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
+  const begin=()=>spawn(exe,args(),{cwd,env:capped?{...env,MAX_THINKING_TOKENS:'0'}:env,windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
   running.add(p);if(keep)using.add(keep.id);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
@@ -198,18 +201,20 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const mins=asks?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
-  const live=asks||!!meter;let steps=0,making='',beat=0;
+  const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;
   p.on('error',()=>finish({error:'Could not start '+b.provider+'.'}));
-  p.stdin.on('error',()=>{});const prompt=keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
+  p.stdin.on('error',()=>{});const prompt=capped?(keep?'':extraPrompt(b,local)+'\n\n')+answerNow(mused):keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
   const cuts=live&&b.provider==='claude'&&b.trim;
   if(meter||cuts)p.stdin.write(JSON.stringify({type:'control_request',request_id:'limit',request:{subtype:'initialize',hooks:{...(meter?{PreToolUse:[{matcher:null,hookCallbackIds:['limit'],timeout:3600}]}:{}),...(cuts?{PostToolUse:[trimHook]}:{})}}})+'\n');
   // Claude takes pictures inside the message, Codex as files on its command line.
-  p.stdin[live?'write':'end'](b.provider==='claude'&&(pictures.length||live)?JSON.stringify({type:'user',message:{role:'user',content:[...(pictures.length?b.images:[]).map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
+  p.stdin[live?'write':'end'](b.provider==='claude'&&(pictures.length||live)?JSON.stringify({type:'user',message:{role:'user',content:[...(pictures.length&&!(capped&&keep)?b.images:[]).map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
   p.stderr.on('data',d=>{err=(err+d).slice(-600)});
   readline.createInterface({input:p.stdout}).on('line',l=>{
     let o;try{o=JSON.parse(l)}catch{return}
     if(live&&o.type==='control_request')return void (o.request?.subtype==='hook_callback'?step(o):permit(o)).catch(()=>stop());
     if(live&&o.type==='result')p.stdin.end();
+    if(capped===1)return;
+    if(cap&&!capped&&thinks(o))return;
     if(keep&&(o.type==='thread.started'||o.type==='system'&&o.subtype==='init')){const id=o.thread_id||o.session_id;if(/^[0-9a-f-]{36}$/i.test(id||'')){using.delete(keep.id);using.add(keep.id=id);send({session:id})}}
     count(o);
     if(o.type==='system'&&o.subtype==='status'&&o.status==='compacting')send({note:'Making a fresh start…'});
@@ -221,7 +226,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(o.type==='stream_event'&&o.event?.type==='message_start'&&text&&!text.endsWith('\n\n')){text+='\n\n';send({delta:'\n\n'})}
     for(const x of extraSteps(b.provider,o)){steps++;const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
     const e=extraEvent(b.provider,o);if(!e)return;
-    if(e.use)send({use:e.use});
+    if(e.use){if(usedUp)for(const k of ['in','out','cached'])if(e.use[k]!==undefined)e.use[k]+=usedUp[k]||0;send({use:e.use})}
     if(!local&&(e.ctx||e.use&&run.last)){const size=Math.max(0,...Object.values(o.modelUsage||{}).map(x=>+x?.contextWindow||0));send({ctx:e.ctx||{used:run.last+(run.lastOut||0),size}})}
     if(e.think!==undefined)send({think:e.think});
     else if(e.delta){text+=e.delta;send({delta:e.delta})}
@@ -230,12 +235,23 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     else if(e.error)err=e.error;
   });
   p.on('close',code=>{running.delete(p);if(keep)using.delete(keep.id);
+    if(capped===1&&!done){capped=2;err='';usedUp={...run.use};if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
     // The saved session is gone or cannot be used: start over with the whole conversation.
     if(!done&&keep?.resume&&!text.trim()&&!steps&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);using.add(keep.id);return listen()}
     clearTimeout(timer);
     if(text.trim())finish({done:true,text:text.trim()});
     else finish({error:(err.trim().split('\n').filter(Boolean).pop()||b.provider+' exited with code '+code).slice(0,300)})});
   };
+  // Counts the thinking of the whole reply. True when it was just stopped.
+  function thinks(o){
+    if(o.type==='system'&&o.subtype==='thinking_tokens')thought+=+o.estimated_tokens_delta||0;
+    if(o.type==='stream_event'&&o.event?.delta?.type==='thinking_delta')mused+=o.event.delta.thinking||'';
+    if(Math.max(thought,Math.ceil(mused.length/4))<cap)return false;
+    capped=1;run.use.out+=thought;send({capped:Math.max(thought,Math.ceil(mused.length/4))});send({note:'Answering now…'});
+    // A saved session is ended properly, so that it can go on. Otherwise there is nothing to keep.
+    if(keep&&p.stdin.writable){p.stdin.write(JSON.stringify({type:'control_request',request_id:'cap',request:{subtype:'interrupt'}})+'\n');const q=p;setTimeout(()=>{if(q.exitCode===null&&capped===1)kill(q)},6000).unref()}else kill(p);
+    return true;
+  }
   // What this reply has used so far. Each step sends the conversation again, so it adds up.
   function count(o){
     const e=o.type==='stream_event'?o.event:null,u=e?.type==='message_start'?e.message?.usage:null;

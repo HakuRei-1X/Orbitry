@@ -56,7 +56,7 @@ export const QUICK = '-quick';
 export function startLocalProxy(port, key) {
   const server = http.createServer(async (req, res) => {
     const fail = (code, message) => { if (!res.headersSent) res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message } })); };
-    const given = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, ''), quick = given === key + QUICK || given.startsWith(key + QUICK + '-'), level = quick ? given.slice((key + QUICK).length + 1) || 'minimal' : '', auth = quick || given === key;
+    const given = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, ''), quick = given === key + QUICK || given.startsWith(key + QUICK + '-'), tail = quick ? given.slice((key + QUICK).length + 1) : '', most = +(/(?:^|-)t(\d{3,7})$/.exec(tail)?.[1] || 0), level = quick ? tail.replace(/(?:^|-)t\d{3,7}$/, '') || 'minimal' : '', auth = quick || given === key;
     if (!auth || req.headers.origin) return fail(401, 'Not allowed.');
     if (req.method === 'GET' && /^\/v1\/models\/?$/.test(req.url)) {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -81,7 +81,7 @@ export function startLocalProxy(port, key) {
     if (!spec) return fail(404, 'No local model installed.');
     if (spec.id === id) lastId = id;
     if (quick && !spec.endpoint && Array.isArray(json.messages)) {
-      const n = thinkBudget(level, spec.ctx);
+      const n = most ? Math.min(most, thinkBudget(level, spec.ctx)) : thinkBudget(level, spec.ctx);
       json.thinking = n ? { type: 'enabled', budget_tokens: n } : { type: 'disabled' }; json.chat_template_kwargs = { enable_thinking: n > 0 };
       if (n > 200 && json.max_tokens) json.max_tokens += n;
       body = Buffer.from(JSON.stringify(json)); }

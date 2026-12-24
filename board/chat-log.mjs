@@ -41,6 +41,8 @@ const extra = m => ({
   ...(typeof m.think === 'string' && m.think ? { think: m.think.slice(-12000), ...(+m.thinkEnd > +m.thinkMs ? { thinkMs: +m.thinkMs, thinkEnd: +m.thinkEnd } : {}) } : {}),
   ...(Array.isArray(m.thinks) && m.thinks.length ? { thinks: m.thinks.slice(-200).filter(x => x && typeof x.text === 'string' && x.text).map(x => ({ text: x.text.slice(0, 200000), after: str(x.after, 80) || '', from: +x.from || 0, to: +x.to || 0 })) } : {}),
   ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
+  ...(Array.isArray(m.subs) && m.subs.length ? { subs: m.subs.slice(-20).filter(h => h && typeof h.id === 'string').map(h => ({ id: str(h.id, 120), from: str(h.from, 80), target: str(h.target, 80), native: true, name: str(h.name, 80), prompt: str(h.prompt, 4000), state: ['done', 'stopped', 'failed'].includes(h.state) ? h.state : 'stopped', start: +h.start || 0, end: +h.end || +h.start || 0, result: str(h.result, 8000), log: (Array.isArray(h.log) ? h.log : []).slice(-60).filter(Boolean).map(x => typeof x.say === 'string' ? { say: x.say.slice(0, 4000) } : { id: str(x.id, 80), tool: str(x.tool, 30), text: str(x.text, 200), ok: x.ok !== false }) })) } : {}),
+  ...(+m.capped > 0 ? { capped: +m.capped } : {}),
   ...(+m.cut?.n > 0 ? { cut: { n: Math.min(9999, +m.cut.n), tokens: +m.cut.tokens || 0 } } : {}),
   ...(+m.fresh?.n > 0 ? { fresh: { n: Math.min(99, +m.fresh.n), from: +m.fresh.from || 0, to: +m.fresh.to || 0 } } : {}),
   ...(m.event === 'who' && Array.isArray(m.was) ? { was: m.was.slice(0, 8).filter(Boolean).map(x => ({ id: str(x.id, 260), label: str(x.label, 80) })) } : {}),

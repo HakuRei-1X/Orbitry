@@ -35,11 +35,13 @@ const hidden = o => Object.assign({ windowsHide: true }, o || {});
 const spawn = (c, a, o) => cp.spawn(c, a, hidden(o)), spawnSync = (c, a, o) => cp.spawnSync(c, a, hidden(o));
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import { createSubs, claudeSubs, codexSubs } from './subs.mjs';
 import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';
 import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
 import {createProject} from './project.mjs';
 import {nda} from './nda.mjs';
+import {capOf} from './think.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -412,10 +414,9 @@ setImmediate(async()=>{
 });
 function updMsg(a, m) { emit({ t: 'msgupd', agent: a.key, msg: m }); persistHist(); }
 function addCmd(a, c) { c.text=clean(c.text,3000); persistHist(); c.id = ++seq; c.agent = a.key; c.turn = a.turn; c.session = a.sessionId; c.start = Date.now(); c.status = 'running'; hist.commands.push(c);
-  if (c.sub || /^(Task|Agent)$/.test(c.kind)) { const id='sub-'+c.id; Object.defineProperty(c,'subId',{value:id,writable:true}); helpers.set(id,{view:{id,from:a.key,target:a.key,native:true,prompt:clean(c.text.replace(/^(Task|Agent)\s+/,''),300),start:Date.now(),state:'running'}}); while(helpers.size>30)helpers.delete(helpers.keys().next().value); emitLocal({t:'helper',helper:helpers.get(id).view}); } a.activity = c.text; emit({ t: 'cmd', cmd: c }); emitAgent(a); return c; }
+  a.activity = c.text; emit({ t: 'cmd', cmd: c }); emitAgent(a); return c; }
 function endCmd(a, c, status, extra) {
   if (!c || c.status !== 'running') return;
-  if (c.subId) helperEnd(c.subId, status==='ok'?'done':'failed', c.subResult||extra||'');
   if(c.ticker) { clearTimeout(c.ticker); c.ticker=null; }
   c.status = status; c.end = Date.now(); if (extra) c.detail = clean(extra,850);
   emit({ t: 'cmd', cmd: c }); persistHist();
@@ -742,6 +743,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
     fail:error=>{r.failed=true;codexError(a,error);}, done:()=>{r.finished=true;}
   }):claudeTurn(p,prompt,ask,m=>claudeEvent(a,m),options.images,trimOn?x=>trimNote(a,x):null);
   // Only steer ordinary local chat turns (not compaction/summary, not chat-only or phone/Discord policies).
+  r.stopSub=id=>line.stopSub?.(id,r.tasks?.get(id));
   if(kind==='chat' && !policy.chat && !policy.discord && (job.source||'desktop')==='desktop') r.steer=line.steer;
   readline.createInterface({input:p.stdout}).on('line',l=>{
     if(a.proc!==p||!l.trim())return;
@@ -854,8 +856,18 @@ function codexDiff(changes) {
   const n = c => text.split('\n').filter(l => l[0] === c).length;
   return text ? { add: n('+'), del: n('-'), diff: text } : null;
 }
+// Subagents that a full agent starts by itself, each with its own chat and a way to stop only that one.
+function subsOf(a) {
+  const r = a.run;
+  return r.subs ??= createSubs(a.key, view => {
+    if (!helpers.has(view.id)) { helpers.set(view.id, { view, stop: () => r.stopSub?.(view.id.slice(4)) }); while (helpers.size > 60) helpers.delete(helpers.keys().next().value); }
+    emitLocal({ t: 'helper', helper: view });
+  });
+}
 function claudeEvent(a, o) {
   const r = a.run;
+  claudeSubs(subsOf(a), r.tasks ??= new Map(), o);
+  if (o.type === 'stream_event' && o.parent_tool_use_id) return; // A subagent's words belong in its own chat.
   switch (o.type) {
     case 'system': if (o.subtype === 'compact_boundary') freshNote(a, freshOf(o)); else if (o.subtype === 'init') { a.liveModel = o.model || ''; saveSession(a, o.session_id); emitAgent(a); } break;
     case 'stream_event': {
@@ -871,12 +883,12 @@ function claudeEvent(a, o) {
     case 'assistant': {
       const m = o.message || {};
       for (const c of m.content || []) {
-        if (c.type === 'text' && !r.streamed.has(m.id)) agentText(a, c.text, m.id);
+        if (c.type === 'text' && !o.parent_tool_use_id && !r.streamed.has(m.id)) agentText(a, c.text, m.id);
         else if (c.type === 'tool_use') {
           const inp = c.input || {}; let arg = inp.file_path || inp.command || inp.pattern || inp.description || inp.url || inp.query || '';
           if (typeof arg === 'string') arg = arg.split(ROOT + path.sep).join('').split(ROOT).join('');
           const files = inp.file_path && /^(Edit|Write|NotebookEdit)$/.test(c.name) ? [inp.file_path] : [];
-          r.cmds.set(c.id, addCmd(a, { kind:c.name, files, text:c.name+(arg?'  '+arg:''), ...codeOf(editDiff(c.name, inp, agentCwd(a))) }));
+          r.cmds.set(c.id, addCmd(a, { kind:c.name, ...(o.parent_tool_use_id?{child:true}:{}), files, text:c.name+(arg?'  '+arg:''), ...codeOf(editDiff(c.name, inp, agentCwd(a))) }));
         }
       }
       if(m.usage&&m.id){
@@ -890,7 +902,6 @@ function claudeEvent(a, o) {
       for (const c of Array.isArray(m.content) ? m.content : []) if (c.type === 'tool_result') {
         const cmd = r.cmds.get(c.tool_use_id);
         const detail = Array.isArray(c.content) ? c.content.map(x => x.text || '').join('') : String(c.content || '');
-        if(cmd?.subId)cmd.subResult=detail;
         if(cmd && (c.is_error || /^(Bash|PowerShell|WebSearch|Grep|Glob)$/i.test(cmd.kind))) output(cmd,detail);
         endCmd(a, cmd, c.is_error ? 'error' : 'ok', c.is_error ? detail.slice(0, 700) : null);
       }
@@ -947,6 +958,9 @@ function freshNote(a, f = {}) {
 }
 function codexNotification(a, method, data) {
   const r=a.run, item=data.item||{};
+  codexSubs(subsOf(a),r.tasks??=new Map(),method,data,data.child);
+  // A subagent's words belong in its own chat. Its commands and edits are also listed with the others.
+  if(data.child&&(!/^item\/(started|completed|commandExecution\/outputDelta|fileChange\/outputDelta)$/.test(method)||/^(agentMessage|reasoning|contextCompaction|collabAgentToolCall|subAgentActivity)$/.test(item.type||'')))return;
   if(method==='thread/compacted'||method==='item/completed'&&item.type==='contextCompaction')return freshNote(a);
   // The summary Codex shares, never its raw reasoning.
   if(method==='item/reasoning/summaryTextDelta')return emit({t:'think',agent:a.key,text:String(data.delta||'')});
@@ -988,7 +1002,7 @@ function codexNotification(a, method, data) {
   if(!tool)return;
   let c=r.cmds.get(item.id);
   if(!c) {
-    c=addCmd(a,tool); r.cmds.set(item.id,c);
+    c=addCmd(a,data.child?{...tool,child:true}:tool); r.cmds.set(item.id,c);
     Object.defineProperties(c,{live:{value:'',writable:true},ticker:{value:null,writable:true}});
   }
   if(!completed)return;
@@ -997,7 +1011,6 @@ function codexNotification(a, method, data) {
   const detail=item.aggregatedOutput || item.error?.message || item.failure ||
     (item.type==='fileChange'?item.changes?.map(ch=>ch.path+'\n'+(ch.diff||'')).join('\n'):null) ||
     (item.type==='webSearch'?item.results?.map(h=>[h.title,h.url].filter(Boolean).join(' ')).join('\n'):null) || c.live;
-  if(c.subId)c.subResult=tool.result||detail||'';
   if(item.exitCode!=null)c.exitCode=item.exitCode;
   if(Number.isFinite(item.durationMs))c.elapsed=item.durationMs;
   output(c,detail);
@@ -1058,6 +1071,7 @@ function onExit0(a, p, code) {
     updMsg(a,m);
   }
   for (const c of r.cmds.values()) endCmd(a, c, a.stopping ? 'stopped' : 'ended');
+  r.subs?.endAll(a.stopping || code ? 'stopped' : 'done');
   for(const m of r.streamedMessages?.values()||[]) {m.streaming=false;updMsg(a,m);}
   if (r.cur) { r.cur.streaming = false; updMsg(a, r.cur); }
   a.activity = '';
@@ -1952,7 +1966,7 @@ const server = http.createServer(async (req, res) => {
         if(!allowed||controller.signal.aborted||a.run!==run||a.stopping)
           return json({error:'Helper request cancelled.'},403);
         addMsg(a,{role:'note',text:'Asking '+agents[target].name+' as a helper...'});
-        helpers.set(id,{view:{id,from:agent,target,prompt:clean(args.prompt,300),start:Date.now(),state:'running'},controller});
+        helpers.set(id,{view:{id,from:agent,target,log:[],prompt:clean(args.prompt,4000),start:Date.now(),state:'running'},controller});
         while(helpers.size>30)helpers.delete(helpers.keys().next().value);
         emitLocal({t:'helper',helper:helpers.get(id).view});
         const text=await askAgent({target,prompt:args.prompt,cwd:agentCwd(a),cfg:readCfg(),from:a.name,signal:controller.signal});
@@ -2089,7 +2103,7 @@ const server = http.createServer(async (req, res) => {
       const ls=localSpec(b.model),env=cliEnv();
       if(String(b.model||'').startsWith(LOCAL_PREFIX)){
         if(!ls)return json({error:String(b.model).slice(LOCAL_PREFIX.length)+' is not installed.'},400);
-        delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:'http://127.0.0.1:'+LOCAL_PORT,ANTHROPIC_AUTH_TOKEN:LOCAL_KEY+QUICK+(/^[a-z]{3,8}$/.test(b.effort||'')?'-'+b.effort:''),ANTHROPIC_MODEL:ls.id,ANTHROPIC_DEFAULT_HAIKU_MODEL:ls.id,ANTHROPIC_DEFAULT_SONNET_MODEL:ls.id,ANTHROPIC_DEFAULT_OPUS_MODEL:ls.id,
+        delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:'http://127.0.0.1:'+LOCAL_PORT,ANTHROPIC_AUTH_TOKEN:LOCAL_KEY+QUICK+(/^[a-z]{3,8}$/.test(b.effort||'')?'-'+b.effort:'')+(capOf(b.think)?'-t'+capOf(b.think):''),ANTHROPIC_MODEL:ls.id,ANTHROPIC_DEFAULT_HAIKU_MODEL:ls.id,ANTHROPIC_DEFAULT_SONNET_MODEL:ls.id,ANTHROPIC_DEFAULT_OPUS_MODEL:ls.id,
           CLAUDE_CODE_SUBAGENT_MODEL:ls.id,CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(ls.ctx),CLAUDE_CODE_MAX_OUTPUT_TOKENS:'8192',ENABLE_CLAUDEAI_MCP_SERVERS:'false',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'});
       }
       // A long session that is picked up again starts with a note right away: reading all of it again costs the most.
@@ -2291,7 +2305,7 @@ const server = http.createServer(async (req, res) => {
     // Helpers panel: list recent helpers, or stop a running one.
     case '/helpers': {
       if (!local) return json({ error: 'Use the desktop app.' }, 403);
-      if (b.stop) { const h = helpers.get(String(b.stop)); if (h?.view.state === 'running') h.controller?.abort(); return json({ ok: !!h }); }
+      if (b.stop) { const h = helpers.get(String(b.stop)); let ok = false; if (h?.view.state === 'running') { if (h.controller) { h.controller.abort(); ok = true; } else ok = !!h.stop?.(); } return json({ ok }); }
       return json({ helpers: [...helpers.values()].map(h => h.view) });
     }
     // Rewind to before a user message: {agent,id,files?,chat?}. files puts the project back as it was when that turn started;

@@ -5,7 +5,7 @@ import {qwenThink} from './local-chat.mjs';
 import {editDiff,stuckWatch,STUCK,failWatch,FAILED,ENOUGH} from './extras.mjs';
 import {closed,closedCommand} from './private.mjs';
 import {trimOld,sweep} from './trim.mjs';
-import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {nda,SENDS} from './nda.mjs';import {pipeline} from 'node:stream/promises';
+import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {nda,SENDS} from './nda.mjs';import {capOf,capThinking} from './think.mjs';import {pipeline} from 'node:stream/promises';
 export const MODES=['read','check','edit','ask']; // look only · look and run commands · change files, ask before commands · ask before every change
 const TOOLS={read:'read',grep:'read',glob:'read',edit:'edit',write:'edit',bash:'run'};
 const isFile=f=>{try{return fs.statSync(f).isFile()}catch{return false}};
@@ -101,15 +101,18 @@ export function createHarness({guardRisky=async()=>{},trim=()=>false,allow,dir,g
   async function model(run,route,b,res){
     const stop=new AbortController();res.once('close',()=>stop.abort());recall(run,b);
     if(trim()){const x=trimOld(b,run.keep);if(x)run.send({trim:x})}
-    let r;
-    if(run.local){
-      qwenThink(run.local.id,run.effort,run.ctx,b);
-      r=await fetch(run.local.base+'/v1'+route,{method:'POST',headers:{'content-type':'application/json','x-api-key':run.local.key},body:JSON.stringify({...b,model:run.local.id}),signal:stop.signal});
-      if(!r.ok){let m='';try{m=(await r.json()).error?.message}catch{}run.problem=m||run.local.id+' could not answer.';r=null}
-    }else{
-      const x=await connect.forward(run.cloud,run.model,route,b,stop.signal);
-      if(x.error)run.problem=x.error;else r=x.response;
+    // Asks once. quiet: the thinking limit was reached, so with as little thinking as possible.
+    async function once(b,quiet){
+      if(run.local){
+        qwenThink(run.local.id,quiet?'none':run.effort,run.ctx,b);
+        const r=await fetch(run.local.base+'/v1'+route,{method:'POST',headers:{'content-type':'application/json','x-api-key':run.local.key},body:JSON.stringify({...b,model:run.local.id}),signal:stop.signal});
+        if(r.ok)return r;let m='';try{m=(await r.json()).error?.message}catch{}run.problem=m||run.local.id+' could not answer.';return null;
+      }
+      const x=await connect.forward(run.cloud,run.model,route,b,stop.signal,quiet);
+      if(x.error)run.problem=x.error;return x.response||null;
     }
+    let r=await once({...b},!!run.muse?.hit);
+    if(r&&route==='/chat/completions')r=capThinking(r,run.muse,text=>once({...b,messages:[...b.messages,{role:'user',content:text}]},true),(n,t)=>{run.use.in+=Math.ceil(JSON.stringify(b).length/4);run.use.out+=Math.ceil(t.length/4);run.send({capped:n});run.send({note:'Answering now…'})});
     // 400 is final for omp, so a refused key or an empty account is not tried again and again.
     if(!r){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({error:{message:run.problem}}))}
     run.problem='';res.writeHead(200,{'content-type':r.headers.get('content-type')||'text/event-stream','cache-control':'no-store'});
@@ -206,7 +209,7 @@ export function createHarness({guardRisky=async()=>{},trim=()=>false,allow,dir,g
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     let ready;const hello=new Promise(r=>ready=r);
     sweep(path.join(dir,'output'));
-    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),keep:path.join(dir,'output',createHash('sha256').update(String(b.chat||token)).digest('hex').slice(0,16)),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
+    const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),keep:path.join(dir,'output',createHash('sha256').update(String(b.chat||token)).digest('hex').slice(0,16)),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,muse:{cap:capOf(b.think),spent:0,hit:false},hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
     runs.set(token,run);run.send({run:run.id,...(b.before?{before:b.before}:{})});
     let n=0,said='',lastMsg='',err='',sid='';const waits=new Map(),put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')};
     const call=(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})});

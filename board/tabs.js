@@ -39,7 +39,7 @@
       else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs)if(!m.shots)m.shots=t.msgs.find(x=>x.id===m.id)?.shots;els.clear();paneEls.clear()}
     }
   }
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,cut,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to})=>({id,text,to}))});
@@ -50,7 +50,7 @@
   }
   // The browser's own copy of the newest chats. Written together with the save, not on every change.
   function cache(){
-    const recent=T.tabs.filter(t=>!t.temp).sort((a,b)=>b.updated-a.updated).slice(0,CACHE_CHATS).map(t=>{const c=slim(t,CACHE_MSGS);for(const m of c.msgs){delete m.shots;delete m.think;delete m.thinks}return c});
+    const recent=T.tabs.filter(t=>!t.temp).sort((a,b)=>b.updated-a.updated).slice(0,CACHE_CHATS).map(t=>{const c=slim(t,CACHE_MSGS);for(const m of c.msgs){delete m.shots;delete m.think;delete m.thinks;delete m.subs}return c});
     try{localStorage.tandemTabs=JSON.stringify({tabs:recent,active:T.active,shown:root.classList.contains('inTab')})}catch{}
   }
   async function flush(){
@@ -1317,7 +1317,7 @@
     }
     if(!m){m={id:j?.id||uid('m'),who:mem.id,label:mem.label,provider:mem.provider,model:mem.model};t.msgs.push(m)}
     Object.defineProperty(m,'live',{value:j,writable:true,configurable:true,enumerable:false});saveLive();
-    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,fresh:undefined,cut:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
+    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,fresh:undefined,cut:undefined,capped:undefined,subs:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
     const ctl=new AbortController();r.ctls.add(ctl);r.by.set(m.id,ctl);const t0=performance.now()-(Date.now()-m.time);
     if(T.active===t.id)paintPage();
     try{for(let tries=0;;)try{
@@ -1361,15 +1361,15 @@
     const after=all.slice(at+1);return {session:id,had:was.ctx?.used||0,since:m.role==='builder'?[]:transcript(t,m,after.length),moved:[...new Set(after.flatMap(x=>x.files||[]).map(f=>f.path))]};
   }
   // Tokens one reply may use before it asks you. 0: no limit.
-  const tokenLimit=()=>{return +localStorage.tandemLimit||0};
+  const tokenLimit=()=>{return +localStorage.tandemLimit||0},thinkLimit=m=>aside(m)?undefined:+localStorage.tandemThink||undefined;
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const res=await ask(m,'/extra',{think:thinkLimit(m),provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
-      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({...d.ask,run});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.note){m.note=d.note;draw(m)}else if(d.trim){m.cut={n:(m.cut?.n||0)+d.trim.n,tokens:(m.cut?.tokens||0)+d.trim.tokens};draw(m)}else if(d.fresh){m.note='';m.fresh={n:(m.fresh?.n||0)+1,...d.fresh};draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&m.steps.some(s=>/^(bash|edit|multiedit|write)$/i.test(s.tool)))await whatChanged(t,m,base)}
+      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({...d.ask,run});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.capped){m.capped=d.capped;draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.note){m.note=d.note;draw(m)}else if(d.trim){m.cut={n:(m.cut?.n||0)+d.trim.n,tokens:(m.cut?.tokens||0)+d.trim.tokens};draw(m)}else if(d.fresh){m.note='';m.fresh={n:(m.fresh?.n||0)+1,...d.fresh};draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&m.steps.some(s=>/^(bash|edit|multiedit|write)$/i.test(s.tool)))await whatChanged(t,m,base)}
   }
   // What it changed in the project, with Undo, like Codex and Claude have. In a team the board does this.
   async function whatChanged(t,m,base){if(leaving)return;m.note='Checking what changed…';draw(m);const c=await teamApi({action:'changes',cwd:t.cwd,before:base}).catch(()=>({}));if(c.files?.length)Object.assign(m,{files:c.files,before:base,after:c.after,cwd:t.cwd})}
@@ -1398,8 +1398,8 @@
       // Leave out the oldest exchanges when they no longer fit this model's context.
       if(!cloud){const fit=duo.plan(messages.slice(0,-1),last,Math.min(duo.cap(cfg),mem.max||1e9));if(!fit)throw Error('This message is too long for '+mem.label+'. Shorten it, or raise the context size in Local models.');messages=fit.messages;room=fit.reply}
     }
-    const at=mem.model.indexOf(':'),res=cloud?await ask(m,'/connect',{action:'chat',id:mem.model.slice(0,at),model:mem.model.slice(at+1),messages,cwd:t.cwd,aside:aside(m),...(pics.length?{images:pics}:{})},ctl)
-      :await ask(m,'/local-chat',{...cfg,agent:true,max_tokens:room,messages,cwd:t.cwd,aside:aside(m),tools:duo.tools&&!aside(m),effort:aside(m)?undefined:effortOf(mem),...(pics.length?{images:pics}:{})},ctl);
+    const at=mem.model.indexOf(':'),res=cloud?await ask(m,'/connect',{action:'chat',think:thinkLimit(m),id:mem.model.slice(0,at),model:mem.model.slice(at+1),messages,cwd:t.cwd,aside:aside(m),...(pics.length?{images:pics}:{})},ctl)
+      :await ask(m,'/local-chat',{...cfg,agent:true,think:thinkLimit(m),max_tokens:room,messages,cwd:t.cwd,aside:aside(m),tools:duo.tools&&!aside(m),effort:aside(m)?undefined:effortOf(mem),...(pics.length?{images:pics}:{})},ctl);
     if(!res.ok&&!res.body)throw Error('Local model did not answer.');
     const began=Date.now(),use={in:0,out:0,known:false};
     for await(const p of window.chatPackets(res)){
@@ -1433,7 +1433,7 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
@@ -1442,6 +1442,7 @@
         if(d.run){run=d.run;base=d.before||''}else if(d.session){t.work={...t.work,[mem.id]:d.session};persist(t)}
         else if(d.step){m.note='';if(/^(bash|edit|write)$/i.test(d.step.tool)||d.step.add||d.step.del)wrote=true;m.steps.push(d.step);if(m.steps.length>60)m.steps.shift();draw(m)}
         else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}
+        else if(d.capped){m.capped=d.capped;draw(m)}
         else if(d.use)m.use=d.use;
         else if(d.ask){m.note='Waiting for your OK';m.asks.push({...d.ask,run});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}
         else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}
@@ -1650,11 +1651,12 @@
       // A message from the phone or Discord may start right after this turn. Its reply belongs to that message, not this one.
       const all=(S.hist[k]||[]).filter(x=>x.time>=since),cut=all.findIndex(x=>x.role==='user'&&FOREIGN.test(x.note||'')&&!x.queued&&!x.cancelled),live=cut>0?all.slice(0,cut):all,said=live.filter(x=>x.role==='agent'&&x.text),reply=said.at(-1),bad=live.filter(x=>x.role==='error').at(-1);
       const working=!!(a()?.busy||a()?.queued);if(working)seen=true;
-      const steps=(S.hist.commands||[]).filter(c=>c.agent===k&&c.start>=since).slice(-60).map(c=>({id:'c'+c.id,tool:c.kind==='shell'?'Run':String(c.kind||'Tool'),text:String(c.text||'').replace(/^(?:\$ |[A-Za-z]+ {2})/,'').slice(0,160),ok:c.status==='running'?undefined:c.status==='ok',...(c.diff?{add:c.add,del:c.del,diff:c.diff}:{})}));
+      const steps=(S.hist.commands||[]).filter(c=>c.agent===k&&c.start>=since&&!c.child&&!/^(agent|task)$/i.test(c.kind||'')).slice(-60).map(c=>({id:'c'+c.id,tool:c.kind==='shell'?'Run':String(c.kind||'Tool'),text:String(c.text||'').replace(/^(?:\$ |[A-Za-z]+ {2})/,'').slice(0,160),ok:c.status==='running'?undefined:c.status==='ok',...(c.diff?{add:c.add,del:c.del,diff:c.diff}:{})}));
+      const subs=window.tandemSubs?.since(k,since,cut>0?all[cut].time:Infinity)||[];if(subs.length)m.subs=subs;
       const shots=live.filter(x=>x.role==='shot').slice(-3).map(x=>({thumb:x.thumbs?.[0],full:x.fullPaths?.[0]})).filter(x=>x.thumb);if(shots.length)m.shots=shots;
       const cuts=live.filter(x=>x.trim).at(-1)?.trim;if(cuts)m.cut={...cuts};
       const anew=live.filter(x=>x.fresh);if(anew.length)m.fresh={n:anew.length,...anew.at(-1).fresh};
-      const sig=anew.length+(cuts?.n||0)+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
+      const sig=subs.map(h=>h.id+h.state+(h.log?.length||0)+(h.log?.at(-1)?.ok??'')+h.can).join()+anew.length+(cuts?.n||0)+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
       if(full!==m.text||sig!==m.sig||wait!==m.note){m.text=full;m.steps=steps;m.sig=sig;m.note=wait;draw(m)}
       if(reply&&!reply.streaming&&(!working||cut>0)){m.src={agent:k,id:reply.id};if(reply.edits)m.edits={files:reply.edits.files,add:reply.edits.add,del:reply.edits.del};return}
       if(!working&&!reply){
@@ -1934,7 +1936,7 @@
     if(m.event==='who'){if(el.sig!==m.text){el.sig=m.text;el.className='cxMsg cxEvent';el.replaceChildren();const s=document.createElement('span');s.textContent=m.text;el.append(s)}return el}
     if(!el.work){el.work=document.createElement('div');el.work.className='cxWork';el.work.hidden=true;
       el.work.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a==='diff')showDiff(el.msg);if(a==='undo')undoBuild(t,el.msg)})}
-    if(m.who!=='you'){window.teamView?.work(el.work,m);paintThink(el,m)}
+    if(m.who!=='you'){window.teamView?.work(el.work,m);paintThink(el,m);paintSubs(el,m)}
     const gate=runs.get(t.id)?.gate?.id===m.id;
     const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.fresh?.n,m.cut?.n,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
     if(el.sig===sig)return el;el.sig=sig;
@@ -1943,7 +1945,7 @@
     const ai=mine?null:window.tandemAI?.of(m);if(ai){el.dataset.ai=ai.id;el.style.setProperty('--ai',ai.rgb)}else delete el.dataset.ai;
     el.classList.toggle('agentMsg',mem.kind==='agent'||isLocalAgent(mem));
     el.innerHTML=(mine?'':'<div class="cxWho">'+badge(m)+'<b></b><span class="cxModelId"></span></div>')+'<div class="md"></div>'+'<div class="xMeta"></div>';
-    if(!mine)$('.md',el).before(...(el.think?[el.think]:[]),el.work);
+    if(!mine)$('.md',el).before(...(el.think?[el.think]:[]),el.work,...(el.subs?[el.subs]:[]));
     if(!mine){$('b',el).textContent=m.label;if(m.who!=='tandem'&&members(t).some(x=>x.id===m.who)){const b=$('b',el);b.className='cxCanNick';b.title='Double-click for its name and role';b.ondblclick=()=>nick(t,m.who)}$('.cxModelId',el).textContent=m.step?.name?m.step.name:m.role?({planner:'Orchestrator',builder:'Worker',auditor:'Auditor'})[m.role]+(m.task?' · task '+m.task.n+' of '+m.task.of:''):m.who==='tandem'?'':mem.kind==='agent'?(mem.base&&!mem.label.startsWith(mem.base)?mem.base+' agent':'agent'):mem.base&&!mem.label.startsWith(mem.base)?mem.base:m.provider==='cloud'?window.tandemConnect.name(m.model):m.model&&m.model!==m.label?m.model:''}
     const body=$('.md',el),meta=$('.xMeta',el);
     if(m.streaming){paintBody(m,body)}
@@ -1955,6 +1957,7 @@
     if(m.shots?.length){const strip=document.createElement('div');strip.className='cxShots';m.shots.forEach((s,i)=>{const b=document.createElement('button'),im=new Image();b.type='button';b.title='Look at this picture';im.src=s.thumb;im.alt=mine?'Your picture':'Screenshot';b.append(im);b.onclick=()=>inspectImage(m.pics?.[i]?.src||(s.full?fileSrc(s.full):''),s.thumb);strip.append(b)});body.before(strip)}
     if(m.edits?.files&&!m.streaming){const d=document.createElement('div');d.innerHTML=changeButton(m.edits);const b=d.firstChild;b.type='button';b.savedChange=true;b.onclick=async()=>{const d=await(await post('/turn-changes',m.src)).json().catch(()=>({}));d.error||!d.files?toast(d.error||'Could not load the changes.'):reviewChanges(d)};meta.before(b)}
     if(m.cut&&!m.streaming){const f=document.createElement('div'),x=m.cut;f.className='cxFresh';f.textContent='Shortened '+x.n+' long result'+(x.n>1?'s':'')+(x.tokens?' · about '+short(x.tokens)+' tokens less to re-read each step':'');f.title='The start, the errors and the end stay. The model can still open the rest. Change it in Permissions.';meta.before(f)}
+    if(m.capped&&!m.streaming){const f=document.createElement('div');f.className='cxFresh';f.textContent='Stopped thinking at '+short(m.capped)+' tokens and answered';f.title='Your thinking limit. Change it in Permissions, Tokens.';meta.before(f)}
     if(m.fresh&&!m.streaming){const f=document.createElement('div'),x=m.fresh;f.className='cxFresh';f.textContent='Fresh start'+(x.n>1?' ×'+x.n:'')+(x.from&&x.to?' · '+short(x.from)+' became '+short(x.to)+' tokens':'');f.title='This model had a lot to re-read, so it wrote itself a short note and carried on with that. Your chat here is complete. Change it in Permissions.';meta.before(f)}
     if(m.app&&!m.streaming)meta.before(appCard(t,m));
     const add=(cls,text)=>{const s=document.createElement('span');s.className=cls;s.textContent=text;meta.append(s)};
@@ -1992,6 +1995,11 @@
     if(was!==x.text){if(was&&x.text.startsWith(was))u.node.appendData(x.text.slice(was.length));else u.node.data=x.text;if(live&&end)u.pre.scrollTop=u.pre.scrollHeight}
   }
   // The thinking before the first step sits above the answer. Later blocks go between the steps (team-view.js places them).
+  // Subagents, each in its own card inside the reply that started them (helpers.js).
+  function paintSubs(el,m){
+    if(m.subs?.length&&!el.subs){el.subs=document.createElement('div');el.subs.className='hlpList';el.work.after(el.subs)}
+    if(el.subs)window.tandemSubs?.paint(el.subs,m.subs||[]);
+  }
   function paintThink(el,m){
     const x=thoughts(m).find(x=>!x.after);if(!x?.text.trim()){el.think?.remove();el.think=null;return}
     if(!el.think){el.think=document.createElement('div');if(el.work.isConnected)el.work.before(el.think)}
@@ -2016,7 +2024,7 @@
   function draw(m){
     m.heard=Date.now();{const g=grown.get(m),n=m.text?.length||0;if(!g||g.n!==n)grown.set(m,{n,at:Date.now()})}pending.add(m);if(drawTimer)return;
     drawTimer=setTimeout(()=>{drawTimer=0;const began=performance.now();
-      for(const el of els.values())if(pending.has(el.msg)&&el.isConnected&&el.msg.streaming){window.teamView?.work(el.work,el.msg);paintThink(el,el.msg);paintBody(el.msg,$('.md',el))}
+      for(const el of els.values())if(pending.has(el.msg)&&el.isConnected&&el.msg.streaming){window.teamView?.work(el.work,el.msg);paintThink(el,el.msg);paintSubs(el,el.msg);paintBody(el.msg,$('.md',el))}
       pending.clear();paintDock(cur());scrollAll();setStatus();
       // Short replies update quickly. A very long one updates less often, so typing and scrolling stay smooth.
       drawWait=Math.min(400,Math.max(50,(performance.now()-began)*4));

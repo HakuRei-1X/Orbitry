@@ -4,14 +4,15 @@ import { clean } from './runtime.mjs';
 import { claudeLock } from './private.mjs';
 
 // Claude Code shares its thinking only when asked, and versions before this one stop at an option they do not know.
-let shares='';
+let shares='',tells='';
 export const thinkArgs=()=>shares?['--thinking-display','summarized']:[];
-export function learnClaude(version){const v=/(\d+)\.(\d+)\.(\d+)/.exec(String(version||''));shares=v&&(+v[1]-2||+v[2]-1||+v[3]-330)>=0?'yes':''}
+export function learnClaude(version){const v=/(\d+)\.(\d+)\.(\d+)/.exec(String(version||''));shares=v&&(+v[1]-2||+v[2]-1||+v[3]-330)>=0?'yes':'';tells=v&&(+v[1]-2||+v[2]-1||+v[3]-356)>=0?'yes':''}
 export function claudeArgs({policy,session,extra,kind,shared}) {
   // The host handles questions instead of silently denying in print mode.
   const args = ['-p','--input-format','stream-json','--output-format','stream-json',
     '--verbose','--include-partial-messages','--permission-prompts','host','--permission-prompt-tool','stdio'];
   if(!policy.local)args.push(...thinkArgs());
+  if(tells)args.push('--forward-subagent-text'); // What its subagents say, for their own chat.
   if (session) args.push('--resume',session);
   if (policy.discord && kind==='chat') args.push('--no-session-persistence');
   if (policy.model) args.push('--model',policy.model);
@@ -57,8 +58,10 @@ const claudeContent=(prompt,images=[])=>images.length?[...images.map(url=>({type
 export function claudeTurn(p, prompt, ask, event, images=[], trimmed=null) {
   if(trimmed)send(p,{type:'control_request',request_id:'trim',request:{subtype:'initialize',hooks:{PostToolUse:[trimHook]}}});
   send(p,{type:'user',message:{role:'user',content:claudeContent(prompt,images)},parent_tool_use_id:null,session_id:''});
-  let ended=false;
+  let ended=false,over=false,busy=0,n=0;
   const onLine=m=>{
+    // Subagents in the background go on after the first answer. Stay connected, so that each can still be cancelled.
+    if(m.type==='system'&&m.subtype==='background_tasks_changed'){busy=(m.tasks||[]).filter(t=>t.task_type==='local_agent').length;if(over&&!busy&&!ended){ended=true;p.stdin.end()}}
     if (m.type === 'control_request') {
       const r = m.request || {};
       const answer = allow=>send(p,{type:'control_response',response:{subtype:'success',request_id:m.request_id,
@@ -69,8 +72,9 @@ export function claudeTurn(p, prompt, ask, event, images=[], trimmed=null) {
     }
     if (m.type==='control_cancel_request') return ask(m.request_id,null);
     event(m);
-    if(m.type==='result'){ ended=true; p.stdin.end(); }
+    if(m.type==='result'){ over=true; if(!busy&&!ended){ended=true;p.stdin.end();} }
   };
+  onLine.stopSub=(id,task)=>{if(ended||!task||!p.stdin.writable)return false;send(p,{type:'control_request',request_id:'sub'+(++n),request:{subtype:'stop_task',task_id:task.id}});return true};
   // Steer: a user message written mid-turn is read by Claude at its next step; the turn keeps going.
   onLine.steer=(text,imgs=[])=>{ if(ended||!p.stdin.writable)return Promise.resolve(false);
     send(p,{type:'user',message:{role:'user',content:claudeContent(text,imgs)},parent_tool_use_id:null,session_id:''}); return Promise.resolve(true); };
@@ -147,6 +151,8 @@ export function codexTurn(p, options, prompt, handlers) {
         default: return send(p,{id:m.id,error:{code:-32601,message:'This request is not supported in Tandem'}});
       }
     }
+    // A subagent is a thread of its own. Its turn ending or failing does not end this one.
+    if(m.method&&threadId&&x.threadId&&x.threadId!==threadId)return notify(m.method,{...x,child:x.threadId});
     if (m.id!=null) {
       if (steers.has(m.id)) { const done=steers.get(m.id); steers.delete(m.id); return done(!m.error); }
       if (m.id!==step) return;
@@ -168,6 +174,7 @@ export function codexTurn(p, options, prompt, handlers) {
     if (m.method==='serverRequest/resolved') return ask(x.requestId,null);
     notify(m.method,x);
   };
+  onLine.stopSub=(id,turn)=>{if(closed||!turn)return false;request(++steerId,'turn/interrupt',{threadId:id,turnId:turn});return true};
   // Steer: Codex app-server turn/steer adds input to the running turn without interrupting it.
   onLine.steer=(text,imgs=[])=>new Promise(res=>{
     if(closed||!threadId||!turnId)return res(false);
