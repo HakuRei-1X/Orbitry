@@ -443,3 +443,6 @@ html:not(.still) .cxGate .go{animation:fbCall .5s ease-out .2s 2}
 .cxApp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px 8px 12px;border:1px solid var(--line2);border-radius:var(--r,4px);font:13px var(--sans)}
 .cxApp b{flex:1 1 10em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px var(--mono)}
 .cxApp>button:not(.pk){height:30px;padding:0 12px;border-radius:var(--r,4px);border:1px solid var(--line2);color:var(--cx-text);font:600 13px var(--sans);cursor:pointer}.cxApp>button.go{border-color:rgb(var(--acc));color:rgb(var(--acc))}
+
+/* A model carried on with a short note instead of the whole conversation. */
+.cxFresh{margin:8px 0 0;padding-left:10px;border-left:2px solid rgb(var(--acc));color:var(--dim);font:12px/1.5 var(--sans)}

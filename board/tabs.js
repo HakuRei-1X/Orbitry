@@ -39,7 +39,7 @@
       else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs)if(!m.shots)m.shots=t.msgs.find(x=>x.id===m.id)?.shots;els.clear();paneEls.clear()}
     }
   }
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to})=>({id,text,to}))});
@@ -1301,7 +1301,8 @@
   const musing={};
   addEventListener('tandem',({detail:d})=>{if(d.t==='think'&&musing[d.agent])muse(musing[d.agent],d.text)});
   function transcript(t,m,count=24,each=4000){
-    const list=past(t,m).slice(-count),held=list.findLast(x=>x.who==='you'&&filesIn(x.text).length),mem=members(t).find(x=>x.id===m.who);
+    const now=past(t,m),cut=now[0]?.event==='sum'?t.msgs.indexOf(now[0]):-1; // After a fresh start the last few messages come along word for word.
+    const list=(cut>0&&count>=now.length?[now[0],...t.msgs.slice(0,cut).filter(x=>x.text&&!x.streaming&&!x.event).slice(-4),...now.slice(1)]:now).slice(-count),held=list.findLast(x=>x.who==='you'&&filesIn(x.text).length),mem=members(t).find(x=>x.id===m.who);
     const rows=list.map(x=>({who:x.label,text:x===held&&x.text!==m.prompt&&mem?withFiles(x.text.slice(0,each),roomFor(mem)/2):x.text.slice(0,each)}));
     if(rows.at(-1)?.who==='You'&&rows.at(-1).text===m.prompt.slice(0,each))rows.pop();
     return rows;
@@ -1325,7 +1326,7 @@
     }
     if(!m){m={id:j?.id||uid('m'),who:mem.id,label:mem.label,provider:mem.provider,model:mem.model};t.msgs.push(m)}
     Object.defineProperty(m,'live',{value:j,writable:true,configurable:true,enumerable:false});saveLive();
-    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
+    Object.assign(m,{time:j?.time||Date.now(),prompt:text,text:'',error:'',stats:'',note:'',steps:[],asks:[],ctx:undefined,use:undefined,fresh:undefined,think:'',thinkMs:0,thinkEnd:0,thinks:[],heard:Date.now(),streaming:true},extra?.role?{}:{files:undefined,before:undefined,after:undefined,undone:undefined},extra||{});
     const ctl=new AbortController();r.ctls.add(ctl);r.by.set(m.id,ctl);const t0=performance.now()-(Date.now()-m.time);
     if(T.active===t.id)paintPage();
     try{for(let tries=0;;)try{
@@ -1357,11 +1358,13 @@
   const group=(t,mem)=>t.type==='group'?{group:t.name,members:t.members.filter(m=>m.id!==mem?.id).map(m=>tagged(t,m))}:{};
   // Work Tandem asks for itself (summaries, memory): only the prompt goes along, not the chat.
   const aside=m=>m.event==='recap'||m.event==='learn';
-  // One memory per model and role: the auditor should not remember being the planner. A very full one costs more than it saves.
-  const MEMFULL=60000,jobOf=m=>m.step?.id?'s:'+m.step.id:m.role||'chat';
+  // Past this many tokens a model writes itself a short note and goes on with that. 0: never.
+  const freshAt=mem=>mem?.max>0?mem.max:+(localStorage.tandemFresh??100000)||0;
+  // One memory per model and role: the auditor should not remember being the planner.
+  const jobOf=m=>m.step?.id?'s:'+m.step.id:m.role||'chat';
   function goesOn(t,mem,m){
     const all=past(t,m),k=jobOf(m),at=all.findLastIndex(x=>x.who===mem.id&&jobOf(x)===k),was=all[at],id=t.work?.[mem.id+'#'+k];if(!was||!id)return {};
-    if((was.ctx?.used||0)>Math.min(MEMFULL,mem.max||MEMFULL))return {};
+    if(mem.max>0&&mem.max<67000&&(was.ctx?.used||0)>Math.min(60000,mem.max))return {}; // A size too small for a note of its own: only what fits is sent.
     const after=all.slice(at+1);return {session:id,had:was.ctx?.used||0,since:m.role==='builder'?[]:transcript(t,m,after.length),moved:[...new Set(after.flatMap(x=>x.files||[]).map(f=>f.path))]};
   }
   // Tokens one reply may use before it asks you. 0: no limit.
@@ -1369,11 +1372,11 @@
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
-      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({...d.ask,run});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&m.steps.some(s=>/^(bash|edit|multiedit|write)$/i.test(s.tool)))await whatChanged(t,m,base)}
+      for(const part of parts){if(!part.trim())continue;const d=JSON.parse(part.replace(/^data:\s*/,''));if(d.run){run=d.run;base=d.before||''}else if(d.session){const k=mem.id+'#'+jobOf(m),w={...t.work};delete w[k];t.work={...w,[k]:d.session};persist(t)}else if(d.ask){m.note='Waiting for your OK';m.asks.push({...d.ask,run});refresh();if(document.hidden||T.active!==t.id)toast(mem.label+' needs your OK in '+t.name+'.')}else if(d.asked){m.note='';m.asks=m.asks.filter(a=>a.id!==d.asked.id);refresh()}else if(d.step){const i=m.steps.findIndex(x=>x.id===d.step.id);if(i<0)m.steps.push(d.step);else Object.assign(m.steps[i],d.step);if(m.steps.length>60)m.steps.shift();draw(m)}else if(d.stepDone){const x=m.steps.find(x=>x.id===d.stepDone.id);if(x)Object.assign(x,d.stepDone);draw(m)}else if(d.making){making.set(m,{tool:d.making,at:m.steps.length});draw(m)}else if(d.note){m.note=d.note;draw(m)}else if(d.fresh){m.note='';m.fresh={n:(m.fresh?.n||0)+1,...d.fresh};draw(m)}else if(d.ctx)m.ctx=d.ctx;else if(d.use)m.use=d.use;else if(d.think)muse(m,d.think);else if(d.delta){m.note='';m.text+=d.delta;draw(m)}else if(d.done)m.text=d.text;else if(d.error)throw Error(d.error)}}}finally{m.asks=[];if(base&&!m.role&&m.steps.some(s=>/^(bash|edit|multiedit|write)$/i.test(s.tool)))await whatChanged(t,m,base)}
   }
   // What it changed in the project, with Undo, like Codex and Claude have. In a team the board does this.
   async function whatChanged(t,m,base){if(leaving)return;m.note='Checking what changed…';draw(m);const c=await teamApi({action:'changes',cwd:t.cwd,before:base}).catch(()=>({}));if(c.files?.length)Object.assign(m,{files:c.files,before:base,after:c.after,cwd:t.cwd})}
@@ -1437,7 +1440,7 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
@@ -1522,10 +1525,10 @@
     if(!opts.some(([v])=>v===now))opts.push([now,short(now)]);opts.push(['own','Your own number…']);
     const cats=x.cats?.filter(c=>!/deferred|free space/i.test(c.name)&&c.tokens)||[{name:'Messages',tokens:x.chat},{name:'Instructions and tools',tokens:x.used-x.chat}].filter(c=>c.tokens>0),free=x.size?Math.max(0,x.size-x.used):0,pc=n=>x.size?Math.min(100,n/x.size*100):0;
     pop.innerHTML='<h4>'+esc(mem.label)+' context</h4>'+(x.size?'<div class="big">'+x.pct+'% used <span>'+(x.about?'about ':'')+short(x.used)+' / '+short(x.size)+'</span></div><div class="segbar">'+cats.map(c=>'<div style="width:'+pc(c.tokens)+'%;background:'+catColor(c.name)+'"></div>').join('')+'</div>':'<div class="acnote">'+(x.used?'About '+short(x.used)+' tokens in this chat. Its size shows after the first reply.':'Its size shows after the first reply.')+'</div>')+
-      (own?'<div class="ac"><span>'+(agent?'Shorten older messages at':'Context size')+'</span><select class="pick" data-plain="1" id="ringSize" aria-label="Context size">'+opts.map(([v,l])=>'<option value="'+v+'"'+(v===now?' selected':'')+'>'+l+'</option>').join('')+'</select></div><form class="ctxOwn" hidden><input inputmode="text" aria-label="Your own context size" placeholder="e.g. 120K"><button class="btn primary">Set</button></form>'+
-      '<div class="acnote">'+(agent?'Lower uses less of your limit. Older messages are summarized past this point.':'Lower is faster and cheaper. The oldest messages are left out when it is full.')+(x.known?' '+esc(mem.label)+' can read up to '+short(x.known)+'.':'')+'</div>':'<div class="acnote">It reads only the newest replies, so there is nothing to set.</div>')+
+      (own?'<div class="ac"><span>'+(agent?'Fresh start at':'Context size')+'</span><select class="pick" data-plain="1" id="ringSize" aria-label="Context size">'+opts.map(([v,l])=>'<option value="'+v+'"'+(v===now?' selected':'')+'>'+l+'</option>').join('')+'</select></div><form class="ctxOwn" hidden><input inputmode="text" aria-label="Your own context size" placeholder="e.g. 120K"><button class="btn primary">Set</button></form>'+
+      '<div class="acnote">'+(agent?'Lower uses less of your limit. Past this point it carries on with a short note instead of the older messages.':'Lower is faster and cheaper. The oldest messages are left out when it is full.')+(x.known?' '+esc(mem.label)+' can read up to '+short(x.known)+'.':'')+'</div>':'<div class="acnote">It reads only the newest replies, so there is nothing to set.</div>')+
       cats.concat(x.size?[{name:'Free space',tokens:free}]:[]).map(c=>'<div class="cat"><i style="background:'+(c.name==='Free space'?'#ffffff1c':catColor(c.name))+'"></i><span>'+esc(c.name)+'</span><span class="n">'+short(c.tokens)+'</span><span class="p">'+(x.size?pc(c.tokens).toFixed(1)+'%':'')+'</span></div>').join('')+
-      (own?'<div class="acts"><button class="btn" id="ringUp">Refresh</button><span class="sp"></span><button class="btn primary" id="ringCut"'+(runs.has(t.id)||!t.msgs.length?' disabled':'')+' title="Replace the older messages with a short summary">Compact now</button></div>':'');
+      (own?'<div class="acts"><button class="btn" id="ringUp">Refresh</button><span class="sp"></span><button class="btn primary" id="ringCut"'+(runs.has(t.id)||!t.msgs.length?' disabled':'')+' title="The models carry on with a short note instead of the older messages. You still see the whole chat">Fresh start now</button></div>':'');
     if(!own)return;
     const set=v=>{v=v<0?-1:Math.round(v);if(v<0)delete mem.max;else mem.max=v;if(agent)post('/autocompact',{agent:mem.provider,tokens:Math.max(0,v)});persist(t);remember(t);document.activeElement?.blur?.();pop.ring='';paintPage();paintRing()};
     $('#ringSize',pop).onchange=e=>{if(e.target.value==='own'){const f=$('.ctxOwn',pop);f.hidden=false;$('input',f).focus()}else set(+e.target.value)};
@@ -1656,7 +1659,8 @@
       const working=!!(a()?.busy||a()?.queued);if(working)seen=true;
       const steps=(S.hist.commands||[]).filter(c=>c.agent===k&&c.start>=since).slice(-60).map(c=>({id:'c'+c.id,tool:c.kind==='shell'?'Run':String(c.kind||'Tool'),text:String(c.text||'').replace(/^(?:\$ |[A-Za-z]+ {2})/,'').slice(0,160),ok:c.status==='running'?undefined:c.status==='ok',...(c.diff?{add:c.add,del:c.del,diff:c.diff}:{})}));
       const shots=live.filter(x=>x.role==='shot').slice(-3).map(x=>({thumb:x.thumbs?.[0],full:x.fullPaths?.[0]})).filter(x=>x.thumb);if(shots.length)m.shots=shots;
-      const sig=steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
+      const anew=live.filter(x=>x.fresh);if(anew.length)m.fresh={n:anew.length,...anew.at(-1).fresh};
+      const sig=anew.length+steps.map(x=>x.id+x.ok+(x.diff?.length||'')).join()+shots.map(x=>x.full).join(),wait=a()?.waiting?'Waiting for your approval below…':'',full=m.role?said.map(x=>x.text).join('\n\n'):reply?.text||'';
       if(full!==m.text||sig!==m.sig||wait!==m.note){m.text=full;m.steps=steps;m.sig=sig;m.note=wait;draw(m)}
       if(reply&&!reply.streaming&&(!working||cut>0)){m.src={agent:k,id:reply.id};if(reply.edits)m.edits={files:reply.edits.files,add:reply.edits.add,del:reply.edits.del};return}
       if(!working&&!reply){
@@ -1721,7 +1725,7 @@
   mainArea.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();form.classList.remove('drop');takeFiles(e.dataTransfer.files);box.focus()});
 
   // ---------- typed commands ----------
-  const COMMANDS=[['/new','Start a new chat'],['/split','Work as a team: plan, build, check'],['/compact','Shorten what the models have to remember'],['/status','Ask a local model where it runs'],['/connection','Local models and connections'],['/memory','What local models remember'],['/remember','Add a note for local models'],['/tasks','Schedules'],['/daily','A prompt every day: /daily 09:00 …'],['/hourly','A prompt every hour'],['/tools','Tools for local models'],['/display','Open the Display tab'],['/help','Show this list']];
+  const COMMANDS=[['/new','Start a new chat'],['/split','Work as a team: plan, build, check'],['/fresh','Fresh start: the models carry on with a short note'],['/status','Ask a local model where it runs'],['/connection','Local models and connections'],['/memory','What local models remember'],['/remember','Add a note for local models'],['/tasks','Schedules'],['/daily','A prompt every day: /daily 09:00 …'],['/hourly','A prompt every hour'],['/tools','Tools for local models'],['/display','Open the Display tab'],['/help','Show this list']];
   const helpMenu=()=>openMenu(form,{wide:true,items:COMMANDS.map(([id,hint])=>({id,label:id,hint})),done:x=>{box.value=x.id+' ';grow();box.focus()}});
   // true: handled here. Anything else is sent, so Claude's own commands keep working.
   function command(t,text){
@@ -1734,7 +1738,7 @@
     else if(cmd==='/split'){makeTeam(t);if(arg&&t.mode==='team'){box.value=arg;box.dispatchEvent(new Event('input'))}}
     else if(arg)return false;
     else if(cmd==='/new')newChat();
-    else if(cmd==='/compact')compact(t);
+    else if(cmd==='/compact'||cmd==='/fresh')compact(t);
     else if(cmd==='/connection')window.openLocalLLM(true);
     else if(cmd==='/memory'||cmd==='/tools')agent('memory');
     else if(cmd==='/tasks')agent('tasks');
@@ -1787,12 +1791,12 @@
   }
   async function compact(t){
     if(busyChat(t))return;const list=members(t),full=list.filter(m=>m.kind==='agent'&&t.sessions?.[sid(m)]),rest=list.filter(m=>m.kind!=='agent');
-    for(const m of full){const a=S.agents[m.provider];if(a?.sessionId===t.sessions[sid(m)])post('/compact',{target:m.provider});else toast('Send '+m.label+' a message first, then compact.')}
+    for(const m of full){const a=S.agents[m.provider];if(a?.sessionId===t.sessions[sid(m)])post('/compact',{target:m.provider});else toast('Send '+m.label+' a message first, then make a fresh start.')}
     if(!rest.length)return full.length?undefined:toast('Nothing to shorten yet.');
     if(past(t).filter(x=>x.event!=='sum').length<2)return full.length?undefined:toast('Nothing to shorten yet.');
     const r=newRun(t);paintSide();paintPage();
-    const m=await turn(t,rest[0],'Summarize this conversation so it can continue without the older messages. Keep decisions, constraints, names, files and open questions. Be brief.',r);
-    if(m.text&&!m.error)Object.assign(m,{event:'sum',who:'tandem',label:'Summary of the chat so far'});
+    const m=await turn(t,rest[0],'Write a handoff note so this work can continue without the older messages. Use these headings and leave out the empty ones: Goal, Rules and preferences from the user, Decisions and why, Files changed (with paths), What works and what was tested, Still open. Keep every rule the user gave, in their words. Names, numbers and paths must be exact. Leave out small talk and long output. At most 600 words. Use no tools.',r);
+    if(m.text&&!m.error)Object.assign(m,{event:'sum',who:'tandem',label:'Fresh start · note of the chat so far'});
     if(runs.get(t.id)===r)runs.delete(t.id);persist(t);paintSide();paintPage();pump(t);
   }
   async function submit(force){
@@ -1935,7 +1939,7 @@
       el.work.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a==='diff')showDiff(el.msg);if(a==='undo')undoBuild(t,el.msg)})}
     if(m.who!=='you'){window.teamView?.work(el.work,m);paintThink(el,m)}
     const gate=runs.get(t.id)?.gate?.id===m.id;
-    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
+    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.fresh?.n,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
     if(el.sig===sig)return el;el.sig=sig;
     const mine=m.who==='you',mem=memberOf(t,m);
     el.classList.toggle('you',mine);el.classList.toggle('live',!!m.streaming);el.dataset.provider=mine?'':m.provider;
@@ -1953,6 +1957,7 @@
     else{body.innerHTML=hue(cur(),md(PRE(m)));window.swatches?.(body)}
     if(m.shots?.length){const strip=document.createElement('div');strip.className='cxShots';m.shots.forEach((s,i)=>{const b=document.createElement('button'),im=new Image();b.type='button';b.title='Look at this picture';im.src=s.thumb;im.alt=mine?'Your picture':'Screenshot';b.append(im);b.onclick=()=>inspectImage(m.pics?.[i]?.src||(s.full?fileSrc(s.full):''),s.thumb);strip.append(b)});body.before(strip)}
     if(m.edits?.files&&!m.streaming){const d=document.createElement('div');d.innerHTML=changeButton(m.edits);const b=d.firstChild;b.type='button';b.savedChange=true;b.onclick=async()=>{const d=await(await post('/turn-changes',m.src)).json().catch(()=>({}));d.error||!d.files?toast(d.error||'Could not load the changes.'):reviewChanges(d)};meta.before(b)}
+    if(m.fresh&&!m.streaming){const f=document.createElement('div'),x=m.fresh;f.className='cxFresh';f.textContent='Fresh start'+(x.n>1?' ×'+x.n:'')+(x.from&&x.to?' · '+short(x.from)+' became '+short(x.to)+' tokens':'');f.title='This model had a lot to re-read, so it wrote itself a short note and carried on with that. Your chat here is complete. Change it in Permissions.';meta.before(f)}
     if(m.app&&!m.streaming)meta.before(appCard(t,m));
     const add=(cls,text)=>{const s=document.createElement('span');s.className=cls;s.textContent=text;meta.append(s)};
     const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;meta.append(b)};

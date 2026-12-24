@@ -184,7 +184,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
     let ctx=0,api='openai-completions';
     if(localSpec)ctx=localSpec.ctx||0;
     else{const l=at>0?await connect.limits(name.slice(0,at),name.slice(at+1)):{error:'Choose a model.'};if(l.error)return json({error:l.error},409);ctx=l.ctx;if(l.responses)api='openai-responses'}
-    const url=await up(),token=randomBytes(24).toString('hex'),home=path.join(dir,createHash('sha256').update((localSpec?'local:':'')+name).digest('hex').slice(0,12)),size=Math.min(ctx||32768,Number.isFinite(b.max)&&b.max>=12000?b.max:Infinity);
+    const url=await up(),token=randomBytes(24).toString('hex'),home=path.join(dir,createHash('sha256').update((localSpec?'local:':'')+name).digest('hex').slice(0,12)),size=Math.min(ctx||32768,Number.isFinite(b.max)&&b.max>=12000?b.max:+b.fresh>=12000?+b.fresh:Infinity);
     if(size<12000)return json({error:'This model reads '+size+' tokens at most, and tools need 12,000. Raise its context size, or switch Tools off for this chat.'},409);
     fs.mkdirSync(home,{recursive:true});
     fs.writeFileSync(path.join(home,'models.yml'),'providers:\n  tandem:\n    baseUrl: '+url+'/v1\n    api: '+api+'\n    apiKey: HARNESS_KEY\n    compat:\n      supportsDeveloperRole: false\n      supportsStore: false\n      supportsReasoningEffort: false\n      maxTokensField: max_tokens\n    models:\n      - id: chat\n        name: '+JSON.stringify(name.slice(0,120))+'\n        contextWindow: '+size+'\n        maxTokens: '+Math.min(8192,Math.floor(size/4))+'\n        reasoning: false\n        input: [text]\n');
@@ -216,7 +216,7 @@ export function createHarness({allow,dir,guard,exe,env,connect,local,spawn,kill,
       else if(u.sessionUpdate==='tool_call'){
         const i=u.rawInput||{},k=u.name||'';if(stuck(k,i))return end({error:STUCK});run.send({step:{id:String(u.toolCallId),tool:({bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob'})[k]||one(k).slice(0,30),text:one(k==='bash'?i.command:k==='grep'?i.pattern:i.path),...(k==='edit'?{add:lines(i.new_string),del:lines(i.old_string)}:k==='write'?{add:lines(i.content)}:{})}});
       }else if(u.sessionUpdate==='tool_call_update'&&['completed','failed'].includes(u.status)){const k=String(u.toolCallId);run.send({stepDone:{id:k,ok:u.status==='completed',...run.diffs.get(k)}});run.diffs.delete(k);if(failing(u.status==='completed'))end({error:FAILED})}
-      else if(u.sessionUpdate==='usage_update'&&u.used>0)run.send({ctx:{used:u.used,size:ctx?u.size:0}});
+      else if(u.sessionUpdate==='usage_update'&&u.used>0)run.send({ctx:{used:u.used,size:ctx||0}});
     }
     let quiet=true; // A resumed session may repeat its history; only what follows the new message counts.
     readline.createInterface({input:p.stdout}).on('line',l=>{

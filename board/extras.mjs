@@ -6,6 +6,13 @@ import {thinkArgs} from './providers.mjs';
 import readline from 'node:readline';
 import fs from 'node:fs';import path from 'node:path';
 
+// ---------- a fresh start for long conversations ----------
+// Every step sends the whole conversation again. Past this many tokens Claude Code writes itself a short note and goes on with
+// that, also in the middle of a task. It does so 33,000 tokens before the end of its window, and takes no window under 100,000.
+export const FRESH_LEAST=67000;
+export const freshEnv=(env,at)=>{if(+at>=1000)env.CLAUDE_CODE_AUTO_COMPACT_WINDOW=String(Math.max(FRESH_LEAST,Math.round(+at))+33000);return env};
+export const freshOf=o=>({from:+o.compact_metadata?.pre_tokens||0,to:+o.compact_metadata?.post_tokens||0});
+
 const MODEL=/^[A-Za-z0-9][\w.:\[\]-]{0,79}$/;
 const running=new Set();
 // Small models can repeat one search or read for as long as they are let. Six times the same look or the same edit, with
@@ -159,7 +166,8 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   // The limit pauses Claude before its next step. Codex cannot be asked in the middle of a reply.
   const limit=b.provider==='claude'&&!local&&may&&+b.limit>=1000?+b.limit:0;
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit}:null;
-  let keep=session(!!old),p;const begin=()=>spawn(exe,extraArgs(b.provider,b.model,local,b.role,pictures,may,b.effort,keep),{cwd,env,windowsHide:true});
+  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,b.effort,keep);if(b.provider==='codex'&&+b.fresh>=1000)l.splice(l.lastIndexOf('-m'),0,'-c','model_auto_compact_token_limit='+Math.round(+b.fresh));return l};
+  const begin=()=>spawn(exe,args(),{cwd,env,windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
   running.add(p);if(keep)using.add(keep.id);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
@@ -201,6 +209,9 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(live&&o.type==='result')p.stdin.end();
     if(keep&&(o.type==='thread.started'||o.type==='system'&&o.subtype==='init')){const id=o.thread_id||o.session_id;if(/^[0-9a-f-]{36}$/i.test(id||'')){using.delete(keep.id);using.add(keep.id=id);send({session:id})}}
     count(o);
+    if(o.type==='system'&&o.subtype==='status'&&o.status==='compacting')send({note:'Making a fresh start…'});
+    if(o.type==='system'&&o.subtype==='compact_boundary')send({fresh:freshOf(o)});
+    else if(o.type==='item.completed'&&/^context_?compaction$/i.test(o.item?.type||''))send({fresh:{}});
     // Writing a long edit takes a while. Say so, or it looks as if nothing happens.
     if(o.event?.type==='content_block_start')making=o.event.content_block?.type==='tool_use'?String(o.event.content_block.name).slice(0,30):'';
     if(making&&(o.event?.type==='content_block_start'||o.event?.delta?.type==='input_json_delta'&&Date.now()-beat>1500)){beat=Date.now();send({making})}

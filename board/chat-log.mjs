@@ -41,6 +41,7 @@ const extra = m => ({
   ...(typeof m.think === 'string' && m.think ? { think: m.think.slice(-12000), ...(+m.thinkEnd > +m.thinkMs ? { thinkMs: +m.thinkMs, thinkEnd: +m.thinkEnd } : {}) } : {}),
   ...(Array.isArray(m.thinks) && m.thinks.length ? { thinks: m.thinks.slice(-200).filter(x => x && typeof x.text === 'string' && x.text).map(x => ({ text: x.text.slice(0, 200000), after: str(x.after, 80) || '', from: +x.from || 0, to: +x.to || 0 })) } : {}),
   ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
+  ...(+m.fresh?.n > 0 ? { fresh: { n: Math.min(99, +m.fresh.n), from: +m.fresh.from || 0, to: +m.fresh.to || 0 } } : {}),
   ...(m.event === 'who' && Array.isArray(m.was) ? { was: m.was.slice(0, 8).filter(Boolean).map(x => ({ id: str(x.id, 260), label: str(x.label, 80) })) } : {}),
   ...(Array.isArray(m.shots) ? { shots: m.shots.slice(0, 3).filter(s => s && typeof s.thumb === 'string' && s.thumb.length < 60000 && THUMB.test(s.thumb)).map(s => ({ thumb: s.thumb, ...(s.full ? { full: str(s.full, 400) } : {}) })) } : {}),
   ...(typeof m.app === 'string' && m.app ? { app: str(m.app, 400) } : {}),

@@ -14,7 +14,7 @@ import {closedCommand,codexLock,named} from './private.mjs';
 import {RISKY,createAllow} from './allow.mjs';
 import {startCore, core} from './core.mjs';
 import {parallelPlan} from './parallel.mjs';
-import {extraTurn,extraPrompt,extrasBusy,editDiff} from './extras.mjs';
+import {extraTurn,extraPrompt,extrasBusy,editDiff,freshEnv,freshOf,FRESH_LEAST} from './extras.mjs';
 import {createJobs} from './jobs.mjs';
 import {createOpencode} from './opencode.mjs';
 const jobs=createJobs();
@@ -153,6 +153,8 @@ const HIST_FILE = path.join(HERE, 'history.json');
 let saved = {}; try { saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch {}
 // One-time move from Opus 5.5 to 5.6; choosing 5.5 again afterwards sticks.
 if (!saved.opus56 && saved.claude?.model === 'claude-opus-5-5') saved.claude.model = 'claude-opus-5-6';
+// One-time move to a fresh start at 100K tokens; another size chosen afterwards sticks.
+if (!saved.fresh100) for (const k of ['codex', 'claude']) if (saved[k] && [150000, 200000].includes(saved[k].autoCompact)) saved[k].autoCompact = 100000;
 // Older builds saved the whole message object as msgId; keep only its id.
 for (const k of ['codex', 'claude']) for (const j of saved[k]?.queue || []) if (j?.msgId && typeof j.msgId === 'object') j.msgId = j.msgId.id;
 let hist = { codex: [], claude: [], commands: [] }; try { hist = Object.assign(hist, JSON.parse(fs.readFileSync(HIST_FILE, 'utf8'))); } catch {}
@@ -217,7 +219,7 @@ function mkAgent(key) {
     usage: s.usage || null, state: 'idle', stateText: 'Idle', started: 0, tokens: 0, liveModel: '',
     chatOnly: !!s.chatOnly, proc: null, queue: (s.queue || [])[0] || null, later: (s.queue || []).slice(1), paused: !!s.paused, stopping: false, lastReply: '', reply: '', limitMsg: null, errTail: '', lastErr: '',
     activity: '', turn: 0, kind: 'chat',
-    cwd: s.cwd || '', ctx: s.ctx || null, autoCompact: s.autoCompact == null || s.autoCompact === 200000 ? 150000 : s.autoCompact, carry: s.carry || '', prefaced: s.prefaced || null, prefacePending: false,
+    cwd: s.cwd || '', ctx: s.ctx || null, autoCompact: s.autoCompact == null ? 100000 : s.autoCompact, carry: s.carry || '', prefaced: s.prefaced || null, prefacePending: false,
   };
 }
 // Count a provider call once. Cached input and reasoning are subsets for Codex.
@@ -346,7 +348,7 @@ function flushState() {
     clearTimeout(saveT);saveT=null;
     const L = hist.codex.length + ',' + hist.claude.length + ',' + hist.commands.length + ',' + (hist.codex.at(-1)?.text?.length||0) + ',' + (hist.claude.at(-1)?.text?.length||0); if (L !== flushState.last) { flushState.last = L; persistHist(); }
     const keep = a => ({ __: 0, draft:a.draft, permission:a.permission==='full'?'ask':a.permission, cwd: a.cwd, prefaced: a.prefaced, model: a.model, effort: a.effort, usage: a.usage, ctx: a.ctx, autoCompact: a.autoCompact, carry: a.carry, chatOnly: !!a.chatOnly, paused: !!a.paused, queue: [a.queue, ...(a.later || [])].filter(Boolean) });
-    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, codex: keep(agents.codex), claude: keep(agents.claude), phoneOn: typeof phoneOn !== 'undefined' && phoneOn, phoneMode: typeof phoneMode !== 'undefined' ? phoneMode : 'wifi' })); } catch {}
+    try { writeAtomic(STATE_FILE, JSON.stringify({ displayName, opus56: true, fresh100: true, codex: keep(agents.codex), claude: keep(agents.claude), phoneOn: typeof phoneOn !== 'undefined' && phoneOn, phoneMode: typeof phoneMode !== 'undefined' ? phoneMode : 'wifi' })); } catch {}
 }
 
 // ---------- SSE ----------
@@ -616,6 +618,7 @@ function forceNow(a, job) {
   a.forceNext = true; a.stopping = true; emitAgent(a); stopProcess(a.proc);
 }
 
+const KEEP_NOTE = 'Keep every rule and preference the user gave, decisions and why, names, file paths, test results that matter, the current state, and everything still open.';
 const COMPACT_PROMPT = 'The user asked to compact this conversation. Write a complete handoff summary so a fresh thread can continue the work without this history: the goal, decisions made and why, files created or changed (with paths), commands and test results that matter, the current state, and open tasks or risks. Use short headings and bullets. Do not run tools or change files.';
 
 // 'Auto' effort: medium for ordinary messages, high for long ones; an explicit choice always wins.
@@ -635,11 +638,6 @@ function start(a, job, kind = 'chat', pcOnce = false) {
     if(a.queue)(a.later||=[]).unshift(a.queue); a.queue={...job,compacted:true};
     addMsg(a,{role:'note',text:'Over 250K context: summarizing, then continuing in a new chat with that summary.'});
     return start(a,{prompt:COMPACT_PROMPT,source,typed:''},'summary');
-  }
-  if (source !== 'discord' && !isCodex && kind==='chat' && a.autoCompact && a.sessionId && a.ctx?.used>=a.autoCompact && !job.compacted) {
-    if(a.queue)(a.later||=[]).unshift(a.queue); a.queue={...job,compacted:true};
-    addMsg(a,{role:'note',text:'Compacting the current session before sending the queued prompt.'});
-    return start(a,{prompt:'/compact',source,typed:''},'compact');
   }
   a.lastTyped=typed; a.lastJob={...job,kind};
   if (job.msgId) { const m = hist[a.key].find(x => x.id === job.msgId); if (m?.queued) { m.queued = false; updMsg(a, m); } }
@@ -697,6 +695,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   try {
     if (!fs.statSync(cwd).isDirectory()) throw Error('Select an existing project folder.');
     const env={...cliEnv(),MCP_TOOL_TIMEOUT:'3600000'};
+    if(!isCodex&&!policy.local)freshEnv(env,a.autoCompact); // Also in the middle of a long task. Codex gets the same number in its settings.
     if(policy.local&&!isCodex){const id=policy.local.id;delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:policy.local.base,ANTHROPIC_AUTH_TOKEN:policy.local.key,ANTHROPIC_MODEL:id,
       ANTHROPIC_DEFAULT_HAIKU_MODEL:id,ANTHROPIC_DEFAULT_SONNET_MODEL:id,ANTHROPIC_DEFAULT_OPUS_MODEL:id,CLAUDE_CODE_SUBAGENT_MODEL:id,CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(policy.local.ctx),
       CLAUDE_CODE_MAX_OUTPUT_TOKENS:'8192',ENABLE_CLAUDEAI_MCP_SERVERS:'false',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'});}
@@ -839,7 +838,7 @@ function codexDiff(changes) {
 function claudeEvent(a, o) {
   const r = a.run;
   switch (o.type) {
-    case 'system': if (o.subtype === 'init') { a.liveModel = o.model || ''; saveSession(a, o.session_id); emitAgent(a); } break;
+    case 'system': if (o.subtype === 'compact_boundary') freshNote(a, freshOf(o)); else if (o.subtype === 'init') { a.liveModel = o.model || ''; saveSession(a, o.session_id); emitAgent(a); } break;
     case 'stream_event': {
       const e = o.event || {};
       if (e.type === 'message_start') r.msgId = e.message && e.message.id;
@@ -916,8 +915,14 @@ function output(c,text) {
   if(outputs.size>80) outputs.delete(outputs.keys().next().value);
   emitLocal({t:'output',id:c.id,text:value});
 }
+// The model wrote itself a short note and carried on with that instead of the whole conversation.
+function freshNote(a, f = {}) {
+  const last = hist[a.key].at(-1); if (a.key === 'codex' && last?.fresh && Date.now() - last.time < 3000) return; // Codex may say it twice.
+  addMsg(a, { role: 'note', text: 'Fresh start. Older messages are now a short note' + (f.from && f.to ? ': ' + fmtK(f.from) + ' became ' + fmtK(f.to) + ' tokens.' : '.'), fresh: f });
+}
 function codexNotification(a, method, data) {
   const r=a.run, item=data.item||{};
+  if(method==='thread/compacted'||method==='item/completed'&&item.type==='contextCompaction')return freshNote(a);
   // The summary Codex shares, never its raw reasoning.
   if(method==='item/reasoning/summaryTextDelta')return emit({t:'think',agent:a.key,text:String(data.delta||'')});
   if(method==='item/reasoning/summaryPartAdded')return emit({t:'think',agent:a.key,text:'\n\n'});
@@ -1136,7 +1141,7 @@ function compact(a,source='desktop') {
   if (a.proc) { addMsg(a, { role: 'note', text: 'Busy. Stop it or wait before compacting.' }); return; }
   if (!a.sessionId) { addMsg(a, { role: 'note', text: 'Nothing to compact yet.' }); return; }
   addMsg(a, { role: 'note', text: a.key === 'codex' ? 'Compacting: asking Codex for a handoff summary, then starting a fresh thread.' : 'Compacting context with /compact.' });
-  start(a, {prompt:a.key === 'codex' ? COMPACT_PROMPT : '/compact',source,typed:''}, a.key === 'codex' ? 'summary' : 'compact');
+  start(a, {prompt:a.key === 'codex' ? COMPACT_PROMPT : '/compact '+KEEP_NOTE,source,typed:''}, a.key === 'codex' ? 'summary' : 'compact');
 }
 
 // Take the next queued message, unless the agent is paused (then everything stays queued).
@@ -2048,6 +2053,8 @@ const server = http.createServer(async (req, res) => {
         delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:'http://127.0.0.1:'+LOCAL_PORT,ANTHROPIC_AUTH_TOKEN:LOCAL_KEY+QUICK+(/^[a-z]{3,8}$/.test(b.effort||'')?'-'+b.effort:''),ANTHROPIC_MODEL:ls.id,ANTHROPIC_DEFAULT_HAIKU_MODEL:ls.id,ANTHROPIC_DEFAULT_SONNET_MODEL:ls.id,ANTHROPIC_DEFAULT_OPUS_MODEL:ls.id,
           CLAUDE_CODE_SUBAGENT_MODEL:ls.id,CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(ls.ctx),CLAUDE_CODE_MAX_OUTPUT_TOKENS:'8192',ENABLE_CLAUDEAI_MCP_SERVERS:'false',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'});
       }
+      // A long session that is picked up again starts with a note right away: reading all of it again costs the most.
+      b.fresh=!ls&&+b.fresh>=1000?(+b.had>60000?Math.min(+b.fresh,FRESH_LEAST):+b.fresh):0;if(b.provider==='claude'&&!ls)freshEnv(env,b.fresh);
       const folder=b.cwd?chatFolder(b.cwd,''):noFolder();
       if(!folder)return json({error:"This chat's project folder is not available."},400);
       // Builders change files, so they only run after a checkpoint that can undo them.
