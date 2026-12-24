@@ -7,12 +7,13 @@ import { claudeLock } from './private.mjs';
 let shares='',tells='';
 export const thinkArgs=()=>shares?['--thinking-display','summarized']:[];
 export function learnClaude(version){const v=/(\d+)\.(\d+)\.(\d+)/.exec(String(version||''));shares=v&&(+v[1]-2||+v[2]-1||+v[3]-330)>=0?'yes':'';tells=v&&(+v[1]-2||+v[2]-1||+v[3]-356)>=0?'yes':''}
+export const tellArgs=()=>tells?['--forward-subagent-text']:[];
 export function claudeArgs({policy,session,extra,kind,shared}) {
   // The host handles questions instead of silently denying in print mode.
   const args = ['-p','--input-format','stream-json','--output-format','stream-json',
     '--verbose','--include-partial-messages','--permission-prompts','host','--permission-prompt-tool','stdio'];
   if(!policy.local)args.push(...thinkArgs());
-  if(tells)args.push('--forward-subagent-text'); // What its subagents say, for their own chat.
+  args.push(...tellArgs()); // What its subagents say, for their own chat.
   if (session) args.push('--resume',session);
   if (policy.discord && kind==='chat') args.push('--no-session-persistence');
   if (policy.model) args.push('--model',policy.model);

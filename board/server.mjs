@@ -2120,7 +2120,7 @@ const server = http.createServer(async (req, res) => {
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
       if(b.role||!b.cwd||b.aside===true)b.tools=undefined;
       if(!b.role)b.before=['edit','ask'].includes(b.tools)?await Promise.race([ckpt.snapshot(folder,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):undefined;
-      return extraTurn(b,res,json,{share:harness.share,spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
+      return extraTurn(b,res,json,{share:{...harness.share,helper:(view,stop)=>{if(!helpers.has(view.id)){helpers.set(view.id,{view,stop});while(helpers.size>60)helpers.delete(helpers.keys().next().value)}emitLocal({t:'helper',helper:view})}},spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
     }
     // Team roles in Chats: role instructions, and checkpoints around each builder's turn.
     case '/team': {

@@ -3,7 +3,8 @@ import {trimHook,trimCommand} from './trim.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 // Each answer is its own process. With tools it can go on from its own earlier session (b.session), so it does not look everything up again.
 import {ABOUT} from './team.mjs';
-import {thinkArgs} from './providers.mjs';
+import {thinkArgs,tellArgs} from './providers.mjs';
+import {createSubs,claudeSubs} from './subs.mjs';
 import {capOf,answerNow} from './think.mjs';
 import readline from 'node:readline';
 import fs from 'node:fs';import path from 'node:path';
@@ -169,9 +170,12 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const limit=b.provider==='claude'&&!local&&may&&+b.limit>=1000?+b.limit:0;
   // Past the thinking limit Claude is stopped and goes on in the same session, with low effort and no more thinking.
   const cap=b.provider==='claude'&&!local?capOf(b.think):0;let capped=0,thought=0,mused='',usedUp=null;
+  // Subagents, when the user switched them on. Each of their steps passes the same gate as the model's own.
+  const helps=b.subs===true&&gated(b,local)&&!local&&!!share?.helper,tasks=new Map(),kids={in:0,out:0,cached:0},met=new Map();let busy=0,asked=0;
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit||!!cap}:null;
-  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(b.provider==='codex'){if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
-  const begin=()=>spawn(exe,args(),{cwd,env:capped?{...env,MAX_THINKING_TOKENS:'0'}:env,windowsHide:true});
+  let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='codex'){if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
+  // Subagents run on the model you picked, never on a costlier one it chooses by itself.
+  const begin=()=>spawn(exe,args(),{cwd,env:{...env,...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:b.model}:{})},windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
   running.add(p);if(keep)using.add(keep.id);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
@@ -181,13 +185,16 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
   const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0},skip:0});
   if(asks||meter)share.runs.set(token,run);if(asks||meter||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
-  const over=()=>{run.over=true;for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
+  const stopSub=id=>{const t=tasks.get(id);if(!t||!p.stdin.writable)return false;p.stdin.write(JSON.stringify({type:'control_request',request_id:'sub'+(++asked),request:{subtype:'stop_task',task_id:t.id}})+'\n');return true};
+  const subs=helps?createSubs(run.name,v=>{share.helper(v,()=>stopSub(v.id.slice(4)));send({sub:v})}):null;
+  const over=()=>{run.over=true;subs?.endAll('stopped');for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
   const finish=o=>{if(done)return;done=true;over();send(o);res.end()};
   async function permit(o){
     const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);
     const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Tandem.'};
-    if(q.subtype==='can_use_tool')do g=await share.gate(run,{id,tool,input});while(g.wait&&!run.over);
-    const {run_in_background,...put}=i;
+    if(helps&&/^(agent|task)$/.test(tool)){g={allow:true};i.run_in_background=false}
+    else if(q.subtype==='can_use_tool')do g=await share.gate(run,{id,tool,input});while(g.wait&&!run.over);
+    const {run_in_background,...put}=i;if(run_in_background===false)put.run_in_background=false;
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:g.allow?{behavior:'allow',updatedInput:put}:{behavior:'deny',message:g.reason||'Not allowed.'}}})+'\n');
   }
   // Every step passes here first when there is a limit.
@@ -212,7 +219,11 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   readline.createInterface({input:p.stdout}).on('line',l=>{
     let o;try{o=JSON.parse(l)}catch{return}
     if(live&&o.type==='control_request')return void (o.request?.subtype==='hook_callback'?step(o):permit(o)).catch(()=>stop());
-    if(live&&o.type==='result')p.stdin.end();
+    // Subagents in the background go on after the first answer.
+    if(o.type==='system'&&o.subtype==='background_tasks_changed'){const was=busy;busy=(o.tasks||[]).filter(t=>t.task_type==='local_agent').length;if(was&&!busy&&p.ended)p.stdin.end()}
+    if(live&&o.type==='result'){p.ended=true;if(!busy)p.stdin.end()}
+    if(subs)claudeSubs(subs,tasks,o);
+    if(o.parent_tool_use_id)return kid(o);
     if(capped===1)return;
     if(cap&&!capped&&thinks(o))return;
     if(keep&&(o.type==='thread.started'||o.type==='system'&&o.subtype==='init')){const id=o.thread_id||o.session_id;if(/^[0-9a-f-]{36}$/i.test(id||'')){using.delete(keep.id);using.add(keep.id=id);send({session:id})}}
@@ -224,9 +235,9 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     if(o.event?.type==='content_block_start')making=o.event.content_block?.type==='tool_use'?String(o.event.content_block.name).slice(0,30):'';
     if(making&&(o.event?.type==='content_block_start'||o.event?.delta?.type==='input_json_delta'&&Date.now()-beat>1500)){beat=Date.now();send({making})}
     if(o.type==='stream_event'&&o.event?.type==='message_start'&&text&&!text.endsWith('\n\n')){text+='\n\n';send({delta:'\n\n'})}
-    for(const x of extraSteps(b.provider,o)){steps++;const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
+    for(const x of extraSteps(b.provider,o)){steps++;if(subs&&/^(Agent|Task)$/.test(x.step?.tool||''))continue;const c=x.step&&o.message?.content?.find?.(c=>c?.id===x.step.id);if(c)Object.assign(x.step,editDiff(c.name,c.input,cwd));send(x);if(c&&stuck(c.name,c.input)){finish({error:STUCK});return stop()}if(x.stepDone&&failing(x.stepDone.ok)){finish({error:FAILED});return stop()}}
     const e=extraEvent(b.provider,o);if(!e)return;
-    if(e.use){if(usedUp)for(const k of ['in','out','cached'])if(e.use[k]!==undefined)e.use[k]+=usedUp[k]||0;send({use:e.use})}
+    if(e.use){if(usedUp)for(const k of ['in','out','cached'])if(e.use[k]!==undefined)e.use[k]+=usedUp[k]||0;for(const k of ['in','out','cached'])if(kids[k])e.use[k]=(e.use[k]||0)+kids[k];send({use:e.use})}
     if(!local&&(e.ctx||e.use&&run.last)){const size=Math.max(0,...Object.values(o.modelUsage||{}).map(x=>+x?.contextWindow||0));send({ctx:e.ctx||{used:run.last+(run.lastOut||0),size}})}
     if(e.think!==undefined)send({think:e.think});
     else if(e.delta){text+=e.delta;send({delta:e.delta})}
@@ -235,7 +246,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     else if(e.error)err=e.error;
   });
   p.on('close',code=>{running.delete(p);if(keep)using.delete(keep.id);
-    if(capped===1&&!done){capped=2;err='';usedUp={...run.use};if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
+    if(capped===1&&!done){capped=2;err='';usedUp={...run.use};for(const k in kids)kids[k]=0;if(keep)keep={...keep,resume:true};try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);if(keep)using.add(keep.id);return listen()}
     // The saved session is gone or cannot be used: start over with the whole conversation.
     if(!done&&keep?.resume&&!text.trim()&&!steps&&/conversation|session|thread|rollout|tool_use|not found/i.test(err)){err='';keep=session(false);try{p=begin()}catch{return finish({error:'Could not start '+b.provider+'.'})}running.add(p);using.add(keep.id);return listen()}
     clearTimeout(timer);
@@ -251,6 +262,11 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     // A saved session is ended properly, so that it can go on. Otherwise there is nothing to keep.
     if(keep&&p.stdin.writable){p.stdin.write(JSON.stringify({type:'control_request',request_id:'cap',request:{subtype:'interrupt'}})+'\n');const q=p;setTimeout(()=>{if(q.exitCode===null&&capped===1)kill(q)},6000).unref()}else kill(p);
     return true;
+  }
+  // What a subagent used counts for this reply too. A message can be told in parts, so only what is new is added.
+  function kid(o){
+    const m=o.type==='assistant'&&o.message,u=m&&m.usage;if(!u||!m.id)return;const now={in:(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0),out:u.output_tokens||0,cached:u.cache_read_input_tokens||0},was=met.get(m.id)||{in:0,out:0,cached:0};
+    for(const k of ['in','out','cached']){const more=Math.max(0,now[k]-was[k]);kids[k]+=more;run.use[k]+=more;was[k]+=more}met.set(m.id,was);send({use:{...run.use}});
   }
   // What this reply has used so far. Each step sends the conversation again, so it adds up.
   function count(o){
