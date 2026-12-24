@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';
 import {createPlus} from './plus.mjs';
+import {createCare} from './care.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -114,10 +115,11 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // Local llama.cpp models that can drive Claude Code / Codex, through the gateway in localproxy.mjs.
 const LOCAL_PORT = PORT + 3, LOCAL_KEY = crypto.randomUUID();
 startLocalProxy(LOCAL_PORT, LOCAL_KEY);
-const harness=createHarness({trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
+const harness=createHarness({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,allow:createAllow(path.join(HERE,'harness','allowed.json')),dir:path.join(HERE,'harness'),guard:path.join(HERE,'harness-guard.mjs'),exe:()=>findOmp(process.env,readCfg().omp_exe),env:cliEnv,connect,spawn,about:ABOUT,
   local:s=>({id:s.id,base:'http://127.0.0.1:'+LOCAL_PORT,key:LOCAL_KEY}),kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
+const care=createCare({here:HERE,spawn,ckpt,every:()=>harness.every(),chatLog:{list:()=>chatLog.list(),handle:b=>chatLog.handle(b)},flush:()=>flushState()});
 const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
-const opencode=createOpencode({trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
+const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
 // Claude Code saves the models it knows in ~/.claude.json, so new ones appear here by themselves. These are only the ones to start from.
@@ -793,7 +795,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
   const rule=ruleFor(title,cmd,details,agentCwd(a));
-  if (a.run.policy.source!=='discord' && (cmd&&harness.every()==='all' || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); return answer(true); }
+  if (a.run.policy.source!=='discord' && (cmd&&harness.every()==='all' || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
   const key=crypto.randomUUID(), view={key,agent:a.key,title:clean(title,150),details:clean(details,12000),cwd:agentCwd(a),source:a.run.policy.source,rule:rule.label,command:rule.id==='all-commands',cmd:!!cmd};
   const request={id,key,view,answer,rule};
   requests.set(id,request); approvalViews.set(key,view);
@@ -1885,7 +1887,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).pipe(res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/plus.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/plus.css','/care.js','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -2046,6 +2048,10 @@ const server = http.createServer(async (req, res) => {
       if(!local)return json({error:'Desktop only'},403);
       const result=chatLog.handle(b);
       return json(result,result.error?400:200);
+    }
+    case '/care': {
+      if(!local)return json({error:'Desktop only'},403);
+      return json(await care.handle(b));
     }
     case '/plus': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2583,6 +2589,8 @@ case '/turn-changes': {
       try {
         if (b.action === 'photo') return json(await tandemHub.photo(await ghStatus(b.force) || String(b.login || '')));
         if (b.action === 'check') return json(await tandemHub.check(!!b.force));
+        if (b.action === 'releases') return json(await tandemHub.releases());
+        if (b.action === 'installVersion') return json(await tandemHub.install(String(b.version || ''), true));
         if (b.action === 'install') return json(await tandemHub.install(b.version));
         return json({ error: 'Unknown action' }, 400);
       } catch (e) { return json({ error: e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'Could not reach GitHub.' : e.message }); }
@@ -2726,7 +2734,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-const uiVersion=()=>['index.html','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','plus.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
+const uiVersion=()=>['index.html','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','plus.css','care.js','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
 const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }

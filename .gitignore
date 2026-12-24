@@ -26,3 +26,4 @@ board/allow-rules.json
 board/mini-window.txt
 board.cfg
 scene/target/
+board/safety.json

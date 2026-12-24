@@ -2,7 +2,7 @@
 // everything it wants to change or run comes here first, and you say yes or no. Anything not listed is refused.
 import fs from 'node:fs';import path from 'node:path';import readline from 'node:readline';import {randomBytes} from 'node:crypto';
 import {closedCall,closed} from './private.mjs';
-export function createOpencode({trim=()=>false,exe,env,spawn,kill,about,home,share}){
+export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,spawn,kill,about,home,share}){
   const {runs,allow,inside,hidden}=share;let known={at:0,models:[]},asking=null;
   const rules=mode=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:'deny',webfetch:'ask',...(mode==='read'?{}:mode==='check'?{bash:'ask'}:{edit:'ask',bash:'ask'})};
   function open(cwd,mode){
@@ -59,7 +59,7 @@ export function createOpencode({trim=()=>false,exe,env,spawn,kill,about,home,sha
       }else if(t.kind==='fetch')ask={kind:'web',text:String(i.url||t.title||'').slice(0,500)};
       else return false;
       if(ask.kind==='web'&&allow.every()==='all')return true;
-      if(ask.kind==='command'){if(allow.covers(cwd,'',ask.text))return true;ask.always=allow.offer(cwd,ask.text)}
+      if(ask.kind==='command'){if(allow.covers(cwd,'',ask.text)){await guardRisky(cwd,ask.text,b.name);return true}ask.always=allow.offer(cwd,ask.text)}
       const id=String(t.toolCallId||randomBytes(6).toString('hex'));let done;const said=new Promise(r=>done=r),g={ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       send({ask:{id,...ask}});const v=await said;if(v==='always'&&ask.kind==='command')allow.add(cwd,'',ask.text);
       return v!=='no';

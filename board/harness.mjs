@@ -46,7 +46,7 @@ export function targets(tool,input,root){
   return {paths:out};
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
-export function createHarness({trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
+export function createHarness({guardRisky=async()=>{},trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
   const runs=new Map(),sessionEvery=new Set();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
@@ -160,7 +160,7 @@ export function createHarness({trim=()=>false,allow,dir,guard,exe,env,connect,lo
       const j=judge(run,tool,b.input);
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
-      if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){run.yes.add(id);return {allow:true}}
+      if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
       if(j.ask.kind==='command'&&(run.every||sessionEvery.has(run.chat))&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
       if(j.ask.kind==='web'&&allow.every()==='all'){run.yes.add(id);return {allow:true}}
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);

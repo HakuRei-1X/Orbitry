@@ -223,7 +223,9 @@
   }
   const ITEMS=[['prompts','Saved prompts','use again with one click',prompts],['side','Side question','not added to the chat',side],['snip','Snip and draw','show a part of your screen',snip],['later','Send later','at a time you choose',sendLater],['todo','To-do','',todos],['rules','Pinned rules','sent with every message',rules],['compare','Compare answers','side by side',compare],['auto','Pick a model for me','fits what you typed',pickForMe],['search','Search every chat','',()=>search()],['saver','Tokens saved','',saver],['set','Chat helpers','notifications, limits, game mode',settings]];
   function menu(anchor){const t=cur();if(!t)return;const n=(t.todos||[]).filter(x=>!x.done).length,h={todo:n?n+' open':'things to do from this chat',rules:t.rules?.length?t.rules.length+' pinned':'sent with every message',later:t.later?.length?t.later.length+' waiting':'at a time you choose'};
-    K().openMenu(anchor,{wide:true,items:[...ITEMS,...(window.tandemPlus.more||[])].map(([id,label,hint])=>({id,label,hint:h[id]??hint})),done:x=>[...ITEMS,...(window.tandemPlus.more||[])].find(i=>i[0]===x.id)[3](t)})}
+    const sub=(list,back)=>K().openMenu(anchor,{wide:true,items:list.map(([id,label,hint])=>({id,label,hint:h[id]??hint})),done:x=>list.find(i=>i[0]===x.id)[3](t)}),groups=window.tandemPlus.groups;
+    // The menu closes itself after a click, so the next one opens right after.
+    sub([...ITEMS,...groups.filter(g=>g.items.length).map(g=>[g.id,g.label+' ›',g.hint,()=>setTimeout(()=>sub(g.items),0)])])}
   const COMMANDS={'/btw':(t,a)=>side(t,a),'/pin':(t,a)=>a?pin(t,a):rules(t),'/todo':(t,a)=>{if(a){todo(t,a);toast('Added.')}else todos(t)},'/find':(t,a)=>search(a),'/prompts':()=>prompts(),'/later':t=>sendLater(t),'/snip':()=>snip(),'/compare':t=>compare(t)};
   const command=(t,cmd,arg)=>{const f=COMMANDS[cmd];if(!f)return false;f(t,arg);return true};
   setInterval(()=>{
@@ -234,5 +236,5 @@
       if(m.streaming&&!m.asks?.length&&Date.now()-(m.heard||m.time)>300000&&!told.has(m.id)){told.add(m.id);const text=m.label+' has been silent for 5 minutes. Press Stop, then Retry, if it does not go on.';document.hasFocus()?toast(text):tell(t.name+' may be stuck',text)}
     }
   },15000);
-  window.tandemPlus={buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,more:[],COMMANDS};
+  window.tandemPlus={buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,groups:[{id:'gProject',label:'Project',hint:'apps, copies, timeline, sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'safety, backup, check-up',items:[]}],COMMANDS};
 })();

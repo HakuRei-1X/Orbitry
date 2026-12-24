@@ -29,14 +29,21 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
     }
     last=info;at=Date.now();return info;
   }
+  // Every version the owner published, also test versions, to choose from by hand.
+  async function all(){
+    const r=await ask('https://api.github.com/repos/'+repo+'/releases?per_page=20');if(!r.ok)throw Error(r.status===403||r.status===429?'GitHub is busy. Try again later.':'GitHub answered '+r.status+'.');
+    const owner=repo.split('/')[0].toLowerCase(),mine=x=>String(x?.login||'').toLowerCase()===owner;
+    return (await r.json()).map(j=>{const a=(j.assets||[]).find(x=>x.name==='TandemSetup.exe'),latest=String(j.tag_name||'').replace(/^v/,'');return !j.draft&&a&&VERSION.test(latest)&&mine(j.author)&&mine(a.uploader)?{latest,test:!!j.prerelease,time:Date.parse(j.published_at),newer:newer(latest,version),asset:{url:a.browser_download_url,digest:a.digest||'',size:a.size}}:null}).filter(Boolean);
+  }
+  const releases=async()=>({version,source,list:(await all()).map(x=>({version:x.latest,test:x.test,time:x.time,newer:x.newer}))});
   const about=i=>({version:i.version,latest:i.latest,newer:i.newer,source:i.source,notes:i.notes,repo:i.repo});
   // Runs only when the user agrees to this exact version. Nothing calls it on a timer.
-  async function install(agreed){
+  async function install(agreed,any=false){
     if(source)throw Error('This is the folder Tandem is built from, so it does not update itself.');
     if(busy)throw Error('The update is already downloading.');
     busy=true;let file='';
     try{
-      const i=await check(true);if(!i.newer)throw Error('Tandem is up to date.');
+      const i=any?(await all()).find(x=>x.latest===agreed):await check(true);if(!i)throw Error('That version is not on GitHub.');if(!any&&!i.newer)throw Error('Tandem is up to date.');
       if(agreed!==i.latest)throw Error('A different version is on GitHub now. Check for updates again.');
       const want=/^sha256:([\da-f]{64})$/i.exec(i.asset.digest)?.[1].toLowerCase();
       if(!want||!i.asset.url.startsWith('https://github.com/'+repo+'/releases/download/')||i.asset.size>MAX)throw Error('This release cannot be verified, so it was not installed.');
@@ -53,5 +60,5 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
       return {ok:true,version:i.latest};
     }catch(e){if(file)fs.rmSync(path.dirname(file),{recursive:true,force:true});throw e}finally{busy=false}
   }
-  return {photo,check:async f=>about(await check(f)),install};
+  return {photo,releases,check:async f=>about(await check(f)),install};
 }
