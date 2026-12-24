@@ -16,7 +16,10 @@
   const agentMember=k=>({id:'agent:'+k,kind:'agent',provider:k,model:k,label:NAMES[k]});
   // Profiles are members too: own id, and their card and instructions go with every turn.
   const P=window.tandemProfiles,profileMember=p=>({id:'p:'+p.id,kind:p.kind,provider:p.provider,model:p.model,label:p.name});
-  const persona=(mem,text)=>{const p=P.get(mem.id);return (p?.card?P.cardText(p.card,p.name):'')+(p?.instructions?'[Your profile: '+p.name+']\n'+p.instructions+'\n[End of profile]\n\n':mem.job?'[Your role in this chat, set by the user]\n'+mem.job+'\n[End of role]\n\n':'')+text};
+  const profileText=p=>(p?.card?P.cardText(p.card,p.name):'')+(p?.instructions?'[Your profile: '+p.name+']\n'+p.instructions+'\n[End of profile]\n\n':'');
+  const persona=(mem,text)=>{const p=P.get(mem.id);return profileText(p)+(p?.instructions?'':mem.job?'[Your role in this chat, set by the user]\n'+mem.job+'\n[End of role]\n\n':'')+text};
+  // Team work buries the card under tasks: a last reminder names who is answering.
+  const VOICE=mem=>'\n\n[You are '+mem.label+', not a neutral assistant. Write this answer and every report in the voice of the card above, even while working. The task stays exactly as asked; the character is how you say it.]';
   const isLocalAgent=m=>m.kind!=='agent'&&String(m.model).startsWith('local:');
 
   // ---------- saving: a small cache in localStorage, every message on disk via /chat-log ----------
@@ -1227,6 +1230,9 @@
     while(i>0&&(left-=all[i-1].text.length+20)>=0)i--;return all.slice(Math.min(i,Math.max(0,all.length-1)));
   }
   async function turn(t,mem,text,r,m,extra){
+    // Only team roles get the reminder; steer and retry turns keep the one they already have.
+    const pr=P.get(mem.id);
+    if(extra?.role&&(pr?.card||pr?.instructions)&&!text.includes(VOICE(mem)))text+=VOICE(mem);
     let j=null;
     if(r.live){
       const k=[mem.id,mark(text),extra?.step?.id||'',extra?.task?.n||''].join('|'),n=r.count[k]=(r.count[k]||0)+1;j=r.live.turns.find(x=>x.k===k&&x.n===n);
@@ -1339,7 +1345,7 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,text:persona(mem,roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,text:persona(mem,roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
