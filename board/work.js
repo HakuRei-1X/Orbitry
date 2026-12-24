@@ -1,6 +1,6 @@
 'use strict';
 // Bigger tools around a project: comments on changes, editing files, branching, reviews, extra folders, instructions, terminal,
-// separate copies, pull requests, connectors, reading aloud, pictures and a small pet. Nothing here runs until it is opened.
+// separate copies, pull requests, connectors, reading aloud and pictures. Nothing here runs until it is opened.
 (()=>{
   const P=window.tandemPlus,{el,btn,dialog,oneLine}=P,T=()=>window.tandemTabs,K=()=>T().kit,cur=()=>T().find(T().active),Pg=window.tandemPage,Q=(s,r=document)=>r.querySelector(s),page=Q('#tabPage');
   const ask=async(url,b)=>{try{const r=await post(url,b);return await r.json()}catch{return {error:'Tandem did not answer.'}}},work=(kind,action,b={})=>ask('/work',{kind,action,cwd:cur()?.cwd||'',...b}),desk=b=>ask('/desk',b),base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||p;
@@ -198,23 +198,7 @@
     f.onsubmit=e=>{e.preventDefault();if(!i.value.trim())return i.focus();const [id,...r]=m.value.split('|');localStorage.tandemPicModel=m.value;busy(go,async()=>{go.textContent='Drawing…';const p=await ask('/picture',{action:'make',cwd:t?.cwd||'',id,model:r.join('|'),prompt:i.value});go.textContent='Make it';if(p.error)return toast(p.error);const g=el('figure','wkPic'),im=new Image();im.src=p.src;im.alt=oneLine(i.value);const x=el('div','plBar');x.append(btn('Add to the message',()=>{T().attach({files:[p.path]});shut(s)}),btn('Show in folder',()=>desk({action:'reveal',path:p.path})));g.append(im,x);out.prepend(g)})};
   }
 
-  // ---------- pets ----------
-  const PETS={
-    cat:['Cat','#f0a35e','#3a2416',['..a..a..........','..aa.aa.......a.','..aaaaaa......a.','..aeaaea.....aa.','..aaaaaaaaaaaa..','...aabaaaaaaaa..','....aaaaaaaaaa..','....aaaaaaaaaa..']],
-    dog:['Dog','#c69a6d','#2b1d12',['................','.bb..bb.......a.','.bbaaabb.....aa.','.baeaaeb....aa..','..aaaaaaaaaaaa..','..aabbaaaaaaaa..','....aaaaaaaaaa..','....aaaaaaaaaa..']],
-    duck:['Duck','#f4d35e','#d9822b',['...aaaa.........','..aaaaaa........','..aeaaaa........','bbbaaaaa......a.','...aaaaaaaaaaaa.','...aaaaaaaaaaa..','...aaaaaaaaaaa..','....aaaaaaaaa...']],
-    slime:['Slime','#7fcf8a','#1d3b24',['................','.....aaaaaa.....','...aaaaaaaaaa...','..aaaaaaaaaaaa..','..aaaeaaaaeaaa..','.aaaaaaaaaaaaaa.','.aaaaabbbbaaaaa.','.aaaaaaaaaaaaaa.']]};
-  const LEGS=[['....b.b....b.b..','................'],['...b...b..b...b.','................'],['....b.b....b.b..','................']];let pet=null;
-  function setPet(k){
-    clearInterval(pet?.t);pet?.box.remove();pet=null;if(!PETS[k])return;const [name,a,b,art]=PETS[k],box=el('button','wkPet'),c=el('canvas');box.type='button';box.title=name;box.setAttribute('aria-label',name);c.width=16;c.height=10;box.append(c);const g=c.getContext('2d');let n=0,x=24,way=1,was='',hop=0,shown='';
-    const draw=mood=>{const f=mood==='walk'?n%2+1:0,sig=mood+f+(mood==='idle'&&n%8===0)+way;if(sig===shown)return;shown=sig;g.clearRect(0,0,16,10);const rows=[...art,...(k==='slime'?[]:LEGS[f])];rows.forEach((r,y)=>[...r].forEach((p,i)=>{if(p==='.')return;const shut=p==='e'&&(mood==='sleep'||mood==='idle'&&n%8===0);g.fillStyle=p==='e'?shut?b:'#101014':p==='b'?b:a;g.fillRect(i,shut?y+.5:y,1,shut?.5:1)}))};
-    // It walks while a model works, waves when you are needed, and sleeps when nothing happens.
-    const step=()=>{if(document.hidden||!box.isConnected)return;n++;const t=cur(),work=t&&K().runs.has(t.id),need=t?.msgs.some(m=>m.asks?.length),mood=need?'call':work?'walk':n-hop<120?'idle':'sleep';if(mood!=='sleep'&&mood!=='idle')hop=n;if(was==='walk'&&!work)box.animate([{translate:'0 0'},{translate:'0 -10px'},{translate:'0 0'}],{duration:260,iterations:2});if(mood==='call'&&n%6===0)box.animate([{translate:'0 0'},{translate:'0 -8px'},{translate:'0 0'}],{duration:300});was=mood;
-      if(mood==='walk'&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const most=box.parentElement.clientWidth-70;x+=way*6;if(x>most||x<16){way=-way;x=Math.max(16,Math.min(most,x))}box.style.left=x+'px';c.style.transform=way>0?'scaleX(-1)':''}box.classList.toggle('zz',mood==='sleep');draw(mood)};
-    box.onclick=()=>{hop=n;box.animate([{translate:'0 0'},{translate:'0 -12px'},{translate:'0 0'}],{duration:280,iterations:2})};box.style.left=x+'px';Q('.cxComposer',page).append(box);pet={box,t:setInterval(step,350)};step();
-  }
-  function pets(){const s=dialog('Pet');s.append(el('p','plNote','A small friend on the message box. It walks while a model works, hops when a reply is done and sleeps when nothing happens.'));const now=()=>localStorage.tandemPet||'',b=el('div','plBar wkPets');for(const [k,n] of [['','None'],...Object.entries(PETS).map(([k,v])=>[k,v[0]])]){const x=btn(n,()=>{localStorage.tandemPet=k;setPet(k);[...b.children].forEach(c=>c.setAttribute('aria-pressed',String(c===x)))});x.setAttribute('aria-pressed',String(now()===k));b.append(x)}s.append(b)}
-  if(localStorage.tandemPet)setTimeout(()=>setPet(localStorage.tandemPet),1500);
+  localStorage.removeItem('tandemPet');
 
   // ---------- a chat in its own small window ----------
   const pop={id:'',on:false,at:0,sig:''};let line=null;
@@ -230,7 +214,7 @@
   }
 
   P.items0.push(['pop','Small window','this chat, on top of other apps',t=>popout(t),'This chat'],['term','Terminal','PowerShell in this project',t=>terminal(t),'This project'],['files','Files','look at and change files',()=>edit(),'This project'],['review','Review my changes','findings with a Fix button',review,'This project'],['copies','Separate copies','try something without risk',copies,'This project'],['pr','Pull request','make one, see its checks',pr,'This project'],
-    ['picture','Make a picture','with a connected AI',picture,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings'],['pet','Pet','a small friend on the message box',pets,'Settings']);
+    ['picture','Make a picture','with a connected AI',picture,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings']);
   window.tandemKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()],['talk','Speak instead of typing','Ctrl+Shift+H',dictate]);
-  window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,pets,setPet,read,term};
+  window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,read,term};
 })();
