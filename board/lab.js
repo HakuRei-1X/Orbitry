@@ -156,5 +156,5 @@
   }
 
   Object.assign(P,{map:mapFor,lab:{arena,show,saver,savedBy,builder,map,hunter}});
-  P.groups[0].items.splice(2,0,['arena','Arena','several models, same job, you pick',arena],['build','App builder','click a part and change it',t=>builder(t)],['hunt','Bug Hunter','tries to break your page',hunter],['map','Project map','what is where and what uses it',map],['saver2','Saver','local model first, stronger one when stuck',saver]);
+  P.top.push(['arena','Arena','several models, same job, you pick',arena],['build','App builder','click a part and change it',t=>builder(t)],['hunt','Bug Hunter','tries to break your page',hunter],['map','Project map','what is where and what uses it',map],['saver2','Saver','local model first, stronger one when stuck',saver]);
 })();
