@@ -24,6 +24,9 @@
 .tnSet textarea,.tnTask input{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--line2);border-radius:var(--r,4px);background:#0000002e;color:inherit;font:13px/1.45 var(--sans);resize:vertical}
 .tnTasks{display:grid;gap:8px;width:100%}.tnTask{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:5px;align-items:center;padding:7px;border:1px solid var(--line);border-radius:2px}.tnTask>select,.tnTask>.pk{justify-self:start;max-width:100%}.tnTask>input:last-child{grid-column:1/-1}
 .tnNode :is(button,input,textarea,summary,select):focus-visible{outline:2px solid #fff;outline-offset:1px}
+.tnSet .tnGrip{display:inline-grid;place-items:center;flex:none;width:18px;height:24px;margin-left:-4px;padding:0;border-color:transparent;color:var(--dim);cursor:grab;touch-action:none}.tnGrip svg{width:10px;height:16px}.tnSet .tnGrip:hover{color:var(--fg)}
+.tnSorting>.tnNode{transition:transform .14s ease-out}.tnSorting>.tnNode.tnDrag{z-index:5;transition:none;background:var(--paper,#18181b);box-shadow:0 0 0 1px var(--line2),0 8px 22px #0008;will-change:transform}.tnSorting .tnGrip{cursor:grabbing}.tnSorting>.tnNode::before{opacity:.35}
+html.still .tnSorting>.tnNode{transition:none}
 .tnKids .tvSumCard{margin:0;padding:0}.tnNode [hidden]{display:none!important}
 /* How full a model's context is: a small circle on every model. */
 .cxRing{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;padding:0!important;border:0!important;border-radius:var(--r,4px);background:none;color:rgb(var(--acc));cursor:pointer}

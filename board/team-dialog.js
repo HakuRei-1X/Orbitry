@@ -30,6 +30,39 @@
     sig=JSON.stringify(sig);if(n.sig===sig)return;if(down&&n.set.firstChild){later=n.again;return}const f=document.activeElement;if(n.set.contains(f)&&f.matches('input:not([type=checkbox]),textarea,select')&&f.type!=='button'&&!n.done){n.late=true;f.addEventListener('blur',()=>setTimeout(()=>{n.sig='';n.again?.()}),{once:true});return}
     n.sig=sig;n.set.replaceChildren(...fill().filter(Boolean));if(typeof Picks!=='undefined')Picks.sync(n.set);
   }
+  // Drag a role by its handle, or move it with the arrow keys. The place decides when it works. Planning stays before the
+  // workers and checking after them, so those can only move past the roles in between.
+  const RANK={planner:0,builder:1,auditor:2};
+  function fits(keys){const c=keys.filter(k=>k in RANK);return c.every((k,i)=>!i||RANK[c[i-1]]<RANK[k])}
+  const GRIP='<svg viewBox="0 0 10 16" aria-hidden="true"><path d="M2 3h2v2H2zM6 3h2v2H6zM2 7h2v2H2zM6 7h2v2H6zM2 11h2v2H2zM6 11h2v2H6z" fill="currentColor"/></svg>';
+  const moved=(keys,from,to)=>{const l=[...keys],[k]=l.splice(from,1);l.splice(to,0,k);return l};
+  function grip(b,key,label,E){
+    const g=btn('tnGrip','',()=>{},'Drag to move '+label+', or use the up and down arrow keys');g.innerHTML=GRIP;
+    g.onkeydown=e=>{const d=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(!d)return;e.preventDefault();const keys=b.roles,i=keys.indexOf(key),to=i+d;if(to<0||to>=keys.length)return;const l=moved(keys,i,to);if(!fits(l))return toast(CORE_STAY);E.order(l);setTimeout(()=>b.tree.get(key)?.querySelector('.tnGrip')?.focus())};
+    g.onpointerdown=e=>{if(e.button)return;e.preventDefault();drag(b,key,E,g,e)};
+    return g;
+  }
+  const CORE_STAY='Planning comes before the workers, and checking after them.';
+  function drag(b,key,E,g,e){
+    const keys=[...b.roles],from=keys.indexOf(key),nodes=keys.map(k=>b.tree.get(k)),me=nodes[from];if(from<0||nodes.some(n=>!n?.isConnected))return;
+    let box=me.parentElement;while(box&&!(box.scrollHeight>box.clientHeight+1&&/auto|scroll/.test(getComputedStyle(box).overflowY)))box=box.parentElement;
+    const s0=box?.scrollTop||0,rects=nodes.map(n=>n.getBoundingClientRect()),h=rects[from].height,mids=rects.map(r=>r.top+Math.min(r.height/2,60)),y0=e.clientY;let y=y0,to=from,raf=0,on=false,gone=false;
+    g.setPointerCapture(e.pointerId);
+    const step=()=>{
+      raf=0;if(gone)return;if(!on){if(Math.abs(y-y0)<4)return;on=true;me.classList.add('tnDrag');me.parentElement.classList.add('tnSorting')}
+      let more=false;if(box){const r=box.getBoundingClientRect(),v=y<r.top+40?-10:y>r.bottom-40?10:0,was=box.scrollTop;if(v){box.scrollTop+=v;more=box.scrollTop!==was}}
+      const by=y-y0+(box?box.scrollTop-s0:0),at=y0+by;me.style.transform='translateY('+by+'px)';
+      let n=0;for(let i=0;i<mids.length;i++)if(i!==from&&at>mids[i])n++;
+      // The nearest place that is allowed.
+      while(n!==from&&!fits(moved(keys,from,n)))n+=n>from?-1:1;
+      if(n!==to){to=n;nodes.forEach((x,i)=>{if(i!==from)x.style.transform=i>from&&i<=to?'translateY('+-h+'px)':i<from&&i>=to?'translateY('+h+'px)':''})}
+      if(more)raf=requestAnimationFrame(step);
+    };
+    const end=save=>{if(gone)return;gone=true;cancelAnimationFrame(raf);g.onpointermove=g.onpointerup=g.onpointercancel=g.onlostpointercapture=null;removeEventListener('keydown',esc,true);
+      me.parentElement?.classList.remove('tnSorting');me.classList.remove('tnDrag');for(const x of nodes)x.style.transform='';if(save&&on&&to!==from)E.order(moved(keys,from,to))};
+    const esc=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();end(false)}};addEventListener('keydown',esc,true);
+    g.onpointermove=ev=>{y=ev.clientY;raf||=requestAnimationFrame(step)};g.onpointerup=ev=>{y=ev.clientY;cancelAnimationFrame(raf);step();end(true)};g.onpointercancel=g.onlostpointercapture=()=>end(false);
+  }
   const kids=(n,list)=>{list=list.filter(Boolean);for(const c of [...n.kids.children])if(!list.includes(c))c.remove();list.forEach((c,i)=>{if(n.kids.children[i]!==c)n.kids.insertBefore(c,n.kids.children[i]||null)})};
   function who(E,m,lock,pick,drop){
     const w=el('span','tnWho'),p=btn('tnPick','',pick,'Choose who does this');p.disabled=lock;p.innerHTML=(m?E.badge(m):'')+'<span></span>'+DOWN;p.querySelector('span:not(.aiBadge)').textContent=m?.label||'Choose a model';w.append(p);
@@ -91,20 +124,20 @@
     const step=s=>use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>{
       const at=pickBox(s.when,WHEN,v=>E.step(s.id,{when:v}),'When '+s.name+' works');at.disabled=lock;
       const x=btn('tnX','',()=>E.step(s.id,null),'Remove '+s.name);x.innerHTML=X;x.disabled=lock;const files=check(!!s.edit,'May change files',v=>E.step(s.id,{edit:v}));files.firstChild.disabled=lock;
-      return [row(name(s.name,'Helper',v=>E.step(s.id,{name:v||'Helper'}),lock),x),row(who(E,by(s.who),lock,a=>E.pick(a,[s.who],c=>E.step(s.id,{who:c.id},c))),at),
+      return [row(grip(b,'s:'+s.id,s.name,E),name(s.name,'Helper',v=>E.step(s.id,{name:v||'Helper'}),lock),x),row(who(E,by(s.who),lock,a=>E.pick(a,[s.who],c=>E.step(s.id,{who:c.id},c))),at),
         fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text||'','What should '+s.name+' do?',v=>E.step(s.id,{text:v}),s.name+' instructions');a.disabled=lock;box.append(a,files);return box}),skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],lock),memoryFold(n,E,t,'s:'+s.id,s.name,lock)];
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
     if(team){
       const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,kit(k)],n=>{
         const x=btn('tnX','',()=>E.team(v=>{(v.no||={})[k]=true;v[k]=''}),'Remove '+(names[k]||label));x.innerHTML=X;x.disabled=lock;
-        return [row(name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock),memoryFold(n,E,t,k,names[k]||label,lock)];
+        return [row(grip(b,k,names[k]||label,E),name(names[k],label,v=>E.team(o=>{(o.names||={})[k]=v}),lock),x),el('p','',does),row(who(E,m,lock,a=>E.pick(a,[team[k]],c=>E.team(v=>{v[k]=c.id},c)))),extra(),instructions(n,E,k,names[k]||label,lock),skillsFold(n,E,k,team.skills?.[k]||[],lock),memoryFold(n,E,t,k,names[k]||label,lock)];
       },parts.cards.get(k)||[])};
       steps('plan');
       if(!no.planner)core('planner',()=>{const c=check(team.approve!==false,'Show me the plan before building',v=>E.team(o=>{o.approve=v}));c.firstChild.disabled=lock;return c});
       steps('build');
       const crew=team.builders.map(by);
-      use('builder',[names.builder,crew.map(P),team.tasks,!!texts,crew.map(m=>m&&kit('w:'+m.id))],n=>[row(name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
+      use('builder',[names.builder,crew.map(P),team.tasks,!!texts,crew.map(m=>m&&kit('w:'+m.id))],n=>[row(grip(b,'builder',names.builder||'Workers',E),name(names.builder,crew.length>1?'Workers':'Worker',v=>E.team(o=>{(o.names||={}).builder=v}),lock)),el('p','',CORE.builder[1]),
         ...crew.map((m,i)=>row(who(E,m,lock,a=>E.pick(a,team.builders,c=>E.team(v=>{E.moveKit(v,'w:'+v.builders[i],'w:'+c.id);v.builders[i]=c.id},c)),crew.length>1&&(()=>E.team(v=>{v.builders.splice(i,1)}))))),
         crew.length<4&&(()=>{const a=btn('tnAdd','+ Add worker',a=>E.addWorker(a));a.disabled=lock;return a})(),
         tasks(n,E,t,crew.filter(Boolean),lock,busy),instructions(n,E,'builder',names.builder||'Workers',lock),...crew.filter(Boolean).flatMap(m=>{const one=crew.length>1?m.label:'',k='w:'+m.id;return [skillsFold(n,E,k,team.skills?.[k]||[],lock,one),memoryFold(n,E,t,k,m.label,lock,one)]})],[parts.kan,...(parts.cards.get('builder')||[])]);
@@ -123,6 +156,7 @@
         fold(n,'text','Instructions',()=>{const box=el('div','tnText'),a=area(s.text,'',v=>E.setSum({text:v}),'Summary instructions'),r=btn('tnSmall','Reset',()=>E.setSum({text:''}));r.disabled=!s.custom;box.append(a,row(el('small','','Used in every chat.'),r));return box}),
         row(btn('tnSmall','Skill from this work',()=>E.skillWork(),'Write a SKILL.md from what this chat just did'))];
     },[parts.sum]);
+    b.roles=out.map(n=>n.dataset.node).filter(k=>k in RANK||k.startsWith('s:'));
     for(const k of b.tree.keys())if(!out.some(n=>n.dataset.node===k))b.tree.delete(k);
     return out;
   }

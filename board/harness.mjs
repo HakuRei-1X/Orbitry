@@ -125,13 +125,14 @@ export function createHarness({guardRisky=async()=>{},trim=()=>false,allow,dir,g
     if(need==='edit'&&run.mode==='check')return {no:'Your job here is to check, not to change files. Say what should change instead.'};
     const t=targets(tool,input,run.cwd);if(t.no)return t;
     if(['read','grep'].includes(tool)&&run.keep&&t.paths?.length&&t.paths.every(p=>inside(run.keep,p)))return {ok:true}; // Its own long output, kept by trim.mjs.
+    if(run.scratch&&need!=='run'&&run.mode!=='read'&&t.paths?.length&&t.paths.every(p=>inside(run.scratch,p)))return {ok:true}; // Its own temporary files.
     if(t.web&&nda.find(run.cwd))return {no:'This project is under NDA, so the web is off here. Go on without it.'};
     if(need==='run'&&nda.find(run.cwd)&&SENDS.test(String(input.command||'')))return {no:'This project is under NDA, so commands that go online are refused. Do not try another way.'};
     if(t.web)return {ask:{kind:'web',text:t.web}};
     if(need==='run'){const no=closedCommand(input.command,{cwd:run.cwd});if(no)return {no}}
     for(const p of t.paths){const no=closed(p,{cwd:run.cwd,search:['grep','glob'].includes(tool),strict:true});if(no)return {no}}
     for(const p of t.paths){
-      if(!inside(run.cwd,p))return {no:'That is outside the project folder ('+run.cwd+'). Stay inside it.'};
+      if(!inside(run.cwd,p))return {no:'That is outside the project folder ('+run.cwd+'). Stay inside it.'+(run.scratch?' For temporary files use '+run.scratch.replace(/\\/g,'/')+', which you can open. Copy it there with a command if you need it.':'')};
       if(need==='edit'&&HIDDEN.test(real(p).slice(real(run.cwd).length)))return {no:'Tandem does not let models change that folder.'};
     }
     if(need==='run')return {ask:{kind:'command',text:input.command,where:t.paths[0]?path.relative(run.cwd,t.paths[0]):''}};

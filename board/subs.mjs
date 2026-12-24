@@ -63,3 +63,23 @@ export function codexSubs(subs,turns,method,x,child=''){
   const what=i.type==='commandExecution'?['Run',i.command]:i.type==='fileChange'?['Edit',(i.changes||[]).map(c=>c.path).join(', ')]:i.type==='webSearch'?['Web search',i.query]:i.type==='mcpToolCall'?['Tool',i.tool]:null;
   if(what)subs.step(child,{id:i.id,tool:what[0],text:what[1],...(done?{ok:!['failed','declined'].includes(i.status)&&!(i.exitCode>0)}:{})});
 }
+// Claude can leave a long command or a subagent running, end its answer, and is woken when that is done. Its input has to stay
+// open until then, or every tool it uses afterwards fails. Something that never ends, such as a dev server, is not waited for.
+const SERVES=/\b(http\.server|http-server|live-server|serve|vite|nodemon|uvicorn|gunicorn|flask run|next dev|ng serve|rails s(erver)?|tail -f)\b|--watch\b|\b(npm|pnpm|yarn|bun)( run)? (dev|start|serve|preview|watch)\b/i;
+export const SHELL_MS=120000; // The longest a command may hold up the answer. After that it goes on in the background.
+export const shellEnv={BASH_DEFAULT_TIMEOUT_MS:String(SHELL_MS),BASH_MAX_TIMEOUT_MS:String(SHELL_MS)};
+export const SLEEPS='Do not wait with sleep: your command is still running and you are told when it finishes. Do other work now, or end your turn.';
+export function holdOpen(close,{most=30*60000,wake=15000}={}){
+  let over=false,closed=false,list=[],timer=null;const said=new Map(),runs=new Map();
+  const end=()=>{clearTimeout(timer);timer=null;if(!closed){closed=true;close()}},after=ms=>{clearTimeout(timer);timer=setTimeout(end,ms);timer.unref?.()};
+  const shells=()=>list.filter(t=>t.task_type==='local_bash'&&!SERVES.test(runs.get(t.task_id)||'')),agents=()=>list.filter(t=>t.task_type==='local_agent');
+  return {end,shells:()=>shells().length,get waiting(){return over&&!closed},
+    line(o){
+      const main=!o.parent_tool_use_id;
+      if(o.type==='assistant')for(const c of Array.isArray(o.message?.content)?o.message.content:[])if(c.type==='tool_use'&&c.input?.command)said.set(c.id,String(c.input.command));
+      if(main&&over&&(o.type==='assistant'||o.type==='stream_event')){over=false;clearTimeout(timer);timer=null} // Woken: a new answer began.
+      if(o.type==='system'&&o.subtype==='task_started')runs.set(o.task_id,said.get(o.tool_use_id)||'');
+      if(o.type==='system'&&o.subtype==='background_tasks_changed'){const was=shells().length+agents().length;list=o.tasks||[];if(over&&was&&!shells().length&&!agents().length)after(wake)}
+      if(o.type==='result'){over=true;if(agents().length)clearTimeout(timer);else if(shells().length)after(most);else end()}
+    }};
+}

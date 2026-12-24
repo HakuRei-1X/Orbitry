@@ -35,7 +35,7 @@ const hidden = o => Object.assign({ windowsHide: true }, o || {});
 const spawn = (c, a, o) => cp.spawn(c, a, hidden(o)), spawnSync = (c, a, o) => cp.spawnSync(c, a, hidden(o));
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { createSubs, claudeSubs, codexSubs } from './subs.mjs';
+import { createSubs, claudeSubs, codexSubs ,shellEnv} from './subs.mjs';
 import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';
 import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
@@ -714,7 +714,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   try {
     if (!fs.statSync(cwd).isDirectory()) throw Error('Select an existing project folder.');
     {const no=policy.discord&&nda.find(cwd)?'This project is under NDA, so it cannot be used from Discord.':nda.refuse(cwd,policy.local&&!isCodex?'local':a.key,policy.local?.id);if(no)throw Error(no)}
-    const env={...cliEnv(),MCP_TOOL_TIMEOUT:'3600000'};
+    const env={...cliEnv(),MCP_TOOL_TIMEOUT:'3600000',...shellEnv};
     if(!isCodex&&!policy.local)freshEnv(env,a.autoCompact); // Also in the middle of a long task. Codex gets the same number in its settings.
     if(policy.local&&!isCodex){const id=policy.local.id;delete env.ANTHROPIC_API_KEY;Object.assign(env,{ANTHROPIC_BASE_URL:policy.local.base,ANTHROPIC_AUTH_TOKEN:policy.local.key,ANTHROPIC_MODEL:id,
       ANTHROPIC_DEFAULT_HAIKU_MODEL:id,ANTHROPIC_DEFAULT_SONNET_MODEL:id,ANTHROPIC_DEFAULT_OPUS_MODEL:id,CLAUDE_CODE_SUBAGENT_MODEL:id,CLAUDE_CODE_MAX_CONTEXT_TOKENS:String(policy.local.ctx),

@@ -477,11 +477,20 @@
     const save=()=>{persist(t);paintSide();paintPage()},free=()=>!!tab(t.id);
     const team=(fn,c)=>{if(!free())return;const v=structuredClone(t.team);v.names||={};fn(v);pruneKit(v);if(setTeam(t,v,[c]))save();else paintPage()};
     const step=(id,put,c)=>team(v=>{v.steps||=[];if(put)Object.assign(v.steps.find(s=>s.id===id)||{},put);else v.steps=v.steps.filter(s=>s.id!==id)},c);
+    // The new order from the Work tab. A role's place says when it works: before the plan, before or after the workers, or at the end.
+    const order=keys=>team(v=>{
+      const old=v.steps||[],mid=keys.indexOf('builder'),plan=keys.indexOf('planner'),check=keys.indexOf('auditor'),next=[];let last='';
+      keys.forEach((k,i)=>{
+        const s=k.startsWith('s:')&&old.find(s=>s.id===k.slice(2));if(!s)return;const may=i<mid?(plan<0?['plan','build']:i<plan?['plan']:['build']):check<0?['audit','end']:i<check?['audit']:['end'];
+        let w=may.includes(s.when)?s.when:may.at(-1);if(may.length>1&&last===may[1])w=may[1];last=w;next.push({...s,when:w});
+      });
+      if(next.length===old.length)v.steps=next;
+    });
     const pick=(el,used,done,here)=>{const ok=new Set(ALL_TEAM().map(c=>c.id));openMenu(el,{models:true,agents:true,here,exclude:{has:id=>used.includes(id)||!ok.has(id)},done:c=>{if(canBuild(c))return done(c);toast(c.label+' needs the tools add-on to work on files. Add it here, then choose it again.');window.showWelcome()}})};
     // The same model can work twice, as a second one with its own name. A profile is one person, so only once.
     const addWorker=el=>{const has=t.team.builders;pick(el,has.filter(id=>id.startsWith('p:')),c=>{if(t.team.builders.length>=4)return toast('4 workers at most.');const m=t.team.builders.includes(c.id)?another(t,c):c;team(v=>{v.builders.push(m.id)},m)},new Set(has))};
     const sum={on:recapOn(),by:recapBy(),name:localStorage.tandemRecapName||'',text:localStorage.tandemRecapText||RECAP,custom:!!localStorage.tandemRecapText};
-    return {badge,ring,team,step,pick,addWorker,effort:m=>{const x=thinking(m);return !x?null:own(m)?'Effort: '+levelName(x.level):x.on?'Thinking'+(x.level?': '+levelName(x.level):''):'Thinking off'},openEffort:(m,anchor)=>openEffort(m,anchor),paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
+    return {badge,ring,team,step,order,pick,addWorker,effort:m=>{const x=thinking(m);return !x?null:own(m)?'Effort: '+levelName(x.level):x.on?'Thinking'+(x.level?': '+levelName(x.level):''):'Thinking off'},openEffort:(m,anchor)=>openEffort(m,anchor),paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
       mode:k=>{if(k===t.mode||!free())return;if(k==='team')return makeTeam(t);t.mode=k;fresh(t);save()},
       addModel:el=>openMenu(el,{models:true,agents:true,done:c=>addModel(t,c,true)}),
       texts:async()=>{const d=await teamApi({action:'roles'});if(!d.roles)throw Error(d.error||'no answer');return d.roles},

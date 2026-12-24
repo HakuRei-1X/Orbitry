@@ -1,3 +1,4 @@
+import {holdOpen} from './subs.mjs';
 import {trimHook,trimCommand} from './trim.mjs';
 import path from 'node:path';
 import { clean } from './runtime.mjs';
@@ -59,10 +60,8 @@ const claudeContent=(prompt,images=[])=>images.length?[...images.map(url=>({type
 export function claudeTurn(p, prompt, ask, event, images=[], trimmed=null) {
   if(trimmed)send(p,{type:'control_request',request_id:'trim',request:{subtype:'initialize',hooks:{PostToolUse:[trimHook]}}});
   send(p,{type:'user',message:{role:'user',content:claudeContent(prompt,images)},parent_tool_use_id:null,session_id:''});
-  let ended=false,over=false,busy=0,n=0;
+  let ended=false,n=0;const hold=holdOpen(()=>{if(!ended){ended=true;p.stdin.end()}});
   const onLine=m=>{
-    // Subagents in the background go on after the first answer. Stay connected, so that each can still be cancelled.
-    if(m.type==='system'&&m.subtype==='background_tasks_changed'){busy=(m.tasks||[]).filter(t=>t.task_type==='local_agent').length;if(over&&!busy&&!ended){ended=true;p.stdin.end()}}
     if (m.type === 'control_request') {
       const r = m.request || {};
       const answer = allow=>send(p,{type:'control_response',response:{subtype:'success',request_id:m.request_id,
@@ -73,7 +72,7 @@ export function claudeTurn(p, prompt, ask, event, images=[], trimmed=null) {
     }
     if (m.type==='control_cancel_request') return ask(m.request_id,null);
     event(m);
-    if(m.type==='result'){ over=true; if(!busy&&!ended){ended=true;p.stdin.end();} }
+    hold.line(m); // Subagents and long commands go on after the first answer.
   };
   onLine.stopSub=(id,task)=>{if(ended||!task||!p.stdin.writable)return false;send(p,{type:'control_request',request_id:'sub'+(++n),request:{subtype:'stop_task',task_id:task.id}});return true};
   // Steer: a user message written mid-turn is read by Claude at its next step; the turn keeps going.

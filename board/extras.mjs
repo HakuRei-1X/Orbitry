@@ -4,7 +4,8 @@ import {randomBytes,randomUUID} from 'node:crypto';
 // Each answer is its own process. With tools it can go on from its own earlier session (b.session), so it does not look everything up again.
 import {ABOUT} from './team.mjs';
 import {thinkArgs,tellArgs} from './providers.mjs';
-import {createSubs,claudeSubs} from './subs.mjs';
+import {createSubs,claudeSubs,holdOpen,shellEnv,SLEEPS} from './subs.mjs';
+import os from 'node:os';
 import {capOf,answerNow} from './think.mjs';
 import readline from 'node:readline';
 import fs from 'node:fs';import path from 'node:path';
@@ -137,6 +138,7 @@ export function extraSteps(provider,o){
   if(o.type==='item.completed')out.push({stepDone:{id,ok:i.status!=='failed'}});
   return out;
 }
+const LONG=' Start a command that may take over a minute (a render, an install, long tests) with run_in_background, then do other work or end your turn: you are told when it finishes. Never wait with sleep. Put temporary files in $TMPDIR, not /tmp: only there can you open them again.';
 export function extraPrompt(b,local='',again=false){
   const max=Number.isFinite(b.max)&&b.max>0?Math.min(b.max,2e6):0; // The user's own context size, in tokens.
   const lines=(Array.isArray(b.transcript)?b.transcript:[]).slice(max?-2000:-24)
@@ -147,8 +149,8 @@ export function extraPrompt(b,local='',again=false){
   const others=(Array.isArray(b.members)?b.members:[]).map(x=>clean(x,90)).filter(x=>x&&x!==me).slice(0,12);
   const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name or @Role makes that member reply automatically, so do it only when you need their answer.')
     :'[You are '+model+', chatting with the user in Tandem. Answer the latest message directly.';
-  const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='check'&&b.provider==='claude'?' You can read and search files in the current project folder and run commands (the user is asked first when a command does more than look). Use commands to check facts, for example git, tests or a build, instead of guessing or telling the user to do it. Do not change files.]'
-    :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet')+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.]'
+  const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='check'&&b.provider==='claude'?' You can read and search files in the current project folder and run commands (the user is asked first when a command does more than look). Use commands to check facts, for example git, tests or a build, instead of guessing or telling the user to do it. Do not change files.'+LONG+']'
+    :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet')+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.'+(b.provider==='claude'?LONG:'')+']'
     :(may==='read'||may==='check')&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
   return [again?'':ABOUT,typeof b.notes==='string'?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
     context?(again?'[New in the conversation since your last reply]\n':'[Conversation so far]\n')+context+'\n[End of conversation]':'',
@@ -157,6 +159,15 @@ export function extraPrompt(b,local='',again=false){
     (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)].filter(Boolean).join('\n\n');
 }
 
+// A place of its own for each chat's temporary files, which its models may open again. Unused ones go after three days.
+const SCRATCH=path.join(os.tmpdir(),'tandem-work');let swept=false;
+function scratchFor(chat){
+  try{
+    fs.mkdirSync(SCRATCH,{recursive:true});
+    if(!swept){swept=true;for(const n of fs.readdirSync(SCRATCH)){const f=path.join(SCRATCH,n);try{if(Date.now()-fs.statSync(f).mtimeMs>3*864e5)fs.rmSync(f,{recursive:true,force:true})}catch{}}}
+    const dir=path.join(SCRATCH,String(chat||'').replace(/[^\w-]/g,'').slice(0,60)||randomBytes(6).toString('hex'));fs.mkdirSync(dir,{recursive:true});const now=new Date();fs.utimesSync(dir,now,now);return dir;
+  }catch{return ''}
+}
 const using=new Set(); // Saved sessions somebody is answering in right now. Two at once would mix them up.
 export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[],share}){
   if(!['claude','codex'].includes(b.provider)||typeof b.model!=='string'||!MODEL.test(b.model))return json({error:'Choose a Claude or Codex model.'},400);
@@ -171,18 +182,19 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   // Past the thinking limit Claude is stopped and goes on in the same session, with low effort and no more thinking.
   const cap=b.provider==='claude'&&!local?capOf(b.think):0;let capped=0,thought=0,mused='',usedUp=null;
   // Subagents, when the user switched them on. Each of their steps passes the same gate as the model's own.
-  const helps=b.subs===true&&gated(b,local)&&!local&&!!share?.helper,tasks=new Map(),kids={in:0,out:0,cached:0},met=new Map();let busy=0,asked=0;
+  const helps=b.subs===true&&gated(b,local)&&!local&&!!share?.helper,tasks=new Map(),kids={in:0,out:0,cached:0},met=new Map();let asked=0,hold=null;
+  const scratch=gated(b,local)&&share?scratchFor(b.chat):'';
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit||!!cap}:null;
   let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='codex'){if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000')}l.splice(l.lastIndexOf('-m'),0,...add);return l};
   // Subagents run on the model you picked, never on a costlier one it chooses by itself.
-  const begin=()=>spawn(exe,args(),{cwd,env:{...env,...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:b.model}:{})},windowsHide:true});
+  const begin=()=>spawn(exe,args(),{cwd,env:{...env,...shellEnv,...(scratch?{TEMP:scratch,TMP:scratch,TMPDIR:scratch,CLAUDE_CODE_TMPDIR:scratch}:{}),...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:b.model}:{})},windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
   running.add(p);if(keep)using.add(keep.id);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
   const send=o=>{if(!res.writableEnded)res.write('data: '+JSON.stringify(o)+'\n\n')};
   let done=false,text='',err='';const asks=gated(b,local)&&!!share,token=randomBytes(24).toString('hex');
   // The same questions, answers and saved permissions as the connected models have.
-  const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
+  const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,scratch,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
   const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0},skip:0});
   if(asks||meter)share.runs.set(token,run);if(asks||meter||b.before)send({run:run.id,...(b.before?{before:b.before}:{})});
   const stopSub=id=>{const t=tasks.get(id);if(!t||!p.stdin.writable)return false;p.stdin.write(JSON.stringify({type:'control_request',request_id:'sub'+(++asked),request:{subtype:'stop_task',task_id:t.id}})+'\n');return true};
@@ -194,12 +206,14 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Tandem.'};
     if(helps&&/^(agent|task)$/.test(tool)){g={allow:true};i.run_in_background=false}
     else if(q.subtype==='can_use_tool')do g=await share.gate(run,{id,tool,input});while(g.wait&&!run.over);
-    const {run_in_background,...put}=i;if(run_in_background===false)put.run_in_background=false;
+    const put=i;
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:g.allow?{behavior:'allow',updatedInput:put}:{behavior:'deny',message:g.reason||'Not allowed.'}}})+'\n');
   }
   // Every step passes here first when there is a limit.
   async function step(o){
     if(o.request.callback_id==='trim'){const x=trimCommand(o.request.input);if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:x?.put||{}}})+'\n');if(x)send({trim:{n:x.n,tokens:x.tokens}});return}
+    // Claude runs a plain sleep without asking, so waiting that way is stopped here.
+    if(o.request.callback_id==='sleep'){const no=hold?.shells()&&+/\bsleep\s+(\d+)/.exec(o.request.input?.tool_input?.command)?.[1]>=15;if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:no?{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:SLEEPS}}:{}}})+'\n');return}
     const go=await meter(run);
     if(p.stdin.writable)p.stdin.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:o.request_id,response:go?{}:{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:ENOUGH}}}})+'\n');
   }
@@ -208,20 +222,19 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const mins=asks?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
-  const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;
+  const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hold=holdOpen(()=>q.stdin.end());
   p.on('error',()=>finish({error:'Could not start '+b.provider+'.'}));
   p.stdin.on('error',()=>{});const prompt=capped?(keep?'':extraPrompt(b,local)+'\n\n')+answerNow(mused):keep?.resume?extraPrompt({...b,transcript:b.since},local,true):extraPrompt(b,local);
   const cuts=live&&b.provider==='claude'&&b.trim;
-  if(meter||cuts)p.stdin.write(JSON.stringify({type:'control_request',request_id:'limit',request:{subtype:'initialize',hooks:{...(meter?{PreToolUse:[{matcher:null,hookCallbackIds:['limit'],timeout:3600}]}:{}),...(cuts?{PostToolUse:[trimHook]}:{})}}})+'\n');
+  if(meter||cuts||asks)p.stdin.write(JSON.stringify({type:'control_request',request_id:'limit',request:{subtype:'initialize',hooks:{...(meter||asks?{PreToolUse:[...(meter?[{matcher:null,hookCallbackIds:['limit'],timeout:3600}]:[]),...(asks?[{matcher:'Bash',hookCallbackIds:['sleep']}]:[])]}:{}),...(cuts?{PostToolUse:[trimHook]}:{})}}})+'\n');
   // Claude takes pictures inside the message, Codex as files on its command line.
   p.stdin[live?'write':'end'](b.provider==='claude'&&(pictures.length||live)?JSON.stringify({type:'user',message:{role:'user',content:[...(pictures.length&&!(capped&&keep)?b.images:[]).map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.slice(u.indexOf(',')+1)}})),{type:'text',text:prompt}]}})+'\n':prompt);
   p.stderr.on('data',d=>{err=(err+d).slice(-600)});
   readline.createInterface({input:p.stdout}).on('line',l=>{
     let o;try{o=JSON.parse(l)}catch{return}
     if(live&&o.type==='control_request')return void (o.request?.subtype==='hook_callback'?step(o):permit(o)).catch(()=>stop());
-    // Subagents in the background go on after the first answer.
-    if(o.type==='system'&&o.subtype==='background_tasks_changed'){const was=busy;busy=(o.tasks||[]).filter(t=>t.task_type==='local_agent').length;if(was&&!busy&&p.ended)p.stdin.end()}
-    if(live&&o.type==='result'){p.ended=true;if(!busy)p.stdin.end()}
+    // Subagents and long commands in the background go on after the first answer.
+    if(live){if(capped===1&&o.type==='result')hold.end();else hold.line(o);if(o.type==='result'&&hold.waiting&&hold.shells())send({note:'A command is still running. It goes on when that is done…'})}
     if(subs)claudeSubs(subs,tasks,o);
     if(o.parent_tool_use_id)return kid(o);
     if(capped===1)return;
