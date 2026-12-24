@@ -12,7 +12,7 @@
   const T={tabs:[],active:''};
   const tab=id=>T.tabs.find(t=>t.id===id);
   const members=t=>t.type==='group'?t.members:[t.member];
-  const plain=({id,kind,provider,model,label,base,job,max,tools})=>({id,kind,provider,model,label,...(tools?{tools}:{}),...(max>=0?{max}:{}),...(base?{base}:{}),...(job?{job}:{})}); // base: its own name, when you gave it another
+  const plain=({id,kind,provider,model,label,base,job,max,tools,effort})=>({id,kind,provider,model,label,...(tools?{tools}:{}),...(effort?{effort}:{}),...(max>=0?{max}:{}),...(base?{base}:{}),...(job?{job}:{})}); // base: its own name, when you gave it another
   const agentMember=k=>({id:'agent:'+k,kind:'agent',provider:k,model:k,label:NAMES[k]});
   // Profiles are members too: own id, and their card and instructions go with every turn.
   const P=window.tandemProfiles,profileMember=p=>({id:'p:'+p.id,kind:p.kind,provider:p.provider,model:p.model,label:p.name});
@@ -453,7 +453,7 @@
     if(!here.length){toast(names(members(t).map(m=>m.label))+' needs the tools add-on before it can work in a team.');return window.showWelcome()}
     const lead=here[0],rest=here.slice(1,5);
     const builders=(v.builders||[]).filter(known);
-    const team={fixes:'auto',approve:true,...v,planner:no.planner?'':known(v.planner)?v.planner:lead.id,auditor:no.auditor?'':known(v.auditor)?v.auditor:lead.id,builders:builders.length?builders:rest.length?rest.map(m=>m.id):[lead.id],...(v.steps?{steps:v.steps.map(s=>known(s.who)?s:{...s,who:lead.id})}:{})};
+    const team={fixes:0,approve:true,...v,planner:no.planner?'':known(v.planner)?v.planner:lead.id,auditor:no.auditor?'':known(v.auditor)?v.auditor:lead.id,builders:builders.length?builders:rest.length?rest.map(m=>m.id):[lead.id],...(v.steps?{steps:v.steps.map(s=>known(s.who)?s:{...s,who:lead.id})}:{})};
     if(!setTeam(t,team,[lead]))return;t.mode='team';persist(t);remember(t);paintSide();paintPage();showWork();box.focus();
   }
   // Every model in the team is in the chat, and nobody else.
@@ -473,7 +473,7 @@
     // The same model can work twice, as a second one with its own name. A profile is one person, so only once.
     const addWorker=el=>{const has=t.team.builders;pick(el,has.filter(id=>id.startsWith('p:')),c=>{if(t.team.builders.length>=4)return toast('4 workers at most.');const m=t.team.builders.includes(c.id)?another(t,c):c;team(v=>{v.builders.push(m.id)},m)},new Set(has))};
     const sum={on:recapOn(),by:recapBy(),name:localStorage.tandemRecapName||'',text:localStorage.tandemRecapText||RECAP,custom:!!localStorage.tandemRecapText};
-    return {badge,ring,team,step,pick,addWorker,paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
+    return {badge,ring,team,step,pick,addWorker,effort:m=>{const x=thinking(m);return !x?null:own(m)?'Effort: '+levelName(x.level):x.on?'Thinking'+(x.level?': '+levelName(x.level):''):'Thinking off'},openEffort:(m,anchor)=>openEffort(m,anchor),paint:()=>paintWork(cur()),folder:t.cwd||'',pickFolder:el=>askFolder(el||$('.cxFolder',page)),nick:id=>nick(t,id),
       mode:k=>{if(k===t.mode||!free())return;if(k==='team')return makeTeam(t);t.mode=k;fresh(t);save()},
       addModel:el=>openMenu(el,{models:true,agents:true,done:c=>addModel(t,c,true)}),
       texts:async()=>{const d=await teamApi({action:'roles'});if(!d.roles)throw Error(d.error||'no answer');return d.roles},
@@ -763,16 +763,19 @@
   // Typing @ lists everyone in this chat with their role.
   const am=document.createElement('div');am.className='cxMenu cxAtMenu';am.hidden=true;am.id='cxAt';am.setAttribute('role','listbox');am.setAttribute('aria-label','Mention');document.body.append(am);let atList=[],atI=0,atFrom=-1,atOff='';
   const closeAt=()=>{if(am.hidden)return;am.hidden=true;box.removeAttribute('aria-activedescendant');box.removeAttribute('aria-controls')};
+  // One entry per role somebody holds in a team: orchestrator, workers, auditor, then the added ones.
+  const norm2=s=>s.replace(/\s+/g,''),heldRows=t=>{const v=t.team;if(!v)return [];const all=[[v.planner,roleName(t,'planner')],...v.builders.map(id=>[id,v.names?.builder||'Worker']),[v.auditor,roleName(t,'auditor')],...(v.steps||[]).map(s=>[s.who,s.name])];
+    const seen=new Set();return all.map(([id,role])=>({m:members(t).find(m=>m.id===id),role})).filter(x=>x.m&&x.role&&!seen.has(x.m.id+'/'+x.role)&&seen.add(x.m.id+'/'+x.role))};
   function paintAt(){
-    const t=cur(),end=box.selectionStart,m=end===box.selectionEnd&&/(?:^|[^\w@\/.])@([^\n@]{0,40})$/.exec(box.value.slice(0,end)),key=m?t?.id+':'+(end-m[1].length):'';
+    const t=cur(),end=box.selectionStart,m=end===box.selectionEnd&&/(?:^|[^\w@\/.])@([^\n@]{0,60})$/.exec(box.value.slice(0,end)),key=m?t?.id+':'+(end-m[1].length):'';
     if(!t||t.type!=='group'||!m||document.activeElement!==box||key===atOff)return closeAt();atOff='';
-    const norm=s=>s.toLowerCase().replace(/\s+/g,''),q=norm(m[1]),was=atList[atI]?.m.id;
-    atList=members(t).map(x=>{const names=callsOf(t,x),at=n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q));return at(x.label)?{m:x,put:x.label}:{m:x,put:rolesOf(t,x.id).find(at)||(names.some(at)?x.label:'')}}).filter(x=>x.put);
+    const norm=s=>s.toLowerCase().replace(/\s+/g,''),q=norm(m[1]),was=atList[atI]?.put,team=t.mode==='team';
+    atList=team?heldRows(t).filter(({m:x,role})=>[x.label,role,x.label+'/'+role].some(n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q)))).map(({m:x,role})=>({m:x,role,put:norm2(x.label)+'/'+norm2(role)})):members(t).map(x=>{const names=callsOf(t,x),at=n=>norm(n).startsWith(q)||n.toLowerCase().split(/[\s:-]+/).some(w=>w.startsWith(q));return at(x.label)?{m:x,put:x.label}:{m:x,put:rolesOf(t,x.id).find(at)||(names.some(at)?x.label:'')}}).filter(x=>x.put);
     if(!atList.length||/\s$/.test(m[1])&&mentioned(t,'@'+m[1].trim()))return closeAt();
     // A shared name or role would call several, so the one that only means this member is written.
-    for(const x of atList){const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
-    atFrom=end-m[1].length;atI=Math.max(0,atList.findIndex(x=>x.m.id===was));if(am.hidden||!q)atI=0;
-    am.innerHTML='<h6>Mention</h6>'+atList.map((x,i)=>'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+badge(x.m)+'<span class="cxOptL">'+esc(x.m.label)+'</span><small>'+esc(ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
+    if(!team)for(const x of atList){const one=n=>{const hit=mentioned(t,'@'+n);return hit?.length===1&&hit[0]===x.m};x.put=[x.put,x.m.label,...rolesOf(t,x.m.id)].find(one)||x.put}
+    atFrom=end-m[1].length;atI=Math.max(0,atList.findIndex(x=>x.put===was));if(am.hidden||!q)atI=0;
+    am.innerHTML='<h6>Mention</h6>'+atList.map((x,i)=>'<button type="button" class="cxOpt" role="option" id="cxAt'+i+'" data-i="'+i+'" tabindex="-1" aria-selected="'+(i===atI)+'">'+badge(x.m)+'<span class="cxOptL">'+esc(x.m.label)+'</span><small>'+esc(x.role||ROLE(t,x.m.id)||(x.m.base&&!sameName(x.m.base,x.m.label)?x.m.base:''))+'</small></button>').join('');
     am.hidden=false;box.setAttribute('aria-controls','cxAt');box.setAttribute('aria-activedescendant','cxAt'+atI);
     const r=box.getBoundingClientRect(),h=am.offsetHeight;am.style.left=Math.max(8,Math.min(r.left,innerWidth-am.offsetWidth-8))+'px';am.style.top=Math.max(8,r.top-8-h)+'px';
   }
@@ -807,13 +810,27 @@
     const src=text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
     for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){
       const rest=src.slice(x.index+x[0].length),ends=n=>rest.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(rest.slice(n.length));
-      const full=list.flatMap(m=>callsOf(t,m).flatMap(n=>[n.toLowerCase(),norm(n)]).filter(ends).map(n=>({m,n:n.length}))),top=Math.max(0,...full.map(f=>f.n));
+      const full=list.flatMap(m=>{const names=callsOf(t,m),roles=rolesOf(t,m.id);return [...names,...names.flatMap(n=>roles.map(r=>n+'/'+r))].flatMap(n=>[n.toLowerCase(),norm(n)]).filter(ends).map(n=>({m,n:n.length}))}),top=Math.max(0,...full.map(f=>f.n));
       // Copies share a model name, so somebody's own name counts first.
-      if(top){const best=full.filter(f=>f.n===top),own=best.filter(f=>ends(f.m.label.toLowerCase())||ends(norm(f.m.label)));for(const f of own.length?own:best)hit.add(f.m);continue}
+      if(top){const best=full.filter(f=>f.n===top),own=best.filter(f=>[f.m.label.toLowerCase(),norm(f.m.label)].some(n=>ends(n)||rest.startsWith(n+'/')));for(const f of own.length?own:best)hit.add(f.m);continue}
       const word=rest.match(/^[\w.:-]+/)[0],k=word.replace(/[.:-]+$/,'');
       if(rest[word.length]!=='/')for(const m of list)if(callsOf(t,m).some(n=>norm(n).startsWith(k)))hit.add(m);
     }
     return hit.size?list.filter(m=>hit.has(m)):null;
+  }
+  // @Name/Role where the two don't belong together matches nobody, so it is stopped before it is sent.
+  function badMention(t,text){
+    const norm=s=>s.toLowerCase().replace(/\s+/g,''),both=n=>[n.toLowerCase(),norm(n)],list=members(t);
+    const src=text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
+    const names=list.flatMap(m=>callsOf(t,m).flatMap(both)),roles=list.flatMap(m=>rolesOf(t,m.id).flatMap(both));
+    const valid=list.flatMap(m=>callsOf(t,m).flatMap(n=>rolesOf(t,m.id).map(r=>n+'/'+r))).flatMap(both);
+    for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){
+      const rest=src.slice(x.index+x[0].length),ends=n=>rest.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(rest.slice(n.length));
+      const whole=rest.match(/^[\w.:-]+(?:\/[\w.:-]*)*/)[0];if(whole.split('/').length>2||/\/[\w-]*\.[a-z]/.test(whole))continue; // a path such as @src/app.js
+      const role=rest.match(/^[\w.:-]+\//)?.[0].length;
+      if((names.some(n=>rest.startsWith(n+'/'))||role&&roles.some(r=>ends(rest.slice(0,role)+r)))&&!valid.some(ends))return true;
+    }
+    return false;
   }
   // A reply that @mentions another member gets an answer from them, unless they already spoke after it.
   const MAX_AUTO=8;
@@ -833,8 +850,14 @@
   // targets: a pane's own composer passes its member; otherwise @mentions, else the chosen chips.
   function send(t,text,force,targets,pics,job){
     const r=runs.get(t.id);
-    if(r?.gate&&!force&&!targets){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[t.team.planner].filter(Boolean)});persist(t);return r.gate.done({feedback:text})}
-    if(r&&!force){t.queue=[...(t.queue||[]),{id:uid('q'),text,to:targets?.map(m=>m.id),pics}].slice(-20);persist(t);paintQueue();setStatus();return}
+    // While a plan waits, a message is about the plan unless it @mentions somebody besides the planner. That one is queued.
+    let other;
+    if(r?.gate&&!force&&!targets){
+      const at=mentioned(t,text);
+      if(!at||at.every(m=>m.id===t.team.planner)){t.msgs.push({id:uid('m'),time:Date.now(),who:'you',label:'You',text,to:[t.team.planner].filter(Boolean)});persist(t);return r.gate.done({feedback:text})}
+      other=at;toast('Queued for '+names(at.map(m=>m.label))+'. They\'ll get it after this run finishes.');
+    }
+    if(r&&!force){t.queue=[...(t.queue||[]),{id:uid('q'),text,to:(targets||other)?.map(m=>m.id),pics}].slice(-20);persist(t);paintQueue();setStatus();return}
     // A team works on files, so it is asked for a folder right here. Your message stays in the box.
     if(t.mode==='team'&&!t.cwd&&!targets&&!mentioned(t,text)){box.value=text;box.dispatchEvent(new Event('input'));askFolder($('.cxFolder',page)).then(ok=>{if(ok&&T.active===t.id&&box.value===text){box.value='';box.dispatchEvent(new Event('input'));send(t,text,force,targets,pics,job)}});return}
     if(r)r.stop();
@@ -847,7 +870,7 @@
   }
   // "Continue" after a team stopped: the same goal, and only what is left of it.
   function goOn(t,text){
-    const p=t.pipe;if(!p?.goal||!['failed','stopped'].includes(p.stage)||!/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}$/i.test(text.trim()))return;
+    const p=t.pipe;if(!p?.goal||!['failed','stopped'].includes(p.stage)||!/^(?:please\s+|ok(?:ay)?[\s,]+)?(?:(?:continue|carry on|go on|keep going|resume)\b[^\n]{0,50}|fix(?: it| them)?[.!]*)$/i.test(text.trim()))return;
     const list=p.next?.length?p.next:p.tasks.filter(undone).map(y=>({title:y.title,details:y.details,files:y.files,who:y.by}));
     return {goal:p.goal,...(list.length?{tasks:list}:{})};
   }
@@ -999,7 +1022,7 @@
       for(const s of (team.steps||[]).filter(s=>s.when===when)){
         const b=by(s.who);let snap;if(s.edit){snap=await api({action:'snapshot',cwd:t.cwd});if(!snap.hash)throw Error(snap.error||'Could not checkpoint the project folder.')}
         if(r.stopped)return false;warm(b);
-        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?{before:snap.hash}:{})},m=await consult(b,await turn(t,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(s.edit?'':'\n\nDo not edit files.')+'\n\nKeep your answer short.'+HELP(b),r,null,mine),mine);
+        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?{before:snap.hash}:{})},m=await consult(b,await turn(t,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+(s.edit?'':'\n\nDo not edit files.')+'\n\nReply in under 15 lines.'+HELP(b),r,null,mine),mine);
         if(snap){const c=await api({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({}));if(c.files){m.files=c.files;m.after=c.after;edits.patch+=c.patch||'';edits.n+=c.files.length;persist(t)}}
         if(r.stopped)return false;if(m.error){stage('failed');return false}
         said+=(said?'\n\n':'')+s.name+' ('+b.label+'):\n'+m.text.slice(0,4000);
@@ -1022,7 +1045,7 @@
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
     for(;boss;){
-      const m=await turn(t,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+'\n\nIf nothing needs to be built, just answer the user. Otherwise write a short plan. '+TASKS,r,null,{role:'planner',dir:names,pics});
+      const m=await turn(t,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+TASKS,r,null,{role:'planner',dir:names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
       tasks=deal(V.parseTasks(m.text));plan=m.text.slice(0,8000);
       if(!tasks.length){m.dir='You';t.pipe=null;return}
@@ -1056,7 +1079,8 @@
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
             +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(y.files||'no file changes')).join('\n'):'')+HELP(b),r,null,mine);m=await consult(b,m,mine);
           // Small models sometimes report work they did not do. Send them back once.
-          if(!m.error&&!r.stopped&&['local','cloud'].includes(b.provider)&&x.files.length&&!m.steps.some(q=>q.ok&&/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||'')))await turn(t,b,m.prompt+'\n\n[Your last try changed no files]\nUse the Write or Edit tool now to make '+x.files.join(', ')+'. Then report.',r,m,{role:'builder'});
+          const wrote=()=>m.steps.some(q=>q.ok&&/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||''));
+          if(!m.error&&!r.stopped&&['local','cloud'].includes(b.provider)&&x.files.length&&!looksOnly(b)&&!wrote()){await turn(t,b,m.prompt+'\n\n[Your last try changed no files]\nUse the Write or Edit tool now to make '+x.files.join(', ')+'. Then report.',r,m,{role:'builder'});if(!m.error&&!r.stopped&&!wrote())note(t,b.label+' changed no files after a retry. It may not be able to use tools.')}
           // Given to another AI while it ran: the new one takes over in the same turn.
           // Going in circles: the next worker who has not tried this task takes over.
           const loop=/^Kept repeating/.test(m.error||'');if(loop&&!x.move){(x.tried||=[]).push(b.id);x.move=crew.find(c=>!x.tried.includes(c.id)&&!small(c))||crew.find(c=>!x.tried.includes(c.id));
@@ -1082,7 +1106,7 @@
       if(!await extras('audit',done))return;patch+=edits.patch;
       if(!audit)return finish(done);
       stage('audit');
-      let m=await turn(t,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+TASKS,r,null,{role:'auditor',dir:'You'});
+      let m=await turn(t,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+'\n\nReview the work, then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,r,null,{role:'auditor',dir:'You'});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
@@ -1099,7 +1123,7 @@
         if(!changed||same){note(t,!changed?'The last fix round changed no files, so the team stopped.':'The auditor asked for the same fixes again, so the team stopped.');return stage('failed')}
       }
       for(const x of tasks)asked.add(x.title.toLowerCase()+'|'+x.files.join());
-      if(!tasks.length||round>=most){note(t,!tasks.length?'The auditor asked for fixes without listing them, so the team stopped.':'The auditor still wants fixes after '+round+' fix round'+(round===1?'':'s')+'. Send another message to continue.');return stage('failed')}
+      if(!tasks.length||round>=most){note(t,!tasks.length?'The auditor asked for fixes without listing them, so the team stopped.':!AUTO?'Testing found problems. Reply fix to fix them, or leave it as is.':'The auditor still wants fixes after '+round+' fix round'+(round===1?'':'s')+'. Send another message to continue.');return stage('failed')}
       m.dir=names;from=audit.label;
     }
   }
@@ -1215,6 +1239,7 @@
     if(T.active===t.id)paintPage();
     try{for(let tries=0;;)try{
       if(mem.kind!=='agent'&&!aside(m))await readFiles(t);
+      if(m.role==='builder'&&!looksOnly(mem)&&mem.kind!=='agent'&&(mem.provider==='cloud'||mem.provider==='local')&&!isLocalAgent(mem)&&!kitFor(mem)){await loadKit();if(!kitFor(mem))throw Error(mem.label+" can't use tools because omp wasn't found. Add it in Set up Tandem, then send again.")}
       if(mem.kind==='agent')await askAgent(t,mem,m,ctl);
       else if(works(t,mem,m))await askHarness(t,mem,m,ctl);
       else if(mem.provider==='cloud'||(mem.provider==='local'&&!isLocalAgent(mem)))await askLocal(t,mem,m,ctl);
@@ -1243,7 +1268,7 @@
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):undefined,role:m.role,look:!!m.role&&(mem.tools||t.tools)==='read',before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const res=await ask(m,'/extra',{provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,name:mem.label,cwd:t.cwd||undefined,effort:local?effortOf(mem):own(mem)&&effortOf(mem)!=='auto'?effortOf(mem):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
@@ -1269,7 +1294,7 @@
       const held=past(t,m).findLast(x=>x.who==='you'&&filesIn(x.text).length);
       for(const x of past(t,m)){const role=mine(x)?'assistant':'user',text=x===held?withFiles(x.text,roomFor(mem)):x.who==='you'||mine(x)?x.text:x.event==='who'?'['+x.text+']':'['+x.label+' said]\n'+x.text;if(messages.at(-1)?.role===role)messages.at(-1).content+='\n\n'+text;else messages.push({role,content:text})}
       if(ctx){let left=space+m.prompt.length,i=messages.length;while(i>0&&messages.length-i<999&&(left-=messages[i-1].content.length)>=0)i--;messages=messages.slice(Math.min(i,messages.length-1))}
-      else messages=messages.slice(-19);
+      else if(messages.length>25){const first=messages[0].content,cut=messages.slice(-24);while(cut.length&&cut[0].role!=='user')cut.shift();if(cut.length)cut[0].content=first+'\n\n[Older messages left out]\n\n'+cut[0].content;messages=cut}
       while(messages.length&&messages[0].role!=='user')messages.shift();
       if(messages.at(-1)?.role!=='user')messages.push({role:'user',content:m.prompt});
       const last=messages.at(-1);last.content=roster(t,mem)+last.content;messages[0].content=persona(mem,messages[0].content);
@@ -1305,10 +1330,11 @@
   const toolable=m=>m.kind!=='agent'&&(m.provider==='cloud'||m.provider==='local'||own(m));
   // Connected models and local agents work by default. A plain local chat stays quick until you turn it on.
   const oc=m=>m.provider==='cloud'&&String(m.model).startsWith('opencode:'),kitFor=m=>kit.ready||oc(m)||own(m)||isLocalAgent(m)&&!window.tandemGuide?.missing('claude'); // OpenCode brings its own tools.
-  const toolMode=(t,mem)=>{if(!kitFor(mem)||!toolable(mem))return 'off';const want=mem.tools||t.tools;if(own(mem))return mem.provider==='codex'&&want==='ask'?'read':want||'edit';if(oc(mem))return want==='off'?'read':want||'edit';return isLocalAgent(mem)?(want&&want!=='off'?want:want?'read':'edit'):want||(mem.provider==='cloud'?'edit':'off')};
-  const works=(t,mem,m)=>!own(mem)&&(!!t.cwd||isLocalAgent(mem))&&!aside(m)&&!m.win&&!m.pics?.length&&(!isLocalAgent(mem)||kit.ready)&&(m.role?toolable(mem)&&kitFor(mem)&&(!isLocalAgent(mem)||!!window.tandemGuide?.missing('claude')):toolMode(t,mem)!=='off');
+  const toolMode=(t,mem)=>{if(!kitFor(mem)||!toolable(mem))return 'off';const want=mem.tools||t.tools;if(own(mem))return mem.provider==='codex'&&want==='ask'?'read':want||'edit';if(oc(mem))return want==='off'?'read':want||'edit';return isLocalAgent(mem)?(want&&want!=='off'?want:want?'read':'edit'):want||(mem.provider==='cloud'||t.mode==='team'&&t.cwd?'edit':'off')};
+  const looksOnly=mem=>['off','read'].includes(mem.tools); // In a team the role decides, unless you set this model to Look only.
+  const works=(t,mem,m)=>!own(mem)&&(!!t.cwd||isLocalAgent(mem))&&!aside(m)&&!m.win&&(!m.pics?.length||m.role==='builder')&&(!isLocalAgent(mem)||kit.ready)&&(m.role?toolable(mem)&&kitFor(mem)&&(!isLocalAgent(mem)||!!window.tandemGuide?.missing('claude')):toolMode(t,mem)!=='off');
   async function askHarness(t,mem,m,ctl){
-    const mode=m.role==='builder'?'edit':m.look?'read':m.role?(mem.tools||t.tools)==='read'?'read':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
+    const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
     const res=await ask(m,'/harness',{provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem),chat:t.id,session:last>=0?old:undefined,text:persona(mem,roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,cwd:t.cwd||undefined,all:chatFor(t,mem,m),max:mem.max||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
@@ -1386,9 +1412,11 @@
   });
   // ---------- thinking: on or off, and how hard ----------
   // A connected model keeps it with its connection (connect.mjs sends it). A Qwen on this PC keeps it here, and it becomes a limit on how long it may think.
-  const LEVELS=[['minimal','Minimal','Min'],['low','Low','Low'],['medium','Medium','Med'],['high','High','High'],['xhigh','Extra High','X-High'],['max','Max','Max'],['ultra','Ultra','Ultra']],levelName=(id,i=1)=>LEVELS.find(x=>x[0]===id)?.[i]||id;
+  const LEVELS=[['minimal','Minimal','Min'],['low','Low','Low'],['medium','Medium','Med'],['high','High','High'],['xhigh','Extra High','X-High'],['max','Max','Max'],['ultra','Ultra','Ultra']],levelName=(id,i=1)=>LEVELS.find(x=>x[0]===id)?.[i]||(id==='auto'?'Auto':id);
   const THINKERS=/^(?:local:)?Qwen3-(4|14)B$/;
   function thinking(mem){
+    // A picked Claude or Codex: Auto leaves the effort to it.
+    if(own(mem)){const said=(S.models?.[mem.provider]||[]).find(x=>x.id===mem.model)?.efforts,levels=['auto',...(said?.length?said:['low','medium','high','xhigh',...(mem.provider==='claude'?['max']:[])])];return {on:true,level:levels.includes(mem.effort)?mem.effort:'auto',levels,as:{},off:false}}
     if(mem.provider==='local'){
       const duo=window.localMain?.duo,agent=isLocalAgent(mem);if(!(agent?THINKERS.test(mem.model):duo?.thinkable(duo.config(mem.model))))return null;
       let v={};try{v=JSON.parse(localStorage['lcThink:'+mem.model]||'{}')||{}}catch{}
@@ -1402,6 +1430,7 @@
   const effortOf=mem=>{const x=thinking(mem);return x?x.on?x.level:'none':undefined};
   const canThink=mem=>mem.provider==='local'&&!!thinking(mem),thinks=mem=>thinking(mem)?.on?'think':'fast';
   async function setThinking(mem,put){
+    if(own(mem)){const t=cur(),level=put.level&&put.level!=='auto'?put.level:'';for(const x of [mem,members(t).find(x=>x.id===mem.id)])if(x){if(level)x.effort=level;else delete x.effort}persist(t);remember(t);paintSide();paintPage();return}
     const x={...thinking(mem),...put};
     if(mem.provider==='local')localStorage['lcThink:'+mem.model]=JSON.stringify({on:x.on,level:x.level});
     else{const e=window.tandemConnect.endpoint(mem.model);if(x.level)localStorage['cxEffort:'+mem.model]=x.level;await window.tandemConnect.tune(mem.model,e.set.ctx||0,x.on?x.level:'none')}
@@ -1411,13 +1440,13 @@
   const closeEffort=back=>{if(em.hidden)return;em.hidden=true;emAt?.setAttribute('aria-expanded','false');if(back)emAt?.focus({preventScroll:true});emFor=emAt=null};
   function paintEffort(){
     const x=emFor&&thinking(emFor);if(!x)return closeEffort();const at=em.contains(document.activeElement)?document.activeElement.dataset.v:null;
-    em.innerHTML='<h6>Options</h6><button type="button" class="cxOpt" role="menuitemcheckbox" data-v="on" aria-checked="'+x.on+'"'+(x.off?'':' disabled title="This model always thinks"')+'><span class="cxOptL">Thinking</span><i class="cxSwitch"></i></button><hr><h6>Effort</h6>'+
+    em.innerHTML=(own(emFor)?'':'<h6>Options</h6><button type="button" class="cxOpt" role="menuitemcheckbox" data-v="on" aria-checked="'+x.on+'"'+(x.off?'':' disabled title="This model always thinks"')+'><span class="cxOptL">Thinking</span><i class="cxSwitch"></i></button><hr>')+'<h6>Effort</h6>'+
       x.levels.map(l=>'<button type="button" class="cxOpt" role="menuitemradio" data-v="'+esc(l)+'" aria-checked="'+(x.on&&x.level===l)+'"><span class="cxOptL">'+esc(levelName(l))+'</span>'+(x.as[l]&&x.as[l]!==l?'<small>runs as '+esc(levelName(x.as[l]))+'</small>':'')+'</button>').join('')+
       (x.unsure?'<p>This server does not say which levels it knows, so it may ignore this.</p>':'');
     em.classList.toggle('off',!x.on);if(at)em.querySelector('[data-v="'+CSS.escape(at)+'"]')?.focus({preventScroll:true});
   }
   function openEffort(mem,anchor){
-    if(emAt===anchor)return closeEffort(true);closeEffort();closeMenu();Picks.close();emFor=mem;emAt=anchor;em.setAttribute('aria-label','Thinking of '+mem.label);em.hidden=false;paintEffort();
+    if(emAt===anchor)return closeEffort(true);closeEffort();closeMenu();Picks.close();emFor=mem;emAt=anchor;em.setAttribute('aria-label',(own(mem)?'Effort for ':'Thinking of ')+mem.label);em.hidden=false;paintEffort();
     anchor.setAttribute('aria-expanded','true');const r=anchor.getBoundingClientRect(),h=em.offsetHeight;em.style.left=Math.max(8,Math.min(innerWidth-em.offsetWidth-8,r.right-em.offsetWidth))+'px';em.style.top=Math.max(8,r.bottom+6+h>innerHeight-8&&r.top-6-h>0?r.top-6-h:r.bottom+6)+'px';
     (em.querySelector('[aria-checked=true][role=menuitemradio]')||em.querySelector('button:enabled'))?.focus({preventScroll:true});
   }
@@ -1426,7 +1455,7 @@
   document.addEventListener('mousedown',e=>{if(emAt&&!em.contains(e.target)&&!emAt.contains(e.target))closeEffort()},true);addEventListener('resize',()=>closeEffort());
   const effortBtn='<button type="button" class="pk cxEffort" aria-haspopup="menu" aria-expanded="false" title="Thinking and effort"><span></span>'+'<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>';
   function paintEffortBtn(b,mem){
-    const x=thinking(mem);b.hidden=!x;if(!x)return;const say=!x.on?'Thinking off':x.level?levelName(x.level,2):'Thinking',s=$('span',b);if(s.textContent!==say)s.textContent=say;b.setAttribute('aria-label',mem.label+': '+(x.on?'thinking, '+(x.level?levelName(x.level)+' effort':'default effort'):'thinking off'));
+    const x=thinking(mem);b.hidden=!x;if(!x)return;if(own(mem)){const s=$('span',b),say='Effort: '+levelName(x.level),t=cur();if(s.textContent!==say)s.textContent=say;b.setAttribute('aria-label','Effort for '+mem.label);b.title='Higher effort thinks longer and usually uses more of your allowance.'+(t?.mode==='team'&&heldRows(t).filter(y=>y.m.id===mem.id).length>1?' Applies to every role using this model.':'');return}const say=!x.on?'Thinking off':x.level?levelName(x.level,2):'Thinking',s=$('span',b);if(s.textContent!==say)s.textContent=say;b.setAttribute('aria-label',mem.label+': '+(x.on?'thinking, '+(x.level?levelName(x.level)+' effort':'default effort'):'thinking off'));
   }
   // ---------- tokens used: for models without a limit to show ----------
   const useOf=m=>m.use||(m.ctx?.used?{in:m.ctx.used,out:0,about:true}:null),addUse=(n,m)=>{const u=useOf(m);if(u){n.in+=u.in;n.out+=u.out;n.about||=!!u.about;n.n++}return n},noUse=()=>({in:0,out:0,about:false,n:0});
@@ -1481,7 +1510,8 @@
     m.note='';const old=sent?sent.old:a().sessionId,key=sid(mem),kept=sent||await bind(t,k,ctl,key);
     const prior=past(t,m),last=kept?prior.map(x=>x.who).lastIndexOf(mem.id):-1;
     // The message that asked can sit above this member's last reply when both answered at once.
-    const fresh=prior.filter((x,i)=>i>last||x.id===m.ask).map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n').slice(-60000);
+    const line=x=>x.label+': '+x.text.slice(0,6000),news=prior.filter((x,i)=>i>last||x.id===m.ask),cut=!kept&&news.length>9,top=cut&&news.slice(0,-8).find(x=>x.who==='you'); // A new session gets the first request and the latest messages.
+    const fresh=(cut?[...(top?[line(top)]:[]),'[Older messages left out]',...news.slice(-8).map(line)]:news.map(line)).join('\n\n').slice(-60000);
     const text=m.role==='builder'?m.prompt:m.role?(fresh?'[Conversation so far]\n'+fresh.slice(-16000)+'\n[End]\n\n':'')+m.prompt
       :t.type==='group'?'[Tandem group chat "'+t.name+'" with the user, '+t.members.filter(x=>x.id!==mem.id).map(x=>tagged(t,x)).join(', ')+'. '+(last<0?'You are joining now. ':'')+'New messages since your last turn:]\n\n'+fresh+'\n\n[Reply to the group as '+mem.label+'. Speak only as yourself. Keep it brief unless the user asked for work. '+AT+']'
       :!kept&&prior.length>1?'[Conversation so far]\n'+fresh+'\n[End. Answer the latest message.]':(last>=0&&prior.slice(last+1).some(x=>isSaid(x)||x.event==='who')?'[Since your last message]\n'+prior.slice(last+1).filter(x=>x.who!=='you').map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n')+'\n\n':'')+m.prompt;
@@ -1651,10 +1681,11 @@
     }
     if(a.win)return sendWindow(t,a,typed,clear);
     const text=[typed||(a.pics.length&&!a.files.length?'Describe the attached '+(a.pics.length>1?'pictures.':'picture.'):''),a.files.length?'Attached local files (paths only):\n'+a.files.map(p=>JSON.stringify(p)).join('\n'):''].filter(Boolean).join('\n\n');
+    if(badMention(t,text)){box.focus();return toast('No one here matches that mention.')}
     const pics=a.pics.length?[...a.pics]:undefined;clear();clips.delete(t.id);paintClips();
     if(pics){const blind=(mentioned(t,text)||(directTo(t)?[directTo(t)]:targetsOf(t))).filter(m=>oc(m)||isLocalAgent(m));if(blind.length&&(t.mode!=='team'||directTo(t)))toast(names(blind.map(m=>m.label))+' cannot see pictures.')}
     // While a plan waits for your OK, a message to its planner is about that plan.
-    const one=directTo(t),plan=one&&runs.get(t.id)?.gate&&one.id===t.team.planner;
+    const one=directTo(t),plan=one&&runs.get(t.id)?.gate&&(mentioned(t,text)||[one]).every(x=>x.id===t.team.planner);
     send(t,text,force,one&&!plan?mentioned(t,text)||[one]:undefined,pics);
   }
 
@@ -2010,9 +2041,9 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   }
   function paintUses(){
     const bar=$('.cxUseBar',page);if(!bar.firstChild)for(const k of ['codex','claude'])bar.append(useCard(k,true));
-    const t=cur(),here=t?members(t):[],ends=here.filter(hasBar),keyOf=m=>'end|'+m.id+'|'+m.model;
-    for(const c of [...bar.children])if(c.mem&&!ends.some(m=>keyOf(m)===c.k))c.remove();
-    for(const m of ends)if(![...bar.children].some(c=>c.k===keyOf(m)))bar.append(endCard(m));
+    const t=cur(),here=t?members(t):[],ends=here.filter(m=>hasBar(m)||own(m)),keyOf=m=>'end|'+m.id+'|'+m.model;
+    for(const c of [...bar.children])if(c.mem&&!ends.some(m=>m===c.mem&&keyOf(m)===c.k))c.remove();
+    for(const m of ends)if(![...bar.children].some(c=>c.mem===m&&c.k===keyOf(m)))bar.append(endCard(m));
     // Only who is in this chat. Limits wait until there is something to say.
     bar.classList.toggle('fresh',!t?.msgs.length);
     for(const c of uses){if(!c.isConnected){uses.delete(c);continue}if(c.mem){paintEnd(c);continue}c.hidden=c.k==='claude'&&claudeOff()||c.parentElement===bar&&!here.some(m=>m.provider===c.k);if(!c.hidden)paintUse(c)}
@@ -2129,7 +2160,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   },true);
   new ResizeObserver(()=>window.redockAsks?.()).observe($('.cxComposer',page));
   // What the Permissions tab needs to know about this chat.
-  const permits={modes:TOOL_MODES,list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},
+  const permits={modes:TOOL_MODES,list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),looks:looksOnly(m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},
     set(id,mode){const t=cur(),m=t&&members(t).find(x=>x.id===id);if(!m)return;m.tools=mode;persist(t);paintPage()}};
   window.tandemTabs={permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 

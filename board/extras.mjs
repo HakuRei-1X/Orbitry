@@ -31,14 +31,15 @@ export const failWatch=(limit=10)=>{let n=0;return ok=>(n=ok===false?n+1:0)>=lim
 export const extrasBusy=()=>running.size>0;
 // What a model may do. A team role decides first; without one the user's own choice (b.tools) counts. '' is chat only.
 // 'check' looks and runs commands but edits nothing: planners and auditors, unless the user said Look only.
-const LEVELS=['read','edit','ask'],mayOf=(b,local)=>b.role==='builder'?'edit':b.role?b.look===true?'read':'check':LEVELS.includes(b.tools)?b.tools:local?'read':'';
+const LEVELS=['read','edit','ask'],mayOf=(b,local)=>b.role?b.look===true?'read':b.role==='builder'?'edit':'check':LEVELS.includes(b.tools)?b.tools:local?'read':'';
 // Claude asks through its own input and output before it edits or runs anything, and the harness's gate decides.
 const gated=(b,local)=>b.provider==='claude'&&['edit','ask','check'].includes(mayOf(b,local));
-export function extraArgs(provider,model,local='',role='',pictures=[],may=''){
-  if(provider==='claude'&&['edit','ask','check'].includes(may))return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),'--input-format','stream-json','--permission-prompt-tool','stdio','--permission-mode','default','--model',local||model,'--tools',(may==='check'?LOCAL_TOOLS:BUILD_TOOLS)+',Bash','--no-session-persistence','--strict-mcp-config',...claudeLock()];
-  if(!role&&may==='read')role='auditor';
-  if(provider==='claude')return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...(pictures.length?['--input-format','stream-json']:[]),'--model',local||model,'--tools',role==='builder'?BUILD_TOOLS:local||role?LOCAL_TOOLS:'',...(local||role?['--allowedTools',LOCAL_TOOLS]:[]),...(role==='builder'?['--permission-mode','acceptEdits']:[]),'--no-session-persistence','--strict-mcp-config',...(local||role?claudeLock():[])];
-  return ['exec','--json','--ephemeral','--skip-git-repo-check','--sandbox',role==='builder'||may==='edit'?'workspace-write':'read-only','-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),'-m',model,'-'];
+export function extraArgs(provider,model,local='',role='',pictures=[],may='',effort=''){
+  const hard=!local&&/^(minimal|low|medium|high|xhigh|max|ultra)$/.test(effort)?effort:'',claudeHard=hard?['--effort',hard]:[];
+  if(provider==='claude'&&['edit','ask','check'].includes(may))return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...claudeHard,'--input-format','stream-json','--permission-prompt-tool','stdio','--permission-mode','default','--model',local||model,'--tools',(may==='check'?LOCAL_TOOLS:BUILD_TOOLS)+',Bash','--no-session-persistence','--strict-mcp-config',...claudeLock()];
+  if(may==='read')role='auditor';
+  if(provider==='claude')return ['-p','--output-format','stream-json','--verbose','--include-partial-messages',...(local?[]:thinkArgs()),...claudeHard,...(pictures.length?['--input-format','stream-json']:[]),'--model',local||model,'--tools',role==='builder'?BUILD_TOOLS:local||role?LOCAL_TOOLS:'',...(local||role?['--allowedTools',LOCAL_TOOLS]:[]),...(role==='builder'?['--permission-mode','acceptEdits']:[]),'--no-session-persistence','--strict-mcp-config',...(local||role?claudeLock():[])];
+  return ['exec','--json','--ephemeral','--skip-git-repo-check','--sandbox',role==='builder'||may==='edit'?'workspace-write':'read-only','-c','model_reasoning_summary=auto',...pictures.flatMap(p=>['-i',p]),...(hard?['-c','model_reasoning_effort='+hard]:[]),'-m',model,'-'];
 }
 // Text pieces from one JSON line of either CLI: {delta} while streaming, {final} when the answer is complete.
 // How much of its context a one-step reply used. Replies with several steps add up, so those are not shown.
@@ -145,7 +146,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   if(local&&b.provider!=='claude')return json({error:'Local agents run on Claude Code.'},400);
   if(running.size>=6)return json({error:'Too many extra answers at once.'},429);
   const exe=b.provider==='claude'?cfg.claude_exe:cfg.codex_exe;
-  let p;try{p=spawn(exe,extraArgs(b.provider,b.model,local,b.role,pictures,mayOf(b,local)),{cwd,env,windowsHide:true})}catch{return json({error:'Could not start '+b.provider+'.'},500)}
+  let p;try{p=spawn(exe,extraArgs(b.provider,b.model,local,b.role,pictures,mayOf(b,local),b.effort),{cwd,env,windowsHide:true})}catch{return json({error:'Could not start '+b.provider+'.'},500)}
   running.add(p);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
   const send=o=>{if(!res.writableEnded)res.write('data: '+JSON.stringify(o)+'\n\n')};

@@ -45,7 +45,7 @@ const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : undefined;
 
 export function cleanChat(c) {
   if (!c || !ID.test(String(c.id)) || !['model', 'group'].includes(c.type)) return null;
-  const member = m => m && typeof m.id === 'string' ? { id: str(m.id, 260), kind: m.kind === 'agent' ? 'agent' : 'model', provider: str(m.provider, 20), model: str(m.model, 240), label: str(m.label, 80), ...(m.base ? { base: str(m.base, 80) } : {}), ...(m.job ? { job: str(m.job, 2000) } : {}), ...(['off', 'read', 'edit', 'ask'].includes(m.tools) ? { tools: m.tools } : {}), ...(Number.isFinite(m.max) && m.max >= 0 ? { max: Math.min(2e6, Math.round(m.max)) } : {}) } : null;
+  const member = m => m && typeof m.id === 'string' ? { id: str(m.id, 260), kind: m.kind === 'agent' ? 'agent' : 'model', provider: str(m.provider, 20), model: str(m.model, 240), label: str(m.label, 80), ...(m.base ? { base: str(m.base, 80) } : {}), ...(m.job ? { job: str(m.job, 2000) } : {}), ...(['off', 'read', 'edit', 'ask'].includes(m.tools) ? { tools: m.tools } : {}), ...(/^(minimal|low|medium|high|xhigh|max|ultra)$/.test(m.effort) ? { effort: m.effort } : {}), ...(Number.isFinite(m.max) && m.max >= 0 ? { max: Math.min(2e6, Math.round(m.max)) } : {}) } : null;
   const members = (c.type === 'group' ? c.members : [c.member]).map(member).filter(Boolean).slice(0, 8);
   if (!members.length) return null;
   const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error)).slice(-MAX_MSGS).map(m => ({
