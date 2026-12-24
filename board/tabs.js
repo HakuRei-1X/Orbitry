@@ -842,7 +842,7 @@
   function mentioned(t,text,model){
     // Code is skipped, a full name wins over a shorter one, and the start of a name still works.
     const norm=s=>s.toLowerCase().replace(/\s+/g,''),list=members(t),hit=new Set();
-    const src=text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
+    const src=text.replace(/(`{3,})[\s\S]*?(?:\1|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
     if(!model&&/(?:^|[^\w@\/.])@everyone(?![\w\/]|[.:-]\w)/.test(src))return [...list];
     for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){
       const rest=src.slice(x.index+x[0].length),ends=n=>rest.startsWith(n)&&!/^(?:[\w\/]|[.:-]\w)/.test(rest.slice(n.length));
@@ -869,7 +869,7 @@
   // @Name/Role where the two don't belong together matches nobody, so it is stopped before it is sent.
   function badMention(t,text){
     const norm=s=>s.toLowerCase().replace(/\s+/g,''),both=n=>[n.toLowerCase(),norm(n)],list=members(t);
-    const src=text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
+    const src=text.replace(/(`{3,})[\s\S]*?(?:\1|$)/g,' ').replace(/`[^`\n]*`/g,' ').toLowerCase();
     const names=list.flatMap(m=>callsOf(t,m).flatMap(both)),roles=list.flatMap(m=>rolesOf(t,m.id).flatMap(both));
     const valid=list.flatMap(m=>callsOf(t,m).flatMap(n=>rolesOf(t,m.id).map(r=>n+'/'+r))).flatMap(both);
     for(const x of src.matchAll(/(?:^|[^\w@\/.])@(?=\w)/g)){
