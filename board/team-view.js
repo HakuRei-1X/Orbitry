@@ -399,6 +399,8 @@
     }
     for(const k of b.jobs.keys())if(!keep.has(k))b.jobs.delete(k);
     for(const [k,s] of b.cols){const l=lists.get(k);put($('small',s),String(l.length));flag(s,'n',l.length?'some':'none');arrange($('.tvList',s),l)}
+    // The tree reads this to light up the workers' step.
+    const S=[...b.jobs.values()].map(c=>c.dataset.s);flag(b.kan,'s',p.tasks.some(x=>x.state==='now')&&ctx.busy||(t.msgs||[]).some(m=>m.streaming&&!m.step&&!m.event&&!['planner','auditor'].includes(m.role)&&t.team?.builders?.includes(m.who))?'now':S.includes('failed')?'failed':S.length&&S.every(x=>x==='ok')?'ok':'todo');
     return b.kan;
   }
   // The summary of the last round grows out of the cards above it: one twig per model, then what they said together.
@@ -408,7 +410,7 @@
       $('.tvOpen',c).onclick=()=>{const k='sum|'+c._m.id;remember(k,!opened.has(k));sumCard(b,c._m,c._t,c._ctx)};
       $('.tvTwigs',c).onclick=e=>{const x=e.target.closest('[data-msg]');if(x)c._ctx.show?.(x.dataset.msg)};
     }
-    c._m=m;c._t=t;c._ctx=ctx;const shut=opened.has('sum|'+m.id),a=window.tandemAI?.of(m);if(a)c.style.setProperty('--ai',a.rgb);
+    c._m=m;c._t=t;c._ctx=ctx;flag(c,'s',m.streaming?'now':'ok');const shut=opened.has('sum|'+m.id),a=window.tandemAI?.of(m);if(a)c.style.setProperty('--ai',a.rgb);
     const ico=ctx.badge?.(m)||'';when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});{const l=String(m.label||''),k=l.lastIndexOf(' · ');put($('.tvOpen b',c),k<0?'Summary':l.slice(0,k));put($('small',c),'by '+l.slice(k<0?0:k+3))}put($('time',c),hhmm(m.time));
     $('.tvOpen',c).setAttribute('aria-expanded',String(!shut));$('.tvOpen',c).title=shut?'Show the summary':'Hide the summary';
     const live=$('.tvNow',c);live.hidden=!m.streaming||!!m.text;put($('span',live),'Reading the answers…');
