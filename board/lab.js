@@ -110,6 +110,31 @@
   async function refresh(cwd){const m=maps()[key(cwd)];if(!m)return;const d=await call({action:'map',cwd,brief:true});if(d.brief&&maps()[key(cwd)]){const a=maps();a[key(cwd)]={brief:d.brief,at:Date.now()};localStorage.tandemMaps=JSON.stringify(a)}}
   // A model gets the map once, with its first message in a chat.
   const mapFor=(t,m)=>{const x=t?.cwd&&maps()[key(t.cwd)];if(!x||t.msgs.some(y=>y!==m&&y.who===m.who&&!y.error&&!y.event&&y.text))return '';return '[Map of this project, made by Tandem. Go straight to the right file instead of searching]\n'+x.brief+'\n[End of the map]\n\n'};
+  // ---------- proof: Tandem opens what was built, tries it and shows what it saw ----------
+  const rel=(cwd,p)=>key(p).startsWith(key(cwd)+'\\')?String(p).replace(/\//g,'\\').slice(key(cwd).length+1):String(p),seenAt=new Map(),proves=()=>localStorage.tandemProof!=='off';
+  const TESTS=/\b(npm (?:run )?test|(?:npx |pnpm |yarn )?(?:jest|vitest|playwright test)|pnpm test|yarn test|pytest|cargo test|go test|dotnet test|node --test|mvn test|gradle test)\b/i;
+  async function prove(t,app,again){
+    if(!proves()&&!again)return null;const url=/^https?:/i.test(app),page=url?app:rel(t.cwd,app),old=seenAt.get(t.id),since=Math.max(0,...t.msgs.filter(m=>m.files?.length).map(m=>m.end||m.time));
+    if(!again&&t.mode==='team'&&old?.page===page&&old.at>=since&&old.at>=(t.msgs.findLast(m=>m.who==='you')?.time||0))return old;const d=await call({action:'proof',cwd:t.cwd,...(url?{url:app}:{page})}),p={page,at:Date.now(),bugs:[],minor:[],clicks:0,...d};if(!p.error)seenAt.set(t.id,p);return p;
+  }
+  const show1=(t,m,p)=>{m.proof=p;T().persist(t);K().repaint()};
+  async function proof(t,turn){
+    const m=turn.findLast(m=>m.app),ran=turn.flatMap(x=>(x.steps||[]).filter(s=>/^bash$/i.test(s.tool)&&TESTS.test(s.text||'')&&typeof s.ok==='boolean').map(s=>({name:TESTS.exec(s.text)[1],ok:s.ok,by:x.label}))).at(-1),pass=t.mode==='team'&&t.pipe?.stage==='done'&&!t.pipe.skip?.audit?turn.findLast(x=>x.role==='auditor'&&!x.step&&!x.error)?.label:'';
+    const p=m?await prove(t,m.app):null,last=m||turn.findLast(x=>x.files?.length)||turn.at(-1);if(!p&&!ran&&!pass||!last||!proves())return;
+    if(p?.error&&!ran&&!pass)return;show1(t,last,{...(p&&!p.error?p:{page:'',at:Date.now(),bugs:[],minor:[],clicks:0}),ok:p?!p.error&&p.ok:true,...(ran?{test:ran}:{}),...(pass?{audit:pass}:{})});
+  }
+  function proofCard(t,m,busy){
+    const p=m.proof,c=el('div','cxProof'),w=el('div','cxProofSay'),line=(ok,x,tip)=>{const r=el('div',ok===true?'ok':ok===false?'bad':'eh',x);if(tip)r.title=tip;w.append(r)};
+    for(const [k,l] of [['desk','On a computer'],['phone','On a phone']])if(p[k]){const b=el('button',k),i=el('img');b.type='button';b.title=l;i.src=p[k];i.alt=l+': '+p.page;b.append(i);b.onclick=()=>inspectImage(p[k],p[k]);c.append(b)}
+    if(p.page){if(p.bugs.length)for(const b of p.bugs.slice(0,3))line(false,b.title,[b.detail,b.after&&'After: '+b.after].filter(Boolean).join('\n'));else line(true,'Opens without errors'+(p.clicks?', '+p.clicks+(p.clicks===1?' thing':' things')+' tried':''),'Tandem opened '+p.page+' in a hidden browser and used it.');for(const b of p.minor.slice(0,2))line(null,b.title,b.detail)}
+    if(p.test)line(p.test.ok,p.test.name+(p.test.ok?' passed':' failed'),'Run by '+p.test.by);if(p.audit)line(true,'Checked by '+p.audit);
+    const bar=el('div','cxProofBar'),bad=p.bugs.length||p.test&&!p.test.ok;
+    if(bad&&!busy)bar.append(btn('Fix it',()=>send(t,'Tandem opened '+(p.page||'the project')+' after your work and found this:\n'+[...p.bugs.map(b=>'- '+b.title+(b.detail?': '+b.detail:'')+(b.after?' (after: '+b.after+')':'')),...(p.test&&!p.test.ok?['- '+p.test.name+' fails']:[])].join('\n')+'\n\nFind the cause and fix it.')));
+    if(p.page&&!busy)bar.append(btn('Check again',async e=>{e.target.disabled=true;e.target.textContent='Checking…';const url=/^https?:/i.test(p.page),d=await prove(t,url?p.page:m.app||p.page,true);if(!d||d.error){toast(d?.error||'It could not be opened.');return K().redraw()}show1(t,m,{...d,...(p.test?{test:p.test}:{}),...(p.audit?{audit:p.audit}:{})})}));
+    if(bar.firstChild)w.append(bar);c.append(w);return c;
+  }
+  const tested=(t,m,x)=>{if(proves())show1(t,m,{page:'',bugs:[],minor:[],clicks:0,ok:x.ok,...m.proof,at:Date.now(),test:x})};
+  Object.assign(P,{prove,proof,proofCard,tested});P.settings.push(['tandemProof','on','Open finished pages and check them','Tandem opens what a model built in a hidden browser, clicks a few things and shows you a picture and what broke. It costs no tokens.']);
   const ended=P.ended;P.ended=(t,m)=>{ended?.(t,m);if(t.cwd&&m.files?.length)refresh(t.cwd)};
   async function map(t){
     if(!needs(t))return;const pg=Pg.open('mapPage','Project map',{sub:Pg.base(t.cwd)}),wrap=el('div','mpWrap'),side=el('aside','flSide'),q=el('input','plFind');q.type='search';q.placeholder='Find a file or a name in it';q.setAttribute('aria-label','Find');pg.body.classList.add('flBody');pg.body.append(wrap,side);wrap.append(el('div','fpEmpty','Reading the project…'));

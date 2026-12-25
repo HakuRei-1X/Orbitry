@@ -49,12 +49,15 @@ const work = m => ({
   ...(HASH.test(m.before || '') ? { before: m.before } : {}), ...(HASH.test(m.after || '') ? { after: m.after } : {}), ...(m.cwd ? { cwd: str(m.cwd, 400) } : {}), ...(m.undone ? { undone: true } : {})
 });
 const THUMB = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
+const lines = l => (Array.isArray(l) ? l : []).slice(0, 6).filter(b => b && typeof b.title === 'string').map(b => ({ title: b.title.slice(0, 200), detail: str(b.detail, 300) || '', after: str(b.after, 160) || '' }));
+const proof = p => ({ page: str(p.page, 400) || '', ok: p.ok === true, clicks: Math.min(99, +p.clicks || 0), at: +p.at || 0, bugs: lines(p.bugs), minor: lines(p.minor), ...Object.fromEntries(['desk', 'phone'].filter(k => typeof p[k] === 'string' && p[k].length < 120000 && THUMB.test(p[k])).map(k => [k, p[k]])), ...(p.test?.name ? { test: { name: str(p.test.name, 120), ok: p.test.ok === true, by: str(p.test.by, 80) || '' } } : {}), ...(p.audit ? { audit: str(p.audit, 80) } : {}), ...(p.error ? { error: str(p.error, 200) } : {}) });
 // Who came and went, small previews of pictures, changed files, and where a message came from.
 const extra = m => ({
   ...(typeof m.think === 'string' && m.think ? { think: m.think.slice(-12000), ...(+m.thinkEnd > +m.thinkMs ? { thinkMs: +m.thinkMs, thinkEnd: +m.thinkEnd } : {}) } : {}),
   ...(Array.isArray(m.thinks) && m.thinks.length ? { thinks: m.thinks.slice(-200).filter(x => x && typeof x.text === 'string' && x.text).map(x => ({ text: x.text.slice(0, 200000), after: str(x.after, 80) || '', from: +x.from || 0, to: +x.to || 0 })) } : {}),
   ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
   ...(Array.isArray(m.subs) && m.subs.length ? { subs: m.subs.slice(-20).filter(h => h && typeof h.id === 'string').map(h => ({ id: str(h.id, 120), from: str(h.from, 80), target: str(h.target, 80), native: true, name: str(h.name, 80), prompt: str(h.prompt, 4000), state: ['done', 'stopped', 'failed'].includes(h.state) ? h.state : 'stopped', start: +h.start || 0, end: +h.end || +h.start || 0, result: str(h.result, 8000), log: (Array.isArray(h.log) ? h.log : []).slice(-60).filter(Boolean).map(x => typeof x.say === 'string' ? { say: x.say.slice(0, 4000) } : { id: str(x.id, 80), tool: str(x.tool, 30), text: str(x.text, 200), ok: x.ok !== false }) })) } : {}),
+  ...(m.proof && typeof m.proof === 'object' ? { proof: proof(m.proof) } : {}),
   ...(typeof m.recall === 'string' && m.recall ? { recall: m.recall.slice(0, 200) } : {}),
   ...(m.saved === true ? { saved: true } : {}),
   ...(+m.capped > 0 ? { capped: +m.capped } : {}),

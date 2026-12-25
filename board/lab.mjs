@@ -74,6 +74,10 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
       if(b.url){if(!LOCAL.test(b.url))throw Error('Only pages on this PC can be hunted, such as http://localhost:3000.');if(+new URL(b.url).port===+own())throw Error('That is Tandem itself.');return hunt.start(b.url)}
       const cwd=folder(b.cwd);page(cwd,b.page);return hunt.start(await site.show(cwd,false)+String(b.page).split(/[\\/]/).map(encodeURIComponent).join('/'));
     },
+    async proof(b){
+      if(b.url){if(!LOCAL.test(b.url)||+new URL(b.url).port===+own())throw Error('Only pages on this PC can be opened.');return hunt.proof(b.url)}
+      const cwd=folder(b.cwd);page(cwd,b.page);return hunt.proof(await site.show(cwd,false)+String(b.page).split(/[\\/]/).map(encodeURIComponent).join('/'));
+    },
     look:b=>hunt.look(b.id),film:b=>hunt.film(b.id,b.bug),stop:b=>hunt.stop(b.id)
   };
   return {async handle(b){if(!Object.hasOwn(act,b.action))return {error:'Unknown action.'};try{return await act[b.action](b)}catch(e){return {error:e.message}}},close:()=>site.close(),brief};

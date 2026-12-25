@@ -10,7 +10,7 @@ const type=[...document.querySelectorAll('input:not([type=button]):not([type=sub
 const LOOK=`(()=>{const w=document.documentElement.clientWidth,wide=document.documentElement.scrollWidth-w,out=[];if(wide>4)for(const e of document.body.querySelectorAll('*')){const r=e.getBoundingClientRect();if(r.right>w+4&&r.width>8&&getComputedStyle(e).position!=='fixed'){out.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:e.classList[0]?'.'+e.classList[0]:''));if(out.length>3)break}}
 return {w,wide,who:out,img:[...document.images].filter(i=>i.complete&&!i.naturalWidth&&(i.getAttribute('src')||'')).map(i=>i.getAttribute('src').slice(0,120)),blank:!document.body||!document.body.innerText.trim()&&!document.querySelector('canvas,svg,img,video,input,button')}})()`;
 export function createHunt({spawn,browser}){
-  const runs=new Map();
+  const runs=new Map();let proving=null;
   async function drive(run,url,limit){
     const exe=browser();if(!exe)throw Error('Edge or Chrome is needed for this.');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-hunt-')),env={...process.env};for(const k of Object.keys(env))if(/_API_KEY$|_TOKEN$|^TANDEM_/i.test(k))delete env[k];
     const p=spawn(exe,['--headless=new','--remote-debugging-port=0','--user-data-dir='+path.join(tmp,'p'),'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-sync','--disable-background-networking','--mute-audio','--window-size=1280,800','about:blank'],{stdio:'ignore',windowsHide:true,env});let ws;
@@ -46,6 +46,10 @@ export function createHunt({spawn,browser}){
       const safe=async fn=>{try{await fn()}catch(e){if(e.message!=='late')throw e;if(run.stop)return;bug('freeze','The page froze','It stopped answering for 5 seconds after: '+(steps.at(-1)||'opening the page'),steps.at(-1));await cdp('Runtime.terminateExecution',{},1500).catch(()=>{});await load().catch(()=>{});steps=['Open the page']}};
       await size(1280,800,'desktop size');await safe(()=>step('Open the page',load));if(!(await js('document.body?1:0').catch(()=>0)))throw Error('The page did not open.');await safe(()=>check('after it opened'));
       const tried=new Set(),clicks=async(max,tag='')=>{for(let i=0;i<max&&!late();i++){const f=await js(FIND).catch(()=>null),x=f?.click.find(x=>!tried.has(tag+x.way+x.say));if(!x)return;tried.add(tag+x.way+x.say);await safe(async()=>{await step((x.tag==='a'?'Follow ':'Click ')+'"'+x.say+'"',()=>press(x));await check('after clicking "'+x.say+'"');await here()})}};
+      if(run.quick){ // A short look when something was just built: one picture, a few clicks, then the phone size.
+        const shot=async w=>(await cdp('Page.captureScreenshot',{format:'jpeg',quality:55,clip:{x:0,y:0,width:run.w,height:run.h,scale:w/run.w}},4000).catch(()=>null))?.data;
+        run.desk=await shot(480);await clicks(run.quick);if(!late())await safe(async()=>{await size(375,740,'phone size');await load();await check('at phone size');run.phone=await shot(200)});return;
+      }
       const fields=(await js(FIND).catch(()=>null))?.type||[];
       for(const f of fields.slice(0,12)){if(late())break;for(const v of (NONSENSE[f.type]||[]).concat(NONSENSE.default).slice(0,5)){if(late())break;await safe(()=>step('Type '+(v.trim()?'"'+cut(v,24)+(v.length>24?'…':'')+'"':'nothing')+' into "'+f.say+'" and press Enter',async()=>{
         await js(`(()=>{const e=document.querySelector(${JSON.stringify(f.way)});if(!e)return;e.focus();if('value'in e){const d=Object.getOwnPropertyDescriptor(e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value');d.set.call(e,'')}else e.textContent='';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);if(v)await cdp('Input.insertText',{text:v},5000);await js(`document.activeElement?.dispatchEvent(new Event('change',{bubbles:true}))`);
@@ -61,6 +65,13 @@ export function createHunt({spawn,browser}){
       if([...runs.values()].some(r=>r.state==='run'))throw Error('Bug Hunter is already busy. Stop it first.');for(const k of [...runs.keys()].slice(0,-2))runs.delete(k);
       const id=randomBytes(9).toString('hex'),run={id,url,state:'run',say:'Starting…',n:0,bugs:[],w:1280,h:800,at:Date.now()};runs.set(id,run);
       drive(run,url,Date.now()+seconds*1000).then(()=>{run.state=run.stop?'stopped':'done'},e=>{run.state=run.stop?'stopped':'failed';run.error=cut(e.message,200)});return {id};
+    },
+    // Opens a finished page once. Bugs that stop it from working and things that are only worth a look are kept apart.
+    async proof(url){
+      if(proving)await proving.catch(()=>{});const run={url,quick:6,state:'run',say:'',n:0,bugs:[],w:1280,h:800,at:Date.now()};
+      proving=drive(run,url,Date.now()+15000);try{await proving}finally{proving=null}
+      const jpg=x=>x?'data:image/jpeg;base64,'+x:'',say=b=>({title:b.title,detail:cut(b.detail,300),after:b.steps.at(-1)||''}),hard=b=>b.kind!=='layout'||/is empty/.test(b.title);
+      return {ok:!run.bugs.some(hard),clicks:Math.max(0,run.n-1),bugs:run.bugs.filter(hard).slice(0,6).map(say),minor:run.bugs.filter(b=>!hard(b)).slice(0,3).map(say),desk:jpg(run.desk),phone:jpg(run.phone),ms:Date.now()-run.at};
     },
     look(id){const r=runs.get(id);if(!r)throw Error('That hunt is gone.');return {state:r.state,say:r.say,n:r.n,error:r.error,full:r.full,view:r.view,secs:Math.round((Date.now()-r.at)/1000),bugs:r.bugs.map(({frames,...b})=>({...b,film:frames.length}))}},
     film(id,bug){const b=runs.get(id)?.bugs.find(b=>b.id===bug);if(!b)throw Error('That recording is gone.');return {frames:b.frames}},

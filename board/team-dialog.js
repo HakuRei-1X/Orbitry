@@ -128,11 +128,11 @@
   function paint(b,t,ctx,parts){
     const E=ctx.edit,busy=!!ctx.busy,lock=false,team=t.mode==='team'&&t.team,list=t.type==='group'?t.members:[t.member],by=id=>list.find(m=>m.id===id),out=[],names=team?.names||{},P=m=>m&&[m.id,m.label,m.effort,E.ring(m)];
     const again=()=>E.paint(),use=(key,sig,fill,cards=[])=>{const n=node(b,key);n.again=again;n.classList.toggle('live',cards.some(c=>c?.dataset.s==='now'));n.classList.toggle('ok',cards.some(c=>c?.dataset.s==='ok')&&cards.every(c=>!c||!['now','failed'].includes(c.dataset.s)));n.classList.toggle('bad',cards.some(c=>c?.dataset.s==='failed'));settle(n,[busy,...sig],()=>fill(n));kids(n,cards);out.push(n);return n};
-    use('how',[t.mode,list.length,E.folder],()=>{
+    use('how',[t.mode,list.length,E.folder,busy?'':window.tandemPlus?.coachKey?.(t)],()=>{
       const seg=el('div','tnSeg');seg.setAttribute('role','group');seg.setAttribute('aria-label','How they work');
       for(const [k,l,tip] of [['together',list.length>1?'Together':'Chat','Everyone answers at once'],...(list.length>1?[['turns','In turn','Each sees the last reply']]:[]),['team','Team','One plans, others build, one checks']]){const x=btn('',l,()=>E.mode(k),tip);x.disabled=lock;x.setAttribute('aria-pressed',String(t.mode===k));seg.append(x)}
       const f=btn('tnFolder',E.folder||'Add a folder',b=>E.pickFolder(b),'Project folder');f.disabled=lock;
-      return [row(el('b','','How they work'),seg),row(el('small','','Project folder'),f)];
+      return [row(el('b','','How they work'),seg),row(el('small','','Project folder'),f),...(busy?[]:[window.tandemPlus?.coach?.(t,E)].filter(Boolean))];
     });
     const kit=(k,...more)=>[!!skillList,team.skills?.[k],team.memory?.[k],team.learns?.[k],team.effort?.[k],...more];
     const step=s=>use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>{

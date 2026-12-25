@@ -96,10 +96,11 @@
   }
   async function after(t){
     const at=t.msgs.findLastIndex(m=>m.who==='you'),turn=t.msgs.slice(at+1).filter(m=>!m.event),last=turn.at(-1);if(!last||t.queue?.length)return;
+    if(!turn.some(m=>m.error))await P.proof?.(t,turn);if(K().runs.has(t.id))return;
     if(turn.some(m=>m.error)){if(t.auto){delete t.auto;T().persist(t);if(last.error!=='Stopped')say(t,'autopilot stopped, because a model could not go on.')}return}
     if(t.testDone&&t.cwd&&turn.some(m=>m.files?.length)){
       toast('Testing the project…');const r=await call({action:'test',cwd:t.cwd});if(K().runs.has(t.id))return;
-      if(r.error||r.none)toast(r.error||'This project has no tests Tandem can start.');else if(r.ok){tries.delete(t.id);say(t,r.name+' passed.')}else{
+      if(!r.error&&!r.none)P.tested?.(t,last,{name:r.name,ok:!!r.ok,by:'Tandem'});if(r.error||r.none)toast(r.error||'This project has no tests Tandem can start.');else if(r.ok){tries.delete(t.id);say(t,r.name+' passed.')}else{
         const n=(tries.get(t.id)||0)+1;tries.set(t.id,n);if(n>2){tries.delete(t.id);delete t.auto;T().persist(t);return say(t,r.name+' still fails after two tries. It needs you.')}
         return void K().send(t,'Tandem ran '+r.name+' after your work, and it '+(r.late?'did not finish in 5 minutes':'failed')+'. Find the cause and fix it. Do not remove or weaken tests to make them pass.\n\n```\n'+r.out.slice(-4000)+'\n```');
       }
@@ -120,11 +121,43 @@
     note(s,d.error||(d.none?'No tests found in this project. Ask a model to add some.':'It runs: '+d.name));if(d.name){const out=el('pre','plOut');out.hidden=true;const b=btn('Run now',async()=>{b.disabled=true;b.textContent='Running…';const r=await call({action:'test',cwd:t.cwd});b.disabled=false;b.textContent='Run again';out.hidden=false;out.textContent=r.error||(r.ok?'Passed\n\n':r.late?'Stopped after 5 minutes\n\n':'Failed\n\n')+r.out;out.scrollTop=1e6});s.append(b,out)}
   }
 
+  // ---------- model coach: tips from how the models really did in your own chats. It asks no model, so it costs nothing ----------
+  const JOB={planner:'orchestrator',builder:'worker',auditor:'auditor'},tier=m=>m.provider==='local'||/^local:/.test(m.model)?0:/haiku|mini|nano|flash|lite|luna|small/i.test(m.model)?1:/opus|fable|ultra|\bpro\b|-max/i.test(m.model)?3:2,modelOf=m=>String(m.model||'').replace(/^local:/,'');
+  let facts=null,factsAt=0;
+  function record(){
+    if(facts&&Date.now()-factsAt<20000)return facts;const by=new Map();
+    for(const t of T().tabs()){let run=[];const close=()=>{for(const m of run){
+        const k=(m.step?'step':m.role)+'|'+modelOf(m);let x=by.get(k);if(!x)by.set(k,x={n:0,bad:0,ms:0,out:0});x.n++;x.ms+=Math.max(0,(m.end||0)-m.time);x.out+=m.use?.out||0;
+        // Not good: it failed, got stuck, was taken back, or the check sent the same files back for another round.
+        const mine=new Set((m.files||[]).map(f=>f.path)),redo=m.role==='builder'&&m.task&&run.some(o=>o!==m&&o.role==='builder'&&(o.task?.round||0)===(m.task.round||0)+1&&o.files?.some(f=>mine.has(f.path)));
+        if(m.error||m.undone||redo||/(Handed over to |once more\.$)/.test(m.text||''))x.bad++;
+      }run=[]};
+      for(const m of t.msgs){if(m.who==='you')close();else if((m.role||m.step)&&!m.event&&!m.streaming&&m.error!=='Stopped'&&m.error!=='Tandem closed before this was finished.')run.push(m)}close()}
+    factsAt=Date.now();return facts=by;
+  }
+  function tips(t){
+    const v=t?.mode==='team'&&t.team&&!t.team.flow?.on?t.team:null;if(!v)return [];const seen=record(),no=new Set(read('tandemCoachNo',[])),out=[],mem=K().members(t),by=id=>mem.find(m=>m.id===id),pool=[...new Map([...mem,...K().choices().filter(c=>c.kind==='model')].map(m=>[modelOf(m)+m.provider,m])).values()];
+    const rec=(k,m)=>seen.get(k+'|'+modelOf(m))||{n:0,bad:0},rate=x=>x.n?x.bad/x.n:0,add=(k,from,to,why,rank)=>{const id=[k,modelOf(from),modelOf(to),why[0]].join('|');if(!no.has(id)&&!out.some(o=>o.key===k&&o.from===from.id))out.push({id,key:k,from:from.id,to,text:why[1],rank})};
+    for(const [k,m] of [['planner',by(v.planner)],...v.builders.map(id=>['builder',by(id)]),['auditor',by(v.auditor)]]){
+      if(!m)continue;const x=rec(k,m),others=pool.filter(c=>modelOf(c)!==modelOf(m)&&!(k==='builder'&&v.builders.includes(c.id))).map(c=>({c,x:rec(k,c)})).filter(o=>o.x.n>=5);
+      if(x.n>=5&&rate(x)>=.4){const o=others.filter(o=>rate(o.x)<=rate(x)-.25).sort((a,b)=>rate(a.x)-rate(b.x)||tier(a.c)-tier(b.c))[0];if(o)add(k,m,o.c,['trouble',m.label+' had trouble with '+x.bad+' of its last '+x.n+' jobs as '+JOB[k]+'. '+o.c.label+' did '+(o.x.n-o.x.bad)+' of '+o.x.n+' well.'],3)}
+      else if(k==='builder'&&tier(m)>=2){const o=others.filter(o=>tier(o.c)<tier(m)&&o.x.n>=8&&rate(o.x)<=.12).sort((a,b)=>tier(a.c)-tier(b.c))[0];if(o)add(k,m,o.c,['save',o.c.label+' did '+(o.x.n-o.x.bad)+' of '+o.x.n+' worker jobs well and uses less than '+m.label+'. The check still catches mistakes.'],1)}
+    }
+    // The one who built it is too kind to its own work.
+    const a=by(v.auditor),same=a&&v.builders.length&&v.builders.every(id=>{const m=by(id);return m&&modelOf(m)===modelOf(a)});if(same){const o=pool.filter(c=>modelOf(c)!==modelOf(a)&&tier(c)>=Math.min(2,tier(a))).sort((x,y)=>(y.provider!==a.provider)-(x.provider!==a.provider)||mem.includes(y)-mem.includes(x))[0];if(o)add('auditor',a,o,['self',a.label+' checks its own work. Models are too kind to themselves, so '+o.label+' would catch more.'],2)}
+    return out.sort((x,y)=>y.rank-x.rank);
+  }
+  // The tip in the Work tab. One at a time, and never again once you said no.
+  function coach(t,E){
+    const x=tips(t)[0];if(!x)return null;const d=el('div','tnCoach'),say=el('span','',x.text);d.append(say,btn('Use '+x.to.label,()=>E.team(v=>{if(x.key==='builder'){const i=v.builders.indexOf(x.from);if(i<0)return;E.moveKit(v,'w:'+x.from,'w:'+x.to.id);v.builders[i]=x.to.id}else v[x.key]=x.to.id},x.to),'tnSmall'),btn('No thanks',()=>{localStorage.tandemCoachNo=JSON.stringify([...read('tandemCoachNo',[]),x.id].slice(-200));E.paint()},'tnSmall'));return d;
+  }
+  const coachKey=t=>tips(t)[0]?.id||'';
+
   // ---------- team score, and sharing a team ----------
   function score(){
     const by=new Map();for(const t of T().tabs())for(const m of t.msgs){if(m.who==='you'||m.event||m.streaming)continue;const k=m.model||m.label;let x=by.get(k);if(!x)by.set(k,x={name:m.model||m.label,label:m.label,n:0,bad:0,ms:0,timed:0,files:0,undone:0,out:0});x.n++;if(m.error&&m.error!=='Stopped')x.bad++;if(m.end>m.time){x.ms+=m.end-m.time;x.timed++}x.files+=m.files?.length||0;if(m.undone)x.undone++;x.out+=m.use?.out||0}
-    const s=dialog('Team score','wide'),list=[...by.values()].sort((a,b)=>b.n-a.n);if(!list.length)return note(s,'No answers yet.');const tb=el('table','plTable'),h=el('tr');for(const x of ['Model','Answers','Failed','Average time','Files changed','Taken back','Tokens written'])h.append(el('th','',x));tb.append(h);
-    for(const x of list){const r=el('tr'),sec=x.timed?Math.round(x.ms/x.timed/1000):0;for(const v of [x.label,x.n,x.bad,sec?sec>=60?Math.floor(sec/60)+'m '+sec%60+'s':sec+'s':'–',x.files,x.undone,x.out?x.out.toLocaleString():'–'])r.append(el('td','',String(v)));tb.append(r)}s.append(tb);note(s,'Counted from the chats saved in Tandem. Models get different work, so this shows how it went, not which one is better.');
+    const s=dialog('Team score','wide'),tipsNow=tips(cur()),list=[...by.values()].sort((a,b)=>b.n-a.n);if(!list.length)return note(s,'No answers yet.');const tb=el('table','plTable'),h=el('tr');for(const x of ['Model','Answers','Failed','Average time','Files changed','Taken back','Tokens written'])h.append(el('th','',x));tb.append(h);
+    for(const x of list){const r=el('tr'),sec=x.timed?Math.round(x.ms/x.timed/1000):0;for(const v of [x.label,x.n,x.bad,sec?sec>=60?Math.floor(sec/60)+'m '+sec%60+'s':sec+'s':'–',x.files,x.undone,x.out?x.out.toLocaleString():'–'])r.append(el('td','',String(v)));tb.append(r)}for(const x of tipsNow)note(s,'Tip: '+x.text);s.append(tb);note(s,'Counted from the chats saved in Tandem. Models get different work, so this shows how it went, not which one is better.');
   }
   function shareTeam(t){
     const s=dialog('Share a team');note(s,'The file holds the models, roles and role instructions. Your memory, project, chats and keys are not in it.');
@@ -179,6 +212,6 @@
   P.groups[0].items.push(['apps','My apps','everything your models made',apps,'Make'],['studio','New app','describe it, get it',studio,'Make'],['pilot','Autopilot','goes on until the goal is done',autopilot,'Make'],['testdone','Test before done','run the tests after changes',testPage,'Make'],['each','One copy per model','same task, then pick the best',copies,'Make'],
     ['timeline','Timeline','what happened in this project',timeline,'Keep track'],['brain','Project notes','every model gets them',brainPage,'Keep track'],['score','Team score','how each model did',score,'Keep track'],['nda','NDA project','only models on this PC',ndaPage,'Keep track'],
     ['steam','Share a team','roles as a file',shareTeam,'Share'],['schat','Send a chat','as a file, private parts left out',sendChat,'Share'],['partner','Partner updates','new work from others',partner,'Share'],['room','Project room','talk with others in the project',room,'Share'],['roblox','Roblox Studio','connect Claude or Codex',roblox,'Connect']);
-  Object.assign(P,{brain,nda,ended,project:{apps,studio,autopilot,testPage,copies,timeline,brainPage,score,shareTeam,sendChat,partner,room,roblox,ndaPage,packed,unpack}});
+  Object.assign(P,{coach,coachKey,tips,brain,nda,ended,project:{apps,studio,autopilot,testPage,copies,timeline,brainPage,score,shareTeam,sendChat,partner,room,roblox,ndaPage,packed,unpack}});
   setInterval(()=>{if(window.tandemTabs)paintNda()},1000);const t0=setInterval(()=>{if(TOKEN&&window.tandemTabs){clearInterval(t0);loadNda()}},300);
 })();

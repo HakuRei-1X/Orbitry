@@ -29,7 +29,7 @@
       t.msgs=(Array.isArray(t.msgs)?t.msgs:[]).filter(m=>m&&(m.text||m.error));
       t.rounds=t.rounds||2;t.mode=['turns','team'].includes(t.mode)?t.mode:'together';t.sessions=t.sessions||{};
       if(t.flow?.stage==='run'&&!runs.has(t.id))t.flow.stage='stopped';
-      if(t.pipe&&!runs.has(t.id)&&['plan','wait','build','audit'].includes(t.pipe.stage))t.pipe.stage='stopped';
+      if(t.pipe&&!runs.has(t.id)&&['plan','wait','build','audit'].includes(t.pipe.stage)){t.pipe.stage='stopped';for(const x of t.pipe.tasks||[])if(x.state==='now')x.state='todo'}
       if(t.queue?.length&&!runs.has(t.id))t.held=true; // Nothing is sent by itself after a restart.
       t.updated=t.updated||t.msgs.at(-1)?.time||Date.now();t.created=t.created||t.msgs[0]?.time||t.updated;
       const have=tab(t.id);
@@ -37,12 +37,12 @@
       // The browser's copy is only the newest part of a chat. The one on disk is complete, so it wins unless it is older.
       else if(runs.has(t.id))continue;
       else if(t.updated>=have.updated){const {queue}=have;Object.assign(have,t);if(queue?.length)have.queue=queue;els.clear();paneEls.clear()}
-      else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs)if(!m.shots)m.shots=t.msgs.find(x=>x.id===m.id)?.shots;els.clear();paneEls.clear()}
+      else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs){const x=t.msgs.find(x=>x.id===m.id);if(!m.shots)m.shots=x?.shots;if(m.proof&&!m.proof.desk&&x?.proof)m.proof=x.proof}els.clear();paneEls.clear()}
     }
   }
   // A reply that is still being written is kept too, so closing Tandem loses nothing. Opened again, it says it was cut off.
   const CUTOFF='Tandem closed before this was finished.';
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,proof,recall,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,proof,recall,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to})=>({id,text,to}))});
@@ -53,7 +53,7 @@
   }
   // The browser's own copy of the newest chats. Written together with the save, not on every change.
   function cache(){
-    const recent=T.tabs.filter(t=>!t.temp).sort((a,b)=>b.updated-a.updated).slice(0,CACHE_CHATS).map(t=>{const c=slim(t,CACHE_MSGS);for(const m of c.msgs){delete m.shots;delete m.think;delete m.thinks;delete m.subs}return c});
+    const recent=T.tabs.filter(t=>!t.temp).sort((a,b)=>b.updated-a.updated).slice(0,CACHE_CHATS).map(t=>{const c=slim(t,CACHE_MSGS);for(const m of c.msgs){delete m.shots;if(m.proof)m.proof={...m.proof,desk:undefined,phone:undefined};delete m.think;delete m.thinks;delete m.subs}return c});
     try{localStorage.tandemTabs=JSON.stringify({tabs:recent,active:T.active,shown:root.classList.contains('inTab')})}catch{}
   }
   async function flush(){
@@ -1035,15 +1035,23 @@
     if(!browser)return Display.open(app,{focus:true,fromAgent:quiet});
     const d=await(await post('/openext',{target:LOCAL.test(app)?app:app.replaceAll('/','\\'),browser:window.externalBrowser()})).json().catch(()=>({error:'Tandem did not answer.'}));if(!d.ok)toast(d.error||'Could not open it.');
   }
+  // The page among the files somebody changed. When only its code or style changed: the page from before.
+  async function pageIn(t,wrote){
+    const rank=p=>(/(^|\/)index\.html?$/i.test(p)?0:100)+p.split('/').length;let app='';
+    for(const p of wrote.filter(p=>PAGE.test(p)&&!/(^|\/)[_.]/.test(p)).sort((a,b)=>rank(a)-rank(b)).slice(0,5))if(app=await real(t,p))return app;
+    const had=t.msgs.findLast(m=>m.app&&!LOCAL.test(m.app))?.app,dir=had&&within(t.cwd,had).replace(/[^/]*$/,'');return had&&wrote.some(p=>/\.(js|mjs|css|json|svg)$/i.test(p)&&p.startsWith(dir))?real(t,had):'';
+  }
+  // For a check in a team: what Tandem saw when it opened the page itself. Facts, so nobody has to take a report's word for it.
+  async function eyes(t,files){
+    const app=t.cwd&&window.tandemPlus?.prove?await pageIn(t,files.map(p=>within(t.cwd,p)).filter(Boolean)).catch(()=>''):'';if(!app)return '';const p=await window.tandemPlus.prove(t,app);if(!p||p.error)return '';const l=(h,x)=>x.length?h+'\n'+x.map(b=>'- '+b.title+(b.detail?': '+b.detail:'')+(b.after?' (after: '+b.after+')':'')).join('\n')+'\n':'';
+    return '\n\n[Tandem opened '+p.page+' in a real browser just now and clicked '+p.clicks+' things]\n'+(p.bugs.length?l('It is broken:',p.bugs):'Nothing broke.\n')+l('Worth a look:',p.minor);
+  }
   async function showApp(t,old){
     const seen=new Set(old),fresh=t.msgs.filter(m=>!seen.has(m.id)&&m.who!=='you'),last=fresh.findLast(m=>m.text&&!m.event);if(!last)return;
     const said=fresh.flatMap(m=>[...String(m.text||'').matchAll(SHOWN)].map(x=>[m,x[1]])).at(-1);let app=said?await real(t,said[1]):'';
     if(!app&&t.cwd){
       const wrote=[...new Set(fresh.flatMap(m=>[...(m.files||[]).map(f=>f.path),...(m.steps||[]).filter(s=>/^(write|edit|multiedit)$/i.test(s.tool)&&s.ok!==false).flatMap(s=>String(s.text||'').split(', '))]).map(p=>within(t.cwd,p)).filter(Boolean))];
-      const rank=p=>(/(^|\/)index\.html?$/i.test(p)?0:100)+p.split('/').length;
-      for(const p of wrote.filter(p=>PAGE.test(p)&&!/(^|\/)[_.]/.test(p)).sort((a,b)=>rank(a)-rank(b)).slice(0,5))if(app=await real(t,p))break;
-      // Only its code or style changed: the same page again.
-      if(!app){const had=t.msgs.findLast(m=>m.app&&!LOCAL.test(m.app))?.app,dir=had&&within(t.cwd,had).replace(/[^/]*$/,'');if(had&&wrote.some(p=>/\.(js|mjs|css|json|svg)$/i.test(p)&&p.startsWith(dir)))app=await real(t,had)}
+      app=await pageIn(t,wrote);
     }
     if(!app)return;const m=said?said[0]:last;m.app=app;const here=T.active===t.id&&!document.hidden;
     // You asked to see it: it comes to the front. A page that was only built waits in Display behind a "new" mark.
@@ -1270,7 +1278,8 @@
       if(!await extras('audit',done))return;patch+=edits.patch;
       if(!audit)return finish(done);
       stage('audit');
-      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+where()+'\n\nReview the work. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
+      const ei=r.apis++,saw=ei in L.api?L.api[ei]:await eyes(t,reports.flatMap(x=>x.files?x.files.split(', '):[]));if(leaving)return new Promise(()=>{});L.api[ei]=saw;saveLive();if(r.stopped)return;
+      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+saw+where()+'\n\nReview the work. Go by what you can check, not by what the reports say: a task counts as done only when its result is really there and works. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));found(m.text,tasks);remembers(t,'auditor',m.text);
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
@@ -1308,7 +1317,7 @@
         let snap;if(n.edit){snap=await once(k+'b'+tries,()=>teamApi({action:'snapshot',cwd:t.cwd}));if(!snap.hash)throw Error(snap.error||'Could not checkpoint the project folder.')}if(r.stopped)return;
         const from=before.map(x=>x.name+':\n'+String(said[x.id]||'').slice(0,Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+'\n\n[Goal from the user]\n'+goal.slice(0,6000)+(from?'\n\n[What the roles before you said]\n'+from:'')
           +(near.length?'\n\n[Working at the same time as you: '+near.map(x=>x.name).join(', ')+'. '+(n.edit?'Do only your own part, and do not touch files that belong to theirs.':'')+']':'')
-          +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000):'')+extra
+          +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000)+(await once(k+'p'+tries,async()=>({say:await eyes(t,t.msgs.filter(x=>x.time>=L.at).flatMap(x=>(x.files||[]).map(f=>f.path)))}))).say:'')+extra
           +(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
         const mine={role:n.edit?'builder':'auditor',step:{id:n.id,name:n.name},dir:G.next(n.id).map(l=>f.nodes.find(x=>x.id===l.b).name).join(', ')||'You',cwd:t.cwd,...(snap?{before:snap.hash}:{}),...(pics&&!before.length?{pics}:{})};
         sent.push({n:n.id,from:Date.now()});const me=sent.at(-1);m=await relay(t,r,crowd,b,text,mine,{edit:!!n.edit});me.to=Date.now();
@@ -2117,7 +2126,7 @@
       el.work.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a==='diff')showDiff(el.msg);if(a==='undo')undoBuild(t,el.msg)})}
     if(m.who!=='you'){window.teamView?.work(el.work,m);paintThink(el,m);paintSubs(el,m)}
     const gate=runs.get(t.id)?.gate?.id===m.id;
-    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.fresh?.n,m.cut?.n,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
+    const busy=runs.has(t.id),sig=[gate,m.role,m.streaming,m.error&&window.tandemGuide?.plain(m)||m.error,m.stats,m.streaming?'':m.text,m.time,m.label,busy,(m.to||[]).join(),m.shots?.length,m.edits?.files,m.app,m.proof?.at,m.recall,m.fresh?.n,m.cut?.n,m.event,m.from,m.asks?.map(a=>a.id).join()].join('\u0001');
     if(el.sig===sig)return el;el.sig=sig;
     const mine=m.who==='you',mem=memberOf(t,m);
     el.classList.toggle('you',mine);el.classList.toggle('live',!!m.streaming);el.dataset.provider=mine?'':m.provider;
@@ -2143,6 +2152,7 @@
     if(m.capped&&!m.streaming){const f=document.createElement('div');f.className='cxFresh';f.textContent='Stopped thinking at '+short(m.capped)+' tokens and answered';f.title='Your thinking limit. Change it in Permissions, Tokens.';meta.before(f)}
     if(m.fresh&&!m.streaming){const f=document.createElement('div'),x=m.fresh;f.className='cxFresh';f.textContent='Fresh start'+(x.n>1?' ×'+x.n:'')+(x.from&&x.to?' · '+short(x.from)+' became '+short(x.to)+' tokens':'');f.title='This model had a lot to re-read, so it wrote itself a short note and carried on with that. Your chat here is complete. Change it in Permissions.';meta.before(f)}
     if(m.app&&!m.streaming)meta.before(appCard(t,m));
+    if(m.proof&&!m.streaming){const c=window.tandemPlus?.proofCard?.(t,m,busy);if(c)meta.before(c)}
     if(!mine&&!m.streaming&&m.text?.includes('BUTTON:')){const g=window.tandemGo.paint(m.text,t.cwd);if(g)meta.before(g)}
     const add=(cls,text)=>{const s=document.createElement('span');s.className=cls;s.textContent=text;meta.append(s)};
     const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;meta.append(b)};
