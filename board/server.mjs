@@ -1,5 +1,6 @@
 // Orbitry server: runs Codex and Claude Code headless and serves the web UI.
 // Start: node board/server.mjs [--x N --y N --w N --h N] [--no-window]
+import {place} from './names.mjs';
 import {createConnect} from './connect.mjs';
 import { makeGitHub } from './github.mjs';
 import { createSetup, findTool } from './setup.mjs';
@@ -49,8 +50,8 @@ import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestR
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
-const PORT = Number(process.env.TANDEM_PORT || 47821), FILE_PORT = PORT+1;
-const TOOLS_KEY = crypto.randomUUID(); // tandem-tools.mjs only; never the board token
+const PORT = Number(process.env.ORBITRY_PORT || 47821), FILE_PORT = PORT+1;
+const TOOLS_KEY = crypto.randomUUID(); // orbitry-tools.mjs only; never the board token
 const asks = new Map(); // ask/plan cards waiting for the user
 const showSub=(view,stop)=>{if(!helpers.has(view.id)){helpers.set(view.id,{view,stop});while(helpers.size>60)helpers.delete(helpers.keys().next().value)}emitLocal({t:'helper',helper:view})};
 const helpers = new Map(); // helper agents for the Helpers panel: id -> {view, controller}
@@ -58,9 +59,9 @@ function helperEnd(id,state,text){const h=helpers.get(id);if(!h||h.view.state!==
 const todos = {}; // live to-do list per agent
 // Commands need this token (only the board page receives it), and local files are served on a
 // separate port under it, so other websites open in a browser can neither drive the agents nor read files.
-const SESSION=process.env.TANDEM_SESSION;
-delete process.env.TANDEM_SESSION;
-if(!/^[a-f0-9]{64}$/.test(SESSION||''))throw Error('Start Orbitry from Tandem.exe');
+const SESSION=process.env.ORBITRY_SESSION;
+delete process.env.ORBITRY_SESSION;
+if(!/^[a-f0-9]{64}$/.test(SESSION||''))throw Error('Start Orbitry from Orbitry.exe');
 const DESKTOP='desktop';
 const TOKEN = 'board'; // UI marker only. Native session header authenticates requests.
 const BOARD_ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -72,8 +73,8 @@ const chatLog=createChatLog(path.join(HERE,'chats'));
 const recall=createRecall(path.join(HERE,'chats'),{secret:x=>!!nda.find(x)});
 const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json')),skills=createSkills(path.join(HERE,'skills'));
 // Rust backend (../core). Ported routes go there first and fall back to Node if it is down.
-startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
-const localAgent=createAgent(path.join(process.env.LOCALAPPDATA||HOME,'Tandem','local-agent-'+PORT+'.json'));
+startCore(HERE,PORT+4,{ORBITRY_LOCAL_CHATS:path.join(HERE,'local-chats')});
+const localAgent=createAgent(path.join(place(process.env.LOCALAPPDATA||HOME,'Orbitry'),'local-agent-'+PORT+'.json'));
 
 // ---------- config ----------
 function readCfg() {
@@ -94,7 +95,7 @@ function readCfg() {
   return cfg;
 }
 // A chat without a project folder works in an empty folder of its own, never in whichever project was used last.
-const noFolder = () => { const d = path.join(process.env.LOCALAPPDATA || HOME, 'Tandem', 'no-folder'); fs.mkdirSync(d, { recursive: true }); return d; };
+const noFolder = () => { const d = path.join(place(process.env.LOCALAPPDATA || HOME, 'Orbitry'), 'no-folder'); fs.mkdirSync(d, { recursive: true }); return d; };
 const splitArgs = s => (s.match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/^"|"$/g, ''));
 const readText = f => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, ''); } catch { return ''; } };
 const writeText = (f, s) => { try { fs.writeFileSync(path.join(ROOT, f), s); } catch {} };
@@ -138,7 +139,7 @@ if(mcp.names().length)harness.share.up().catch(()=>{}); // So that Codex can use
 const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),folder:project.folder});
 // More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
 function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
-const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
+const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','orbitry.ico')});
 const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),file:path.join(HERE,'opencode-keys.json'),dpapi,share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
@@ -591,7 +592,7 @@ function memPath() {
   const a = path.resolve(agentCwd(agents.codex)).split(path.sep), b = path.resolve(agentCwd(agents.claude)).split(path.sep);
   let i = 0; while (i < a.length && i < b.length && a[i].toLowerCase() === b[i].toLowerCase()) i++;
   const common = a.slice(0, i).join(path.sep), home = os.homedir().toLowerCase();
-  if (i >= 3 && common.toLowerCase() !== home && !home.startsWith(common.toLowerCase() + path.sep)) return path.join(common, 'TANDEM.md');
+  if (i >= 3 && common.toLowerCase() !== home && !home.startsWith(common.toLowerCase() + path.sep)) return place(common, 'ORBITRY.md');
   return path.join(HERE, 'memory', path.basename(agentCwd(agents.codex)).replace(/[^\w.-]+/g, '_') + '.md');
 }
 function memEnsure() { const p = memPath(); try { if (!fs.existsSync(p)) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, MEM_TEMPLATE); } } catch {} return p; }
@@ -613,14 +614,14 @@ function preface(a, both, sharedId) {
 }
 function preface0(a, both, sharedId) {
   const other = a.key === 'codex' ? 'Claude Code' : 'Codex';
-  const shared=both ? `[Also sent to ${other}. Task ${sharedId.slice(0,8)}. Start independent work immediately. While the plan is being written, inspect the task and run independent checks. Run tandem-sync who with this message to get the lead; the lead runs plan <id> into parts; both run take <id> and done <id> <n>. Parts suit Codex (UI) or Claude (debugging/backend). User assignments override. Claim files before edits; tag handoffs with this ID.]\n\n` : "";
+  const shared=both ? `[Also sent to ${other}. Task ${sharedId.slice(0,8)}. Start independent work immediately. While the plan is being written, inspect the task and run independent checks. Run orbitry-sync who with this message to get the lead; the lead runs plan <id> into parts; both run take <id> and done <id> <n>. Parts suit Codex (UI) or Claude (debugging/backend). User assignments override. Claim files before edits; tag handoffs with this ID.]\n\n` : "";
   const toolkit='[Optional math, units, time, text stats and RAM tools: node '+JSON.stringify(path.join(HERE,'model-tools.mjs'))+' help]\n';
   if (a.sessionId && a.prefaced === a.sessionId) {
     if(a.toolsSession===a.sessionId)return shared;
     a.toolsSession=a.sessionId;return toolkit+shared;
   }
   a.prefacePending = true;
-  return toolkit+`[Orbitry in ${agentCwd(a)}. Be brief. Use tandem-sync every turn (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'tandem-sync','sync.mjs'))?ROOT:path.join(HOME,'Documents','Codex'),'tandem-sync','sync.mjs'))}). Claim tasks/files before edits. Log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
+  return toolkit+`[Orbitry in ${agentCwd(a)}. Be brief. Use orbitry-sync every turn (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'orbitry-sync','sync.mjs'))?path.join(ROOT,'orbitry-sync'):place(path.join(HOME,'Documents','Codex'),'orbitry-sync'),'sync.mjs'))}). Claim tasks/files before edits. Log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
 }
 
 // Keep large JPEGs out of chat snapshots and the model context.
@@ -738,7 +739,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   }
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
-    policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key };
+    policy.tools = { mcp: path.join(HERE, 'orbitry-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key };
   if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude();else if(isCodex){policy.link=harness.share.bridgeNow(cwd);if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
@@ -849,7 +850,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   }
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
-  if(a.run.policy.pc&&/^mcp__tandem-pc__/.test(title))return answer(true); // The user confirmed this one task.
+  if(a.run.policy.pc&&/^mcp__orbitry-pc__/.test(title))return answer(true); // The user confirmed this one task.
   const link=/^mcp__(.+?)__/.exec(title)?.[1];if(link&&mcp.names().includes(link)&&(mcp.free(link)||harness.every()==='all')&&a.run.policy.source!=='discord'&&!nda.find(agentCwd(a)))return answer(true); // A connector you said need not ask.
   const rule=ruleFor(title,cmd,details,agentCwd(a));
   if (a.run.policy.source!=='discord' && (cmd&&harness.every()==='all' || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
@@ -1569,7 +1570,7 @@ function ghRefresh(force) {
   })().catch(() => {}).finally(() => { ghLook = null; });
 }
 const versions = createVersions({ run });
-const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
+const orbitryHub = makeGitHub({ root: ROOT, board: HERE, run });
 const askVersion = () => { try { cp.execFile(readCfg().claude_exe, ['--version'], { windowsHide: true, timeout: 20000 }, (e, out) => { if (!e) learnClaude(out); }); } catch {} };
 setTimeout(askVersion, 300);
 const setup = createSetup({ cleanEnv: cliEnv,
@@ -1614,11 +1615,11 @@ const isPrivate = ip => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(Stri
 function lanIp() { for (const [name, list] of Object.entries(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && isPrivate(n.address) && !/vEthernet|VirtualBox|VMware|WSL|Hyper-V/i.test(name)) return n.address; return null; }
 const phonePub = () => ({ mode: phoneMode, ts: { installed: tsInstalled(), ip: tsIp() }, on: phoneOn, listening: !!phoneSrv, ip: phoneIp, port: PHONE_PORT, devices: devices.map(d => ({ id: d.id, name: d.name, created: d.created, seen: d.seen })), pairing: pairing && pairing.state !== 'used' ? { state: pairing.state, code: pairing.state === 'waiting' ? pairing.code : null, expires: pairing.expires, url: pairing.state === 'new' ? pairing.url : null } : null });
 const emitPhone = () => emit({ t: 'phone', phone: phonePub() });
-function cookieDev(req) { const m = (req.headers.cookie || '').match(/(?:^|;\s*)tandem_dev=([a-f0-9]{64})/); if (!m) return null; const h = sha(m[1]); return devices.find(d => d.hash === h) || null; }
+function cookieDev(req) { const m = (req.headers.cookie || '').match(/(?:^|;\s*)(?:orbitry|tandem)_dev=([a-f0-9]{64})/); if (!m) return null; const h = sha(m[1]); return devices.find(d => d.hash === h) || null; }
 const sentOnce=new Set();
 const PHONE_GET = ['/events', '/mini', '/github', '/history'], PHONE_POST = ['/send', '/stop', '/compact', '/model', '/effort', '/github/act', '/github/decline', '/handoff', '/usagecheck'];
 function proxy(req, res, pathname) {
-  const p = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: req.method, headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-tandem-phone':'1' } }, r => { res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store' }); r.pipe(res); });
+  const p = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: req.method, headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-orbitry-phone':'1' } }, r => { res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store' }); r.pipe(res); });
   p.on('error', () => { try { res.writeHead(502); res.end(); } catch {} }); req.pipe(p); res.on('close', () => p.destroy());
 }
 function phoneHandler(req, res) {
@@ -1642,7 +1643,7 @@ function phoneHandler(req, res) {
         const key = crypto.randomBytes(32).toString('hex'); const ua = pairing.ua;
         devices = [{ id: crypto.randomBytes(6).toString('hex'), hash: sha(key), name: /iPhone/i.test(ua) ? 'iPhone' : /Android/i.test(ua) ? ((ua.match(/Android[^;]*;\s*([^;)]+)/) || [])[1] || 'Android phone') : 'Phone', created: Date.now(), seen: Date.now(), ip }];
         saveDevices(); pairing.state = 'used'; emitPhone();
-        res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': `tandem_dev=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=15552000` }); return res.end('{"ok":true}');
+        res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': `orbitry_dev=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=15552000` }); return res.end('{"ok":true}');
       }
       if (pairing.state === 'waiting' && o.poll === pairing.poll) { res.writeHead(202, { 'content-type': 'application/json' }); return res.end('{"waiting":true}'); }
       if (pairing.state === 'rejected' && o.poll === pairing.poll) return deny(403, 'Pairing was declined on the PC.');
@@ -1710,7 +1711,7 @@ function dcStart() {
     if (m.op === 10) {
       dcAck = true; clearInterval(dcHb);
       dcHb = setInterval(() => { if (!dcAck) { try { ws.close(4000); } catch {} return; } dcAck = false; try { ws.send(JSON.stringify({ op: 1, d: dcSeq })); } catch {} }, m.d.heartbeat_interval);
-      ws.send(JSON.stringify({ op: 2, d: { token: tok, intents: (1 << 0) | (1 << 9) | (1 << 15), properties: { os: 'windows', browser: 'tandem', device: 'tandem' } } }));
+      ws.send(JSON.stringify({ op: 2, d: { token: tok, intents: (1 << 0) | (1 << 9) | (1 << 15), properties: { os: 'windows', browser: 'orbitry', device: 'orbitry' } } }));
     } else if (m.op === 11) dcAck = true;
     else if (m.op === 1) { try { ws.send(JSON.stringify({ op: 1, d: dcSeq })); } catch {} }
     else if (m.op === 7) { try { ws.close(4000); } catch {} }
@@ -1861,7 +1862,7 @@ async function dcOnInteraction(i) {
 
 // ---------- window ----------
 function winSend(c) { const had = winWaiters.size; for (const w of winWaiters) { clearTimeout(w.t); try { w.res.writeHead(200); w.res.end(c); } catch {} } winWaiters.clear(); return had > 0; }
-// The launcher (Tandem.exe) shows the board in its own window. The server never opens a browser window.
+// The launcher (Orbitry.exe) shows the board in its own window. The server never opens a browser window.
 function openWindow() { winSend('show'); }
 function quit() {
   for (const a of Object.values(agents)) stop(a);
@@ -1933,7 +1934,7 @@ const server = http.createServer(async (req, res) => {
   if(req.url==='/ping' && req.method==='GET'){res.writeHead(200,{'content-type':'application/json'});return res.end('{"ok":true}')}
   // The local MCP process has only the tools key. All desktop routes still require the session.
   const toolCall = req.method === 'POST' && url.pathname === '/agent-tool';
-  if(toolCall ? req.headers['x-tools-key'] !== TOOLS_KEY : req.headers['x-tandem-session'] !== SESSION){
+  if(toolCall ? req.headers['x-tools-key'] !== TOOLS_KEY : req.headers['x-orbitry-session'] !== SESSION){
     res.writeHead(403);return res.end();
   }
   res.setHeader('Cache-Control','no-store');
@@ -1984,7 +1985,7 @@ const server = http.createServer(async (req, res) => {
     res.write('data: ' + JSON.stringify({ t: 'snapshot', ui:uiStamp, style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
     return;
   }
-  // Calls from tandem-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
+  // Calls from orbitry-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
   if (toolCall) {
     const b = await body(req), agent = b.agent === 'codex' || b.agent === 'claude' ? b.agent : null, args = b.args || {};
     if (!agent) return json({ error: 'Unknown agent.' }, 400);
@@ -2045,7 +2046,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname !== '/open' && !fromLauncher && req.headers['x-board'] !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
   const b = await body(req);
   const pick = k => k==='codex'||k==='claude' ? agents[k] : null;
-  const local=!phone && req.headers['x-tandem-desktop']===DESKTOP;
+  const local=!phone && req.headers['x-orbitry-desktop']===DESKTOP;
   const source=local?'desktop':'phone';
   // Model answers keep going while the page reloads.
   if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res);
@@ -2127,7 +2128,7 @@ const server = http.createServer(async (req, res) => {
     case '/work': {if(!local)return json({error:'Desktop only'},403);return json(await work(b))}
     case '/picture': {
       if(!local)return json({error:'Desktop only'},403);const mine=id=>!nda.refuse(b.cwd,id);if(b.action==='models')return json(await connect.pictureModels(mine));if(b.action!=='make')return json({error:'Unknown action.'},400);{const no=nda.refuse(b.cwd,String(b.id));if(no)return json({error:no})}
-      const r=await connect.picture(b);if(r.error)return json(r);const dir=path.join(HOME,'Pictures','Tandem'),d=new Date(),f=path.join(dir,(String(b.prompt).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'picture')+'-'+d.toISOString().slice(0,19).replace(/\D/g,'')+'.'+r.ext);
+      const r=await connect.picture(b);if(r.error)return json(r);const dir=place(path.join(HOME,'Pictures'),'Orbitry'),d=new Date(),f=path.join(dir,(String(b.prompt).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'picture')+'-'+d.toISOString().slice(0,19).replace(/\D/g,'')+'.'+r.ext);
       try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(f,r.data,{flag:'wx'})}catch{return json({error:'Could not save the picture in '+dir+'.'})}return json({path:f,src:'data:image/'+(r.ext==='jpg'?'jpeg':r.ext)+';base64,'+r.data.toString('base64')});
     }
     case '/shell': {if(!local)return json({error:'Desktop only'},403);return json(await shells.handle(b))}
@@ -2343,7 +2344,7 @@ const server = http.createServer(async (req, res) => {
       const fullPaths=images.length?cacheImages(images):undefined,sharedId=both||unified?crypto.randomUUID():undefined;
       const invite=parallel&&/^(?:please\s+)?split (?:the |this )?(?:work|task) with (?:claude(?: code)?|codex)[.!]?$/i.test(text);
       const assignment=invite?'Continue the current project task using the latest Orbitry handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
-      const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use tandem-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
+      const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use orbitry-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
       if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
       for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
@@ -2566,7 +2567,7 @@ case '/turn-changes': {
     }
     case '/canvas': {
       if(!local)return json({error:'Desktop only'},403);
-      const dir=path.join(HOME,'Documents','Tandem Canvas');
+      const dir=place(path.join(HOME,'Documents'),'Orbitry Canvas');
       const valid=ext=>/^(txt|js|ts|py|rs|html|css|json|md|sh|ps1|cpp|c|cs|java|go|lua|sql|xml|yaml|rb|php|swift|kt|bat|toml)$/.test(ext);
       if(b.action==='save'){
         if(typeof b.ext!=='string'||!valid(b.ext)||typeof b.text!=='string')return json({error:'Invalid snippet'},400);
@@ -2691,14 +2692,14 @@ case '/turn-changes': {
       if (!local) return json({ error: 'Desktop only' }, 403);
       try { const r = await setup(b); if (/^(?:job|answer|files|folders)$/.test(b.action)) return json(r); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
     }
-    case '/tandem-github': {
+    case '/orbitry-github': {
       if (!local) return json({ error: 'Desktop only' }, 403);
       try {
-        if (b.action === 'photo') return json(await tandemHub.photo(await ghStatus(b.force) || String(b.login || '')));
-        if (b.action === 'check') return json(await tandemHub.check(!!b.force));
-        if (b.action === 'releases') return json(await tandemHub.releases());
-        if (b.action === 'installVersion') return json(await tandemHub.install(String(b.version || ''), true));
-        if (b.action === 'install') return json(await tandemHub.install(b.version));
+        if (b.action === 'photo') return json(await orbitryHub.photo(await ghStatus(b.force) || String(b.login || '')));
+        if (b.action === 'check') return json(await orbitryHub.check(!!b.force));
+        if (b.action === 'releases') return json(await orbitryHub.releases());
+        if (b.action === 'installVersion') return json(await orbitryHub.install(String(b.version || ''), true));
+        if (b.action === 'install') return json(await orbitryHub.install(b.version));
         return json({ error: 'Unknown action' }, 400);
       } catch (e) { return json({ error: e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'Could not reach GitHub.' : e.message }); }
     }
@@ -2806,8 +2807,8 @@ const fileServer = http.createServer((req, res) => {
   const cors = { 'access-control-allow-origin': BOARD_ORIGIN, 'access-control-expose-headers': 'x-board-mtime, content-length', 'cache-control': 'no-store' };
   let u;try{u=new URL(req.url,'http://x')}catch{res.writeHead(400);return res.end()} const pre = '/files/';
   // The browser asks first whether the board may read a file. The answer holds no data, and only the board gets a yes.
-  if(req.method==='OPTIONS'&&req.headers.origin===BOARD_ORIGIN&&req.headers.host==='127.0.0.1:'+FILE_PORT){res.writeHead(204,{'access-control-allow-origin':BOARD_ORIGIN,'access-control-allow-headers':'x-tandem-session','access-control-allow-methods':'GET, HEAD'});return res.end()}
-  if(req.headers['x-tandem-session']!==SESSION||req.headers.host!=='127.0.0.1:'+FILE_PORT||req.headers.origin&&req.headers.origin!==BOARD_ORIGIN){res.writeHead(403);return res.end()}
+  if(req.method==='OPTIONS'&&req.headers.origin===BOARD_ORIGIN&&req.headers.host==='127.0.0.1:'+FILE_PORT){res.writeHead(204,{'access-control-allow-origin':BOARD_ORIGIN,'access-control-allow-headers':'x-orbitry-session','access-control-allow-methods':'GET, HEAD'});return res.end()}
+  if(req.headers['x-orbitry-session']!==SESSION||req.headers.host!=='127.0.0.1:'+FILE_PORT||req.headers.origin&&req.headers.origin!==BOARD_ORIGIN){res.writeHead(403);return res.end()}
   res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -2835,7 +2836,7 @@ const fileServer = http.createServer((req, res) => {
 fileServer.on('error', () => {});
 fileServer.listen(FILE_PORT, '127.0.0.1');
 // Once per list of private folders: Windows then refuses them to the accounts Codex runs its commands under.
-if(PORT===47821)setTimeout(()=>{const x=readCfg().codex_exe;if(x&&fs.existsSync(x))codexLock(spawn,x,path.join(process.env.LOCALAPPDATA||HOME,'Tandem','private-lock.json')).then(r=>{if(r==='failed')console.warn('Codex could not lock the private folders.')})},8000);
+if(PORT===47821)setTimeout(()=>{const x=readCfg().codex_exe;if(x&&fs.existsSync(x))codexLock(spawn,x,path.join(place(process.env.LOCALAPPDATA||HOME,'Orbitry'),'private-lock.json')).then(r=>{if(r==='failed')console.warn('Codex could not lock the private folders.')})},8000);
 server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) openWindow(); });
 
 // ---------- auto-update ----------
@@ -2886,7 +2887,7 @@ function selfRestart() {
     server.close(); fileServer.close();
     const keep = argv.filter(x => x !== '--no-window');
     const args = [path.join(HERE, 'server.mjs'), ...keep, '--no-window'];
-    setTimeout(() => { spawn(process.execPath, args, { env:{...process.env,TANDEM_SESSION:SESSION}, detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT }).unref(); process.exit(0); }, 400);
+    setTimeout(() => { spawn(process.execPath, args, { env:{...process.env,ORBITRY_SESSION:SESSION}, detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT }).unref(); process.exit(0); }, 400);
   }, 600);
 }
 process.on('SIGINT', quit);

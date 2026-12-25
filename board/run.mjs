@@ -22,7 +22,7 @@ export function pythonHomes(env=process.env){
 // Does anything answer on this port, on either local address?
 const answers=async(n,ms)=>(await Promise.all(['127.0.0.1','[::1]'].map(h=>fetch('http://'+h+':'+n+'/',{signal:AbortSignal.timeout(ms)}).then(async r=>{await r.body?.cancel();return true},()=>false)))).includes(true);
 
-export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'Temp','tandem-run'),homes=pythonHomes}={}){
+export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'Temp','orbitry-run'),homes=pythonHomes}={}){
   const live=new Map();let ready=null;
   const low=(file,dir)=>exec(path.join(process.env.SystemRoot||'C:/Windows','System32','icacls.exe'),[file,'/setintegritylevel',(dir?'(OI)(CI)':'')+'low'],{windowsHide:true});
   const envFor=(home,cwd)=>({SystemRoot:process.env.SystemRoot,windir:process.env.SystemRoot,PATH:path.join(process.env.SystemRoot,'System32'),PYTHONHOME:home,PYTHONUNBUFFERED:'1',PYTHONIOENCODING:'utf-8',PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1',TEMP:cwd,TMP:cwd,USERPROFILE:cwd,HOME:cwd,LOCALAPPDATA:cwd,APPDATA:cwd});

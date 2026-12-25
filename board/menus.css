@@ -117,7 +117,7 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #connectDlg :is(button,input,select,a):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
 #connectDlg [hidden]{display:none!important}
 /* The general dialog rule stops at 440px; these set their own width. */
-:is(#pluginLibrary,#fileVault,#cxDiffDlg,#connectDlg,#profileDlg,dialog.tandemKeys,dialog.pfCrop){max-width:94vw}
+:is(#pluginLibrary,#fileVault,#cxDiffDlg,#connectDlg,#profileDlg,dialog.orbitryKeys,dialog.pfCrop){max-width:94vw}
 .garnish button{white-space:nowrap;width:max-content}
 .xIcon{display:block;width:14px;height:14px;margin:auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 

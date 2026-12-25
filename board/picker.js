@@ -85,7 +85,7 @@
     highlight(menu.querySelector('[aria-selected]:enabled')||menu.querySelector('button:enabled'));
     menu.querySelector('.pickFind')?.focus({preventScroll:true});
   }
-  window.TandemPicker={toggle,close,place};
+  window.OrbitryPicker={toggle,close,place};
   document.addEventListener('mousedown',e=>{
     const sel=e.target.closest?.('select');
     if(menu&&!menu.contains(e.target)&&!anchor.contains(e.target))close();
@@ -178,7 +178,7 @@
       else if(e.key==='Backspace'&&here){e.preventDefault();show(up,true)}};
     buttons();w.put();(async()=>{if(known.length)await show('');else if(!await show(value)&&value&&p.isConnected)await show('');if(p.isConnected)(list.querySelector('.tdRow')||path).focus({preventScroll:true})})();
   })}
-  window.tandemFolder={pick:pickFolder};
+  window.orbitryFolder={pick:pickFolder};
 
   // Files from this PC. Resolves to a list of {name,path,size}; empty when nothing was chosen.
   const FILE=SVG('<path d="M3.500 1.800h5.700l3.300 3.300v9.100h-9z"/><path d="M9 2v3.500h3.500"/>'),PIC=/^(?:png|jpe?g|gif|webp|bmp|avif|svg|ico)$/,TYPES={'image/jpeg':['jpg','jpeg','jfif'],'image/*':['png','jpg','jpeg','gif','webp','bmp','avif']};
@@ -231,7 +231,7 @@
   })}
   const MIMES={ttf:'font/ttf',otf:'font/otf',woff:'font/woff',woff2:'font/woff2',jfif:'image/jpeg',zip:'application/zip'};
   async function read(f){const r=await fetch(fileSrc(f.path));if(!r.ok)throw Error('Could not read '+f.name);const b=await r.blob();return new File([b],f.name,{type:MIMES[extOf(f.name)]||(b.type||'').split(';')[0]})}
-  window.tandemFiles={pick:pickFiles,read};
+  window.orbitryFiles={pick:pickFiles,read};
   // Every file button opens this window instead of the one from Windows.
   document.addEventListener('click',async e=>{
     const i=e.target;if(!i.matches?.('input[type=file]'))return;e.preventDefault();if(i.disabled)return;

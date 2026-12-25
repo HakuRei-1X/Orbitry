@@ -15,7 +15,7 @@ export function askAgent({ target, prompt, cwd, cfg, from, signal }) {
   if (!String(prompt || '').trim()) return Promise.reject(new Error('prompt is empty.'));
   if (running.size >= 3) return Promise.reject(new Error('3 helpers are already running. Wait for one to finish.'));
   const text = `[You are a helper asked by ${from} inside Orbitry. Read-only: research, read files and answer; do not edit anything. Reply with just the answer.]\n\n${prompt}`;
-  const out = path.join(os.tmpdir(), `tandem-helper-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+  const out = path.join(os.tmpdir(), `orbitry-helper-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
   const [exe, args] = target === 'codex'
     ? [cfg.codex_exe, ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--output-last-message', out, '-']]
     : [cfg.claude_exe, ['-p', '--output-format', 'text', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--no-session-persistence', ...claudeLock()]];

@@ -1,5 +1,5 @@
-//! tandem-core: the Rust half of Tandem's backend.
-//! server.mjs starts it with TANDEM_CORE_PORT, TANDEM_CORE_KEY and TANDEM_LOCAL_CHATS, keeps stdin open,
+//! orbitry-core: the Rust half of Orbitry's backend.
+//! server.mjs starts it with ORBITRY_CORE_PORT, ORBITRY_CORE_KEY and ORBITRY_LOCAL_CHATS, keeps stdin open,
 //! and forwards ported routes here. When server.mjs exits, stdin closes and this process exits too,
 //! so it can never be orphaned holding a port.
 mod checkpoints;
@@ -51,13 +51,13 @@ async fn gpus() -> Response {
 
 #[tokio::main]
 async fn main() {
-    let port: u16 = std::env::var("TANDEM_CORE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47825);
-    let key = std::env::var("TANDEM_CORE_KEY").unwrap_or_default();
+    let port: u16 = std::env::var("ORBITRY_CORE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47825);
+    let key = std::env::var("ORBITRY_CORE_KEY").unwrap_or_default();
     if key.len() < 16 {
-        eprintln!("tandem-core: TANDEM_CORE_KEY missing");
+        eprintln!("orbitry-core: ORBITRY_CORE_KEY missing");
         std::process::exit(2);
     }
-    let chats = std::env::var("TANDEM_LOCAL_CHATS").unwrap_or_else(|_| "local-chats".into());
+    let chats = std::env::var("ORBITRY_LOCAL_CHATS").unwrap_or_else(|_| "local-chats".into());
     let app: Shared = Arc::new(App { key, history: Mutex::new(history::History::new(chats)) });
 
     let router = Router::new()
@@ -74,11 +74,11 @@ async fn main() {
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("tandem-core: port {port}: {e}");
+            eprintln!("orbitry-core: port {port}: {e}");
             std::process::exit(3);
         }
     };
-    println!("tandem-core ready on {port}");
+    println!("orbitry-core ready on {port}");
 
     // Exit with the parent: stdin EOF means server.mjs is gone.
     tokio::spawn(async {

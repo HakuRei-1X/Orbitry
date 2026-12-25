@@ -1,3 +1,4 @@
+import {place} from './names.mjs';
 import {core} from './core.mjs';
 // Local AI engine per PC: detects the GPUs, picks the llama.cpp build that runs best on them, and installs it.
 //   NVIDIA (any mix, e.g. RTX 3080 + 4080) -> CUDA build, the model is split across every NVIDIA card.
@@ -12,8 +13,8 @@ import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
 const run = promisify(execFile);
 
-// Models live in D:/Models/Tandem on the PC that already has them; elsewhere in %LOCALAPPDATA%/Tandem/models.
-export const HOME = process.env.TANDEM_MODELS_DIR || (fs.existsSync('D:/Models/Tandem') ? 'D:/Models/Tandem' : path.join(process.env.LOCALAPPDATA || '.', 'Tandem', 'models').replaceAll('\\', '/'));
+// Models live in D:/Models/Orbitry on the PC that already has them; elsewhere in %LOCALAPPDATA%/Orbitry/models.
+export const HOME = process.env.ORBITRY_MODELS_DIR || (['D:/Models/Orbitry','D:/Models/Tandem'].find(p => fs.existsSync(p)) || path.join(place(process.env.LOCALAPPDATA || '.', 'Orbitry'), 'models').replaceAll('\\', '/'));
 
 const BUILD = 'b13565', REL = `https://github.com/ggml-org/llama.cpp/releases/download/${BUILD}/`;
 export const ENGINES = {

@@ -1,7 +1,7 @@
 import {start} from './launch.mjs';import {open} from './page.mjs';import fs from 'node:fs';import path from 'node:path';
 const t=await start({port:+process.argv[2]}),sl=ms=>new Promise(r=>setTimeout(r,ms)),run=path.join(import.meta.dirname,'runs',fs.readdirSync('runs').filter(x=>x.startsWith(process.argv[2]+'-')).sort().at(-1)),B=path.join(run,'root','board');let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+(JSON.stringify(x)||'').slice(0,500)))};
 fs.mkdirSync(B+'/wall-cache',{recursive:true});fs.mkdirSync(B+'/edge-profile/Default',{recursive:true});fs.writeFileSync(B+'/wall-cache/0123456789abcdef.mp4',Buffer.alloc(6e7));fs.writeFileSync(B+'/wall-cache/mine.txt','x');fs.writeFileSync(B+'/edge-profile/Default/a',Buffer.alloc(6e7));
-const p=await open(t,{});await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&window.tandemWork");await sl(900);
+const p=await open(t,{});await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN&&window.orbitryWork");await sl(900);
 const tool=async(...x)=>{await p.click('.cxKit');for(const y of x){await sl(250);await p.click('.cxMenu button',y)}await sl(300)},txt=()=>p.eval("document.querySelector('.plDlg').innerText");
 try{
  await p.click('[data-more=jobs]');await sl(400);ok(/Schedules run on a local model/.test(await p.eval("document.querySelector('#localChat .toast')?.textContent||''")),'Schedules says what it needs, on top of the window');await p.screenshot('shots/tidy-local.png');await p.eval("document.querySelector('#localChat').close()");await sl(100);ok(await p.eval("document.querySelector('body>.toast')?.getClientRects().length>0"),'the note stays when the window closes');

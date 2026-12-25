@@ -30,16 +30,16 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
   args.push('--permission-mode','acceptEdits',...rest,...claudeLock(shared));
   // Full computer use: the user says yes to the whole task first, so its steps do not ask one by one (server.mjs requestApproval).
   const servers={};
-  if (policy.pc) servers['tandem-pc']=pcServer(policy.pc);
+  if (policy.pc) servers['orbitry-pc']=pcServer(policy.pc);
   // Ask/plan/to-do cards in Orbitry. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
   const deny=policy.guide?['Edit','Write','NotebookEdit']:[]; // Planner and auditor turns guide; they never edit.
-  if (policy.tools) { servers.tandem=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode'); }
+  if (policy.tools) { servers.orbitry=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode'); }
   // More folders of this chat. Those that are only to look at stay unchanged.
   if(policy.more?.length){args.push('--add-dir',...policy.more.map(f=>f.path));for(const f of policy.more)if(!f.edit)for(const t of ['Edit','Write'])deny.push(t+'(//'+f.path[0].toLowerCase()+f.path.slice(2).replace(/\\/g,'/')+'/**)')}
   if (deny.length) args.push('--disallowedTools',...deny);
   const setups=[...(Object.keys(servers).length?[JSON.stringify({mcpServers:servers})]:[]),...(policy.links?[policy.links.file]:[])];if(setups.length)args.push('--mcp-config',...setups);
   const allow = policy.mode === 'ask' && !policy.discord ? [] : ['WebSearch','WebFetch'];
-  if (policy.tools) allow.push('mcp__tandem__ask_user','mcp__tandem__propose_plan','mcp__tandem__update_todos','mcp__tandem__ask_agent');
+  if (policy.tools) allow.push('mcp__orbitry__ask_user','mcp__orbitry__propose_plan','mcp__orbitry__update_todos','mcp__orbitry__ask_agent');
   if(policy.full) allow.push('Read','Write','Edit','Glob','Grep','Bash','PowerShell','NotebookEdit');
   if (allow.length) {
     // --allowedTools is variadic. Do not override the existing Git allowlist.
@@ -50,10 +50,10 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
 }
 
 export function toolsServer(t) {
-  return {command:process.execPath,args:[t.mcp],env:{TANDEM_TOOLS_URL:t.url,TANDEM_TOOLS_KEY:t.key,TANDEM_TOOLS_AGENT:t.agent}};
+  return {command:process.execPath,args:[t.mcp],env:{ORBITRY_TOOLS_URL:t.url,ORBITRY_TOOLS_KEY:t.key,ORBITRY_TOOLS_AGENT:t.agent}};
 }
 export function pcServer(pc) {
-  return {command:process.execPath,args:[pc.mcp],env:{TANDEM_PC_AGENT:pc.agent,TANDEM_PC_STOP:pc.stop,...(pc.name?{TANDEM_PC_NAME:pc.name}:{})}};
+  return {command:process.execPath,args:[pc.mcp],env:{ORBITRY_PC_AGENT:pc.agent,ORBITRY_PC_STOP:pc.stop,...(pc.name?{ORBITRY_PC_NAME:pc.name}:{})}};
 }
 function send(p, data) {
   if (!p.killed && p.stdin.writable) p.stdin.write(JSON.stringify(data)+'\n');
@@ -93,8 +93,8 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
     opts.config.features={shell_tool:false,unified_exec:false,apps:false,plugins:false,computer_use:false,multi_agent:false};
     opts.config.mcp_servers={};
   }
-  if (policy.pc) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),'tandem-pc':{...pcServer(policy.pc),default_tools_approval_mode:'approve',tool_timeout_sec:300}};
-  if (policy.tools) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),tandem:{...toolsServer(policy.tools),tool_timeout_sec:3600}};
+  if (policy.pc) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),'orbitry-pc':{...pcServer(policy.pc),default_tools_approval_mode:'approve',tool_timeout_sec:300}};
+  if (policy.tools) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),orbitry:{...toolsServer(policy.tools),tool_timeout_sec:3600}};
   if (policy.link) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),connectors:{command:policy.link.command,args:policy.link.args,env:policy.link.env,default_tools_approval_mode:'approve',tool_timeout_sec:3600}};
   if (session) {opts.threadId=session;opts.excludeTurns=true;}
   else if (policy.discord||policy.persona) opts.ephemeral=true;
@@ -104,8 +104,9 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
   if (autoCompact && !policy.discord) opts.config.model_auto_compact_token_limit=autoCompact;
   // Local llama.cpp model through Orbitry's gateway (Responses API). Compact well before its smaller window fills.
   if (policy.local) {
-    opts.config.model_provider='tandem_local';
-    opts.config.model_providers={tandem_local:{name:'Orbitry local',base_url:policy.local.base+'/v1',wire_api:'responses',experimental_bearer_token:policy.local.key}};
+    opts.config.model_provider='orbitry_local';
+    const local={name:'Orbitry local',base_url:policy.local.base+'/v1',wire_api:'responses',experimental_bearer_token:policy.local.key};
+    opts.config.model_providers={orbitry_local:local,tandem_local:local}; // Chats from before the rename still ask for the second one.
     opts.config.model_context_window=policy.local.ctx;
     opts.config.model_auto_compact_token_limit=Math.round(policy.local.ctx*0.8);
     // Small models pick wrong tools when offered many: keep shell, edits and Orbitry's own tools.
@@ -136,7 +137,7 @@ export function codexTurn(p, options, prompt, handlers) {
     p.once('close',()=>clearTimeout(reaper));
   }
   p.once('close',()=>clearTimeout(timer));
-  request(1,'initialize',{clientInfo:{name:'tandem',version:'1.0.0'},capabilities:{experimentalApi:false}});
+  request(1,'initialize',{clientInfo:{name:'orbitry',version:'1.0.0'},capabilities:{experimentalApi:false}});
   const onLine=m=>{
     if (closed) return;
     const x=m.params||{};

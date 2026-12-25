@@ -588,6 +588,13 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
   <div class="actions"><button class="btn" value="cancel" autofocus>Cancel</button><button class="btn" value="yes" id="accept"></button></div>
 </form></dialog>
 <script>
+// Before 1.5.0 the settings were saved under the old name. Runs once; a setting that cannot be moved stays where it is.
+for (const k of Object.keys(localStorage).filter(k => /^tandem/i.test(k))) {
+  const v = localStorage.getItem(k), to = k.replace(/^tandem/, 'orbitry').replace(/^Tandem/, 'Orbitry'); if (localStorage.getItem(to) !== null) { localStorage.removeItem(k); continue; }
+  localStorage.removeItem(k); try { localStorage.setItem(to, v.replaceAll('"who":"tandem"', '"who":"orbitry"')); } catch { try { localStorage.setItem(k, v); } catch {} }
+}
+</script>
+<script>
 'use strict';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -620,7 +627,7 @@ const fileSrc = t => /^https?:/.test(t) ? t : FILE_BASE ? FILE_BASE + t.replace(
 function refImg(t, alt) { const src = /^[A-Za-z]:|^https?:/.test(t) ? fileSrc(t) : ''; return src ? `<img class="refimg" data-open="${t}" src="${src}" alt="${alt || ''}" loading="lazy" onerror="this.remove()">` : `<a class="ref" data-open="${t}">${alt || shortRef(t)}</a>`; }
 // Math in a line: \(…\), or $…$ when it looks like math and not like money. Code stays code.
 function inline(s) {
-  const eq = []; if (window.tandemDraw && /\$|\\\(/.test(s)) s = s.split(/(`[^`]+`)/).map((p, i) => i % 2 ? p : p.replace(/\\\((.+?)\\\)|\$(?=\S)([^$\n]{1,300}?\S|\S)\$(?![\d\w])/g, (m, a, b) => { if (!a && !/^[A-Za-z]$|[\\^_=]/.test(b)) return m; const x = tandemDraw.math(a || b); return x ? '\u0002' + (eq.push(x) - 1) + '\u0003' : m; })).join('');
+  const eq = []; if (window.orbitryDraw && /\$|\\\(/.test(s)) s = s.split(/(`[^`]+`)/).map((p, i) => i % 2 ? p : p.replace(/\\\((.+?)\\\)|\$(?=\S)([^$\n]{1,300}?\S|\S)\$(?![\d\w])/g, (m, a, b) => { if (!a && !/^[A-Za-z]$|[\\^_=]/.test(b)) return m; const x = orbitryDraw.math(a || b); return x ? '\u0002' + (eq.push(x) - 1) + '\u0003' : m; })).join('');
   s = esc(s); if (eq.length) return inline0(s).replace(/\u0002(\d+)\u0003/g, (m, i) => eq[i] || ''); return inline0(s);
 }
 function inline0(s) {
@@ -635,7 +642,7 @@ function md(text,format=inline) {
   const lines = String(text || '').replace(/\r/g, '').split('\n'); let out = '', i = 0;
   while (i < lines.length) {
     let l = lines[i];
-    if (/^\s*```/.test(l)) { let code = []; const end = new RegExp('^\\s*`{' + /`{3,}/.exec(l)[0].length + ',}'); i++; while (i < lines.length && !end.test(lines[i])) code.push(lines[i++]); i++; const lang=l.trim().replace(/^`+/,'').trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,'').toLowerCase(); const pic = lang === 'mermaid' && window.tandemDraw?.diagram(code.join('\n')); const rev = lang === 'review' && window.tandemReview?.(code.join('\n')); if (rev) { out += rev; continue; } if (pic) { out += `<div class="tdPic">${pic}<details><summary>Code</summary><pre><code>${esc(code.join('\n'))}</code></pre></details></div>`; continue; } out += `<div class="canvasBar"><span>${esc(l.trim().slice(3).trim().split(/\s/)[0]||"code")}</span><button type="button" class="openCanvas" data-lang="${esc(l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,""))}">Open in Canvas</button>${window.tandemRunnable?.(code.join('\n'),lang)?'<button type="button" class="runShell" title="Runs in the terminal of this chat">Run in PowerShell</button>':''}</div><pre><code class="chatSyntax">${chatSyntax(code,lang)}</code></pre>`; continue; }
+    if (/^\s*```/.test(l)) { let code = []; const end = new RegExp('^\\s*`{' + /`{3,}/.exec(l)[0].length + ',}'); i++; while (i < lines.length && !end.test(lines[i])) code.push(lines[i++]); i++; const lang=l.trim().replace(/^`+/,'').trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,'').toLowerCase(); const pic = lang === 'mermaid' && window.orbitryDraw?.diagram(code.join('\n')); const rev = lang === 'review' && window.orbitryReview?.(code.join('\n')); if (rev) { out += rev; continue; } if (pic) { out += `<div class="tdPic">${pic}<details><summary>Code</summary><pre><code>${esc(code.join('\n'))}</code></pre></details></div>`; continue; } out += `<div class="canvasBar"><span>${esc(l.trim().slice(3).trim().split(/\s/)[0]||"code")}</span><button type="button" class="openCanvas" data-lang="${esc(l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,""))}">Open in Canvas</button>${window.orbitryRunnable?.(code.join('\n'),lang)?'<button type="button" class="runShell" title="Runs in the terminal of this chat">Run in PowerShell</button>':''}</div><pre><code class="chatSyntax">${chatSyntax(code,lang)}</code></pre>`; continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       const row = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
       let h = row(l); i += 2; let body = '';
@@ -650,10 +657,10 @@ function md(text,format=inline) {
       out += ordered ? `<ol>${items}</ol>` : `<ul>${items}</ul>`; continue;
     }
     if (!l.trim()) { i++; continue; }
-    if (window.tandemDraw && /^\s*(\$\$|\\\[)/.test(l)) {
+    if (window.orbitryDraw && /^\s*(\$\$|\\\[)/.test(l)) {
       const end = /^\s*\$\$/.test(l) ? '$$' : '\\]', body = []; let j = i, x = l.trim().slice(2);
       for (;;) { const at = x.lastIndexOf(end); if (at >= 0 && !x.slice(at + 2).trim()) { body.push(x.slice(0, at)); break; } body.push(x); if (++j >= lines.length || j - i > 60) { body.length = 0; break; } x = lines[j]; }
-      const eq = body.length && tandemDraw.math(body.join(' '), true); if (eq) { out += '<div class="tdMath">' + eq + '</div>'; i = j + 1; continue; }
+      const eq = body.length && orbitryDraw.math(body.join(' '), true); if (eq) { out += '<div class="tdMath">' + eq + '</div>'; i = j + 1; continue; }
     }
     let para = [l]; i++;
     while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|[-*]\s|\d+[.)]\s|\||\$\$|\\\[)/.test(lines[i])) para.push(lines[i++]);
@@ -695,7 +702,7 @@ function editProfile(firstRun=false){
   };
   document.body.append(dlg);dlg.showModal();
 }
-const post = (u, b, extra) => fetch(u, Object.assign({ method: 'POST', headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-tandem-desktop':DESKTOP }, body: JSON.stringify(b || {}) }, extra || {}));
+const post = (u, b, extra) => fetch(u, Object.assign({ method: 'POST', headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-orbitry-desktop':DESKTOP }, body: JSON.stringify(b || {}) }, extra || {}));
 
 function ringSvg(pct, color) {
   const r = 7, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct / 100));
@@ -708,7 +715,7 @@ async function saveChoice(k,field,value){
     const r=await post('/'+field,{agent:k,[compact?'tokens':field]:value});
     if(!r.ok||!(await r.json()).ok)throw Error();
   }catch{
-    if(compact){if(popFor===k)renderCtx(k)}else window.tandemTabs?.uses();
+    if(compact){if(popFor===k)renderCtx(k)}else window.orbitryTabs?.uses();
     toast('Could not save '+NAMES[k]+' '+(compact?'auto-compact':field)+'. Try again.');
   }
 }
@@ -731,10 +738,10 @@ const Picks = (() => {
   function ensure(sel) {
     if (sel._pk && sel._pk.isConnected) return sel._pk;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pk'; b.title = sel.title;
-    sel.after(b); sel._pk = b; b.onclick = e => { e.stopPropagation(); window.TandemPicker.toggle(sel,b,isEff(sel)?'Thinking effort':sel.classList.contains('context')?'Context size':sel.dataset.plain?sel.getAttribute('aria-label'):sel.id==='acsel'?'Auto-compact at':'Model'); }; return b;
+    sel.after(b); sel._pk = b; b.onclick = e => { e.stopPropagation(); window.OrbitryPicker.toggle(sel,b,isEff(sel)?'Thinking effort':sel.classList.contains('context')?'Context size':sel.dataset.plain?sel.getAttribute('aria-label'):sel.id==='acsel'?'Auto-compact at':'Model'); }; return b;
   }
   function sync(root) { $$('select.pick', root || document).forEach(sel => { const b = ensure(sel); b.disabled = sel.disabled; const html = (sel.dataset.plain ? '' : isEff(sel) ? GAUGE : CHIP) + '<span>' + esc(text(sel.options[sel.selectedIndex])) + '</span>' + CHEV; if (b.innerHTML !== html) b.innerHTML = html; }); }
-  const close = () => window.TandemPicker?.close();
+  const close = () => window.OrbitryPicker?.close();
   return { sync, close };
 })();
 
@@ -751,7 +758,7 @@ function agentView(k) {
   if (a.busy && a.ram > 50e6) text += ' · ' + (a.ram / 1073741824).toFixed(1) + ' GB RAM';
   if (!a.busy && u.limited) text = u.limited;
   const colors = { done: '#79d79a', error: '#ff7d6e', stopped: '#ff9e91', limited: '#ff7d6e', idle: '#8d8d96' };
-  const meter = (cls, label, v, reset) => `<div class="meter ${cls}"><div class="row"><span>${label}</span><b>${v == null ? '--' : Math.round(v * 100) + '% used'}</b></div><div class="bar"><div class="${v >= .9 ? 'hot' : ''}" style="width:${v == null ? '0' : Math.max(2, Math.min(100, v * 100)) + '%'}"></div></div><div class="sub">${v == null ? (k === 'claude' ? 'Shows after Claude next replies' : 'Waiting for Codex logs') : (reset ? 'Resets ' + whenUnix(reset) + '  ·  ' : '') + (cls === 'm5' && window.tandemPlus?.forecast(k) || 'seen ' + ago(u.seen))}</div></div>`;
+  const meter = (cls, label, v, reset) => `<div class="meter ${cls}"><div class="row"><span>${label}</span><b>${v == null ? '--' : Math.round(v * 100) + '% used'}</b></div><div class="bar"><div class="${v >= .9 ? 'hot' : ''}" style="width:${v == null ? '0' : Math.max(2, Math.min(100, v * 100)) + '%'}"></div></div><div class="sub">${v == null ? (k === 'claude' ? 'Shows after Claude next replies' : 'Waiting for Codex logs') : (reset ? 'Resets ' + whenUnix(reset) + '  ·  ' : '') + (cls === 'm5' && window.orbitryPlus?.forecast(k) || 'seen ' + ago(u.seen))}</div></div>`;
   const check = k === 'claude' ? '<button class="mcheck" title="Check Claude\'s current usage now (one tiny Haiku request)"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '';
   return { ...modelChoices(k), state: text, color: a.busy ? (k === 'claude' ? '#e58d6c' : 'rgb(var(--acc))') : u.limited ? colors.limited : colors[a.state] || colors.idle, mode,
     meters: meter('m5', '5-HOUR LIMIT' + check, u.five, u.fiveReset) + meter('mw', 'WEEKLY LIMIT', u.week, u.weekReset),
@@ -763,7 +770,7 @@ function renderAgent(k) {
   window.pcPermissions?.check(k);
   $('.brand').classList.toggle('busy', Object.values(S.agents).some(x => x && x.busy));
   if (popFor === k && !$('#acsel + .pk.open')) renderCtx(k);
-  window.tandemTabs?.uses();
+  window.orbitryTabs?.uses();
 }
 
 // ---------- chat ----------
@@ -963,7 +970,7 @@ function renderFiles(name) {
   }
   if (!name || name==='checks') $('#checks').textContent = S.files.checks || 'No checks yet.';
 }
-$$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'skills') Skills.show(); if (tab === 'perms') window.tandemPermits.load(); $$('.tab').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
+$$('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; if(tab!=='cmds')$('#cmdlist').replaceChildren(); if (tab === 'display') { $('#dispbadge').hidden = true; Display.ensure(); } if (tab === 'memory') Mem.show(); if (tab === 'skills') Skills.show(); if (tab === 'perms') window.orbitryPermits.load(); $$('.tab').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab)); Display.position(); if(tab==='cmds')renderCmds(); if (tab === 'shared') { const el = $('#pane-shared'); el.scrollTop = el.scrollHeight; } });
 
 // ---------- messages ----------
 function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; const c = document.querySelector('.cxComposer')?.getBoundingClientRect(); if (c?.height) el.style.bottom = innerHeight - c.top + 10 + 'px'; const d = [...document.querySelectorAll('dialog:modal')].at(-1); if (d) { el.style.bottom = '24px'; d.addEventListener('close', () => { if (el.isConnected) document.body.append(el); }, { once: true }); } (d || document.body).append(el); setTimeout(() => el.remove(), d ? 4500 : 3200); }
@@ -975,7 +982,7 @@ const GH = (() => {
   let asking = false, drawn = '';
   async function load(force) { if (asking) return; asking = true; try { st = await (await fetch('/github' + (force ? '?force=1' : ''), { signal: AbortSignal.timeout(8000) })).json(); } catch {} asking = false; show(); }
   function show() { paintBtn(); hub(); const sig = JSON.stringify([st, out]); if (popFor === 'gh' && sig !== drawn && !$('#pop').contains(document.activeElement?.closest?.('input'))) render(); drawn = sig; }
-  addEventListener('tandem', e => { const d = e.detail; if (d.t === 'github') { st = { ...st, gh: d.gh, login: d.login, repos: d.repos, late: d.late, checking: false }; show(); } });
+  addEventListener('orbitry', e => { const d = e.detail; if (d.t === 'github') { st = { ...st, gh: d.gh, login: d.login, repos: d.repos, late: d.late, checking: false }; show(); } });
   let seen = '', next = 0;
   function hub() { if (!st.login || (st.login === seen && Date.now() < next)) return; seen = st.login; next = Date.now() + 864e5; window.githubPhoto?.(true).catch(() => {}); }
   function paintBtn() {
@@ -1000,7 +1007,7 @@ const GH = (() => {
         '<div class="repo"><div class="rn">' + esc((r.cwd || '').split(/[\\/]/).pop()) + '</div><div class="rm">' + (r.late ? 'This folder took too long to check' : 'Not a git repository') + '</div></div>').join('') +
       '<div class="acnote" style="margin-top:8px">Codex and Claude can commit, but publishing always waits for your OK here.</div>';
     const on = (sel, fn) => $$(sel, pop).forEach(b => b.onclick = e => { e.stopPropagation(); fn(b); });
-    on('#ghCon', async () => { const r = await (await post('/github/connect')).json().catch(() => ({})); if (!r.job) return toast(r.error || 'Could not start the sign-in.'); closeCtx(); await window.tandemSteps({ ...r, kind: 'login', id: 'gh' }); load(true); });
+    on('#ghCon', async () => { const r = await (await post('/github/connect')).json().catch(() => ({})); if (!r.job) return toast(r.error || 'Could not start the sign-in.'); closeCtx(); await window.orbitrySteps({ ...r, kind: 'login', id: 'gh' }); load(true); });
     on('#ghRef', b => { b.disabled = true; b.textContent = 'Checking…'; load(true); });
     on('[data-ok]', async b => { b.disabled = true; b.textContent = 'Publishing...'; await post('/github/act', { id: +b.dataset.ok }); load(); });
     on('[data-no]', b => post('/github/decline', { id: +b.dataset.no }));
@@ -1131,10 +1138,10 @@ const approvals=(()=>{
     el.innerHTML=`<div role="alert"><b>${named?esc(NAMES[first.agent]||first.agent)+': ':''}${esc(first.title)}</b> · ${esc(first.source)} ${list.length>1?'(' +list.length+ ' requests)':''}</div>
       <pre>${esc(first.details)}</pre><div class="acnote">${esc(first.cwd)}</div>
       <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`${first.cmd||first.command?'<button class="btn" data-every title="Never ask before a command again, in every project and for every model. Change it in Permissions.">Allow every command</button>':''}${first.command?'<button class="btn" data-session title="Only in this chat, until Orbitry restarts. Risky commands still ask.">Allow all in this chat</button>':''}<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
-    const every=$('[data-every]',el);if(every)every.onclick=()=>window.tandemPermits.setEvery('all');
+    const every=$('[data-every]',el);if(every)every.onclick=()=>window.orbitryPermits.setEvery('all');
     const sess=$('[data-session]',el);if(sess)sess.onclick=async()=>{
       $$('button',el).forEach(x=>x.disabled=true);
-      try{const r=await(await post('/answer',{key:first.key,allow:true,session:true})).json();if(!r.ok)toast(r.error||'Request expired.');else {toast('Commands in this chat run without asking until Orbitry restarts. Risky ones still ask.');if(tab==='perms')window.tandemPermits.load()}}
+      try{const r=await(await post('/answer',{key:first.key,allow:true,session:true})).json();if(!r.ok)toast(r.error||'Request expired.');else {toast('Commands in this chat run without asking until Orbitry restarts. Risky ones still ask.');if(tab==='perms')window.orbitryPermits.load()}}
       catch{toast('Could not submit permission. Try again.')}
       finally{if(el.dataset.key?.startsWith(first.key))$$('button',el).forEach(x=>x.disabled=false);}
     };
@@ -1266,9 +1273,9 @@ const Ghost=(()=>{
 const HOST = !!(window.chrome && window.chrome.webview);
 const winCmd = a => HOST ? window.chrome.webview.postMessage(a) : post('/win', { a });
 if (HOST) document.documentElement.classList.add('hosted');
-let hostVisible = null; window.__hostVisible = (v,normal) => { hostVisible = v;setTimeout(()=>window.tandemMini?.());
-  document.documentElement.classList.toggle('resizable',!!normal); document.documentElement.classList.toggle('paused',!v||document.hidden); window.TandemSurface?.sync(); reportVis(); };
-window.__hostMoving = on => { document.documentElement.classList.toggle('moving',on); window.TandemSurface?.sync(); };
+let hostVisible = null; window.__hostVisible = (v,normal) => { hostVisible = v;setTimeout(()=>window.orbitryMini?.());
+  document.documentElement.classList.toggle('resizable',!!normal); document.documentElement.classList.toggle('paused',!v||document.hidden); window.OrbitrySurface?.sync(); reportVis(); };
+window.__hostMoving = on => { document.documentElement.classList.toggle('moving',on); window.OrbitrySurface?.sync(); };
 if(HOST)for(const [i,edge] of ['w','e','n','nw','ne','s','sw','se'].entries()){
   const strip=document.createElement('div');
   strip.className='resizeEdge '+edge;strip.style.cursor=edge+'-resize';
@@ -1315,7 +1322,7 @@ document.addEventListener('contextmenu', e => {
   }
   const items = [];
   if (sel) items.push({ label: 'Copy', key: 'Ctrl+C', run: () => copy(sel) });
-  if (ref) items.push({ label: img ? 'Open image' : 'Open', run: () => ref.click() }, ...(window.tandemRef?.(ref) || [{ label: 'Copy path', run: () => copy(ref.dataset.open) }]));
+  if (ref) items.push({ label: img ? 'Open image' : 'Open', run: () => ref.click() }, ...(window.orbitryRef?.(ref) || [{ label: 'Copy path', run: () => copy(ref.dataset.open) }]));
   if (items.length) items.push('-');
   items.push({ label: 'Refresh board', key: 'F5', run: reloadBoard }, { label: 'Minimize', run: () => winCmd('min') }, { label: 'Maximize or restore', run: () => winCmd('max') }, { label: 'Reset “Always allow” commands', run: async () => { const r = await (await post('/allowrules', {})).json(); const n = Object.values(r.rules || {}).flat().length; if (!n) return toast('No commands are always allowed.'); if (await askUser('Forget all ' + n + ' always-allowed commands? Codex and Claude will ask again.', 'Reset always allow', 'Reset')) { await post('/allowrules', { clear: true }); toast('Always-allow rules cleared.'); } } });
   appMenu(e.clientX, e.clientY, items);
@@ -1364,7 +1371,7 @@ const Mem = (() => {
   ta.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save.click(); } };
   save.onclick = async () => { const text = ta.value; try { const m = await (await post('/memory', { text })).json(); base = text; set(m); toast('Shared memory saved'); } catch { toast('Could not save'); } };
   setInterval(() => { if (!dirty()) paint(); }, 30000);
-  return { load, set, show() { $('#membadge').hidden = true; load(); window.tandemLearned?.load(); } };
+  return { load, set, show() { $('#membadge').hidden = true; load(); window.orbitryLearned?.load(); } };
 })();
 
 // ---------- skills ----------
@@ -1394,8 +1401,8 @@ const Skills = (() => {
     } catch { st.textContent = 'Could not load'; }
   }
   // Models only suggest. Nothing becomes a skill until you save it here.
-  const ideas = () => { try { const l = JSON.parse(localStorage.tandemSkillIdeas || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
-  const keep = l => { localStorage.tandemSkillIdeas = JSON.stringify(l.slice(-10)); };
+  const ideas = () => { try { const l = JSON.parse(localStorage.orbitrySkillIdeas || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+  const keep = l => { localStorage.orbitrySkillIdeas = JSON.stringify(l.slice(-10)); };
   function suggest(x) { keep([...ideas().filter(i => i.name !== x.name), x]); if (tab === 'skills') { if (!open) load(); } else $('#skbadge').hidden = false; }
   function idea(x, has) {
     const el = document.createElement('div'); el.className = 'skItem skIdea';
@@ -1550,7 +1557,7 @@ document.addEventListener('keydown', e => {
     if(e.repeat || document.documentElement.classList.contains('atHome'))return;
     if(popFor)return closeCtx();
     // Work started outside Sandbox (phone, Discord) and computer use. Sandbox stops its own chats itself.
-    const own=window.tandemTabs?.working||(()=>false),stray=Object.entries(S.agents).filter(([k,a])=>a.busy&&(a.computerUse||!own(k)));
+    const own=window.orbitryTabs?.working||(()=>false),stray=Object.entries(S.agents).filter(([k,a])=>a.busy&&(a.computerUse||!own(k)));
     if(!stray.length)return;
     e.preventDefault();for(const [k] of stray)post('/stop',{target:k});
   }
@@ -1592,7 +1599,7 @@ function connect() {
     if (d.t === 'snapshot' && d.ui) { if (uiSeen && uiSeen !== d.ui) softReload(); uiSeen = d.ui; }
     switch (d.t) {
       case 'style': applyStyle(d.version);break;
-      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; TOKEN = d.token; preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.TandemSurface?.connect(); DESKTOP=d.desktop||''; approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, defaults: d.defaults || {} };
+      case 'snapshot': { applyStyle(d.style); const first = !TOKEN, prev = S, changed = FILE_BASE !== d.fileBase; TOKEN = d.token; preferredName=d.displayName||"";window.refreshHomeIdentity?.();window.paintMe?.(); if(first&&d.displayName===null)addEventListener('load',()=>showWelcome(true),{once:true}),document.readyState==='complete'&&setTimeout(()=>showWelcome(true),0); FILE_BASE = d.fileBase; if(first||changed)window.OrbitrySurface?.connect(); DESKTOP=d.desktop||''; approvals.restore(d.approvals||[]); commandOutput=new Map(Object.entries(d.outputs||{})); setTimeout(() => Ghost.all(d.suggestions)); Mem.load(); if (d.discord) Disc.set(d.discord); if (d.phone) Phone.set(d.phone); setTimeout(() => { GH.load(); if (tab === 'display') Display.render(); if(first) restoreScroll(); }, 60); reportVis(); S = { agents: d.agents, hist: d.hist, files: d.files, models: d.models, root: d.root, defaults: d.defaults || {} };
         for (const k of ['codex','claude']) renderAgent(k);
         if(first || JSON.stringify(prev.hist.commands)!==JSON.stringify(S.hist.commands)) renderCmds();
         renderFiles(first || changed || JSON.stringify(prev.files)!==JSON.stringify(S.files) ? null : 'status'); break; }
@@ -1604,7 +1611,7 @@ function connect() {
         const arr = S.hist.commands, i = arr.findIndex(c => c.id === d.cmd.id); if (i >= 0) arr[i] = d.cmd; else {arr.push(d.cmd);trimLiveHistory('commands');}
         renderCmds(); break;
       }
-      case 'models': if (d.models) { S.models = d.models; for (const k of ['codex', 'claude']) renderAgent(k); } if (d.connected) window.tandemConnect?.load(); break;
+      case 'models': if (d.models) { S.models = d.models; for (const k of ['codex', 'claude']) renderAgent(k); } if (d.connected) window.orbitryConnect?.load(); break;
       case 'file': S.files[d.name] = d.text; renderFiles(d.name); break;
       case 'history':
         if(d.resetCommands){S.hist.commands=S.hist.commands.filter(c=>c.agent!==d.agent);renderCmds();}
@@ -1616,14 +1623,14 @@ function connect() {
       case 'phone': Phone.set(d.phone, d.error); break;
       case 'discord': Disc.set(d.discord); break;
       case 'memory': Mem.set(d, true); break;
-      case 'learned': window.tandemLearned?.changed(); break;
-      case 'recalled': window.tandemTabs?.recalled(d); break;
+      case 'learned': window.orbitryLearned?.changed(); break;
+      case 'recalled': window.orbitryTabs?.recalled(d); break;
       case 'suggest': Ghost.all(d.suggestions||{});break;
       case 'publish': GH.set(d.requests); if (d.requests.some(r => r.status === 'pending')) toast('An agent is asking to publish. Open GitHub to approve.'); break;
       case 'update': { const n = $('#updNote'); if (d.error) { n.hidden = false; n.textContent = 'Update has an error, keeping the current server'; n.title = d.error; } else if (d.restarting) { n.hidden = false; n.textContent = 'Updating...'; } else if (d.pending) { n.hidden = false; n.textContent = 'Update ready, applies when agents finish'; } break; }
       case 'show': Display.open(d.target, { focus: true, fromAgent: true }); break;
     }
-    window.dispatchEvent(new CustomEvent('tandem',{detail:d}));
+    window.dispatchEvent(new CustomEvent('orbitry',{detail:d}));
   };
   es.onerror = () => { saveScroll(); $('#status').textContent = 'Reconnecting to the board server...'; };
   es.onopen = () => { if (reloadWanted) softReload(); else $('#updNote').hidden = true; };
@@ -1633,7 +1640,7 @@ function saveDrafts() { sessionStorage.drafts = JSON.stringify({ tab }); }
 function saveScroll() { const o = {}; $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; o[id] = el.scrollHeight - el.scrollTop - el.clientHeight < 40 ? 'end' : el.scrollTop; }); sessionStorage.scroll = JSON.stringify(o); }
 function restoreScroll() { let o; try { o = JSON.parse(sessionStorage.scroll || '{}'); } catch { return; } $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; if (id in o) el.scrollTop = o[id] === 'end' ? el.scrollHeight : o[id]; }); }
 async function reloadBoard() {
-  if(window.tandemTabs?.waiting&&!await askUser('Reloading keeps draft text but removes unsent images and files. Reload anyway?', 'Reload Orbitry?', 'Reload'))return;
+  if(window.orbitryTabs?.waiting&&!await askUser('Reloading keeps draft text but removes unsent images and files. Reload anyway?', 'Reload Orbitry?', 'Reload'))return;
   saveDrafts();saveScroll();location.reload();
 }
 let reloadWanted = false;
@@ -1648,7 +1655,7 @@ addEventListener('keydown', e => { if (e.key === 'F5' || (e.ctrlKey && e.key.toL
 
 // Tell the server when the board is minimised or hidden, so the always-on-top pop-up can show.
 const viewId = Math.random().toString(36).slice(2);
-const reportVis = () => TOKEN && post('/vis', { id: viewId, wallpaper:window.TandemSurface?.stats, visible: localStorage.tandemGame !== 'on' && (typeof hostVisible === 'boolean' ? hostVisible : true) && document.visibilityState === 'visible' });
+const reportVis = () => TOKEN && post('/vis', { id: viewId, wallpaper:window.OrbitrySurface?.stats, visible: localStorage.orbitryGame !== 'on' && (typeof hostVisible === 'boolean' ? hostVisible : true) && document.visibilityState === 'visible' });
 document.addEventListener('visibilitychange', reportVis); setInterval(reportVis, 8000);
 addEventListener('pagehide', () => post('/vis', { id: viewId, closing: true }, { keepalive: true }));
 
@@ -1728,7 +1735,7 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
     root.dataset.theme=theme[0];decorate(theme[0]);$('#themeBtn span').textContent=theme[2];
     root.classList.toggle('still',localStorage.motion==='off');
     root.classList.toggle('liquid',localStorage.glass!=='off');
-    window.TandemSurface?.sync();
+    window.OrbitrySurface?.sync();
     $('#sky').hidden=localStorage.wave==='off';
     wave();
   }
@@ -1750,9 +1757,9 @@ addEventListener('blur', () => document.documentElement.classList.add('unfocused
       }
       localStorage.claudeEnabled=enable.checked?'on':'off';
       document.documentElement.classList.toggle('codexOnly',claudeOff());
-      if(claudeOff())window.pcPermissions?.reset();window.dispatchEvent(new Event('tandem-providers'));
+      if(claudeOff())window.pcPermissions?.reset();window.dispatchEvent(new Event('orbitry-providers'));
     };
-    window.TandemSurface?.settings();
+    window.OrbitrySurface?.settings();
     for(const [key,id] of [['glass','glassSetting'],['details','detailsSetting'],['wave','waveSetting'],['motion','motionSetting']]){
       const b=$('#'+id);b.checked=localStorage[key]!=='off';
       if(key==='motion'&&boardMotion.matches){b.checked=false;b.disabled=true;b.title='Reduced motion is enabled in Windows';}
@@ -1834,13 +1841,13 @@ dlg.setAttribute('aria-label','Profile and settings');
    ['Atkinson Hyperlegible','Easier to read',1],['Lexend','Easier to read',1],
    ['Source Serif 4','Book style',1],['Lora','Book style',1],['Georgia','Book style'],['Cambria','Book style'],['Constantia','Book style'],['Palatino Linotype','Book style'],
    ['JetBrains Mono','Code',1],['Geist Mono','Code',1],['Fira Code','Code',1],['IBM Plex Mono','Code',1],['Cascadia Mono','Code'],['Consolas','Code']];
- const MINE='Your own font',known=n=>n===MINE?!!ownFont:FONTS.some(f=>f[0]===n),family=n=>n===MINE?'"TandemOwn"':'"'+n+'"';
+ const MINE='Your own font',known=n=>n===MINE?!!ownFont:FONTS.some(f=>f[0]===n),family=n=>n===MINE?'"OrbitryOwn"':'"'+n+'"';
  let ownFont='';
  // Is a Windows font there? Text in it is wider or narrower than in the fallback.
  const has=(()=>{let c;const seen=new Map();return n=>{if(seen.has(n))return seen.get(n);c||=document.createElement('canvas').getContext('2d');const w=f=>{c.font='40px '+f;return c.measureText('mmmwwwlliI0O&@').width};const ok=['monospace','serif'].some(b=>w('"'+n+'",'+b)!==w(b));seen.set(n,ok);return ok}})();
  async function useOwnFont(blob){
-   for(const f of [...document.fonts])if(f.family.includes('TandemOwn'))document.fonts.delete(f);ownFont='';if(!blob)return;
-   const f=new FontFace('TandemOwn',await blob.arrayBuffer());await f.load();document.fonts.add(f);ownFont=blob.name||'Your font';
+   for(const f of [...document.fonts])if(f.family.includes('OrbitryOwn'))document.fonts.delete(f);ownFont='';if(!blob)return;
+   const f=new FontFace('OrbitryOwn',await blob.arrayBuffer());await f.load();document.fonts.add(f);ownFont=blob.name||'Your font';
  }
  // A dark accent is lightened until it can be read on Orbitry's dark background.
  const lum=h=>{const v=h.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -1901,7 +1908,7 @@ dlg.setAttribute('aria-label','Profile and settings');
  window.githubPhoto=async(auto,login)=>{
    await picturesReady;const now=images.photo;
    if(auto&&(now?!now.github:prefs.githubPhoto===false))return false;
-   const r=await(await post('/tandem-github',{action:'photo',login:prefs.handle||'',force:!auto})).json();
+   const r=await(await post('/orbitry-github',{action:'photo',login:prefs.handle||'',force:!auto})).json();
    if(r.error){if(!auto)toast(r.error);return false}
    if(auto&&images.photo!==now)return false;
    if(!(now?.github&&now.hash===r.hash)){
@@ -2058,7 +2065,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    root.classList.toggle('personalWall',!!wall);
    css.setProperty('--personal-wall',wall?'url("'+wall+'")':'none');
    css.setProperty('--personal-dim',Number(prefs.dim??40)/100);
-   localStorage.personalStyle=JSON.stringify(prefs);window.tandemMini?.();
+   localStorage.personalStyle=JSON.stringify(prefs);window.orbitryMini?.();
  }
  async function drawCursor(file){
    if(!file){cursor='';return}
@@ -2074,7 +2081,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    if(wall){
      root.classList.add('live');
      const img=new Image(),url=wall;
-     img.onload=()=>{if(wall===url)window.TandemSurface?.photoAccent(img)};
+     img.onload=()=>{if(wall===url)window.OrbitrySurface?.photoAccent(img)};
      img.src=url;
    }
    else if(root.classList.contains('personalWall')&&!localStorage.wallpaper){root.classList.remove('live');root.style.removeProperty('--wall-acc')}
@@ -2110,7 +2117,7 @@ dlg.setAttribute('aria-label','Profile and settings');
        await media(key,f);
 
        if(key==='cursor')prefs.shape='Upload';
-       else{window.TandemSurface.usePhoto();setWall(f)}
+       else{window.OrbitrySurface.usePhoto();setWall(f)}
        apply();showProfile('style');
      }catch{toast('Choose a readable PNG, WebP, BMP or JPEG image.')}
    };
@@ -2151,7 +2158,7 @@ dlg.setAttribute('aria-label','Profile and settings');
      for(const b of tabs.children)b.setAttribute('aria-pressed',b.dataset.k===which);grid.replaceChildren();
      tryIt.innerHTML=which==='mono'?'<pre></pre>':'<b></b><p></p>';if(which==='mono')tryIt.firstChild.textContent='const total = items.length; // 0O 1lI\nif (total !== 0 && ready) return "ok";';else{tryIt.children[0].textContent='What are we working on?';tryIt.children[1].textContent='The quick brown fox jumps over the lazy dog. Ñ é ü 0123456789'}
      card('',which==='mono'?'"Cascadia Code","Cascadia Mono",Consolas,monospace':'"Segoe UI Variable Text","Segoe UI",system-ui',which==='mono'?'Cascadia Code':'Windows','Default');
-     if(ownFont)card(MINE,'"TandemOwn"',ownFont.replace(/\.\w+$/,''),'Yours');
+     if(ownFont)card(MINE,'"OrbitryOwn"',ownFont.replace(/\.\w+$/,''),'Yours');
      const up=el(grid,'label');up.className='fnCard fnUp';up.innerHTML='<span class="fnBig">+</span><span class="fnLine">'+(ownFont?'Replace your font':'Use your own font')+'</span><span class="fnName"><small>TTF, OTF or WOFF2</small></span>';const file=el(up,'input');file.type='file';file.accept='.ttf,.otf,.woff,.woff2';
      file.onchange=async()=>{const f=file.files[0];file.value='';if(!f)return;if(f.size>12e6)return toast('Choose a font smaller than 12 MB.');try{await useOwnFont(f);await media('font',f);prefs[which]=MINE;apply();paint()}catch{await useOwnFont(await media('font').catch(()=>null)).catch(()=>{});toast('This font could not be read.')}};
      let last='';for(const [n,g,ours] of FONTS){if((g==='Code')!==(which==='mono')||!ours&&!has(n))continue;if(g!==last&&which!=='mono'){last=g;el(grid,'h4',g)}card(n,family(n),n,ours?'':'Windows')}
@@ -2189,7 +2196,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    if(view==='mini')return miniView();
    el(main,'h3','Wallpaper');
    upload('Choose a local picture','wall');
-   if(localStorage.wallpaper)el(main,'button','Remove Wallpaper Engine background').onclick=()=>{window.TandemSurface.removeWallpaper();showProfile(view)};
+   if(localStorage.wallpaper)el(main,'button','Remove Wallpaper Engine background').onclick=()=>{window.OrbitrySurface.removeWallpaper();showProfile(view)};
    if(wall){const img=el(main,'img');img.src=wall;img.alt='Current wallpaper';el(main,'button','Remove wallpaper').onclick=()=>{clearPersonalWall();showProfile(view)}}
    control('Shade (%)','dim','range',40,0,90,1);
    el(main,'h3','Cursor');
@@ -2356,7 +2363,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    const agents=await fetch('/history').then(r=>r.json());
    if(!dlg.open||dlg.dataset.view!=='projects')return;
    const chat=el(main,'select');chat.setAttribute('aria-label','Chat');
-   for(const c of [...data.chats.map(c=>({...c,agent:'local'})),...(window.tandemTabs?.tabs()||[]).map(t=>({id:t.id,title:t.name,agent:'local'})),...agents.items]){
+   for(const c of [...data.chats.map(c=>({...c,agent:'local'})),...(window.orbitryTabs?.tabs()||[]).map(t=>({id:t.id,title:t.name,agent:'local'})),...agents.items]){
      chat.add(new Option(label(c.agent)+' · '+c.title,c.agent+':'+c.id));
    }
    const field=el(main,'input');field.placeholder='Project name';field.maxLength=60;field.setAttribute('list','projectLabels');

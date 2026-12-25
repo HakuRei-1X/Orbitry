@@ -15,7 +15,7 @@ export function createVersions({run}){
   const lined=(cwd,fn)=>{const k=path.resolve(cwd).toLowerCase(),next=(queue.get(k)||Promise.resolve()).then(fn,fn);queue.set(k,next.catch(()=>{}));return next};
   const git=(cwd,...args)=>run('git',['-c','core.quotepath=false','-c','core.longpaths=true',...args],cwd);
   async function need(cwd,...args){const r=await git(cwd,...args);if(r.code!==0)throw Error(line(r.err||r.out||'Git could not do that.',300));return r.out}
-  const cfg=async(cwd,k)=>{const r=await git(cwd,'config','--local','--get-all',k);return r.code?[]:r.out.split(/\r?\n/).filter(Boolean)};
+  const cfg=async(cwd,k)=>{const r=await git(cwd,'config','--local','--get-all',k);const old=k.startsWith('orbitry.')?await cfg(cwd,k.replace('orbitry.','tandem.')):[];return [...old,...(r.code?[]:r.out.split(/\r?\n/).filter(Boolean))]};
   function folder(cwd){
     if(typeof cwd!=='string'||!path.isAbsolute(cwd)||!fs.statSync(cwd,{throwIfNoEntry:false})?.isDirectory())throw Error('Choose a project folder for this chat first.');
     const p=path.resolve(cwd).toLowerCase(),home=os.homedir().toLowerCase();
@@ -26,7 +26,7 @@ export function createVersions({run}){
   async function status(raw){
     const cwd=folder(raw);if((await run('git',['--version'],cwd)).code!==0)return {git:false};
     const top=await git(cwd,'rev-parse','--show-toplevel');if(top.code)return {git:true,repo:false};
-    const [br,n,log,auto,from,forks,remote,ahead]=await Promise.all([git(cwd,'branch','--show-current'),dirty(cwd),git(cwd,'log','-40','--format=%H%x1f%ct%x1f%s','--','.'),cfg(cwd,'tandem.autosave'),cfg(cwd,'tandem.forkof'),cfg(cwd,'tandem.fork'),git(cwd,'remote','get-url','origin'),git(cwd,'rev-list','--count','@{u}..HEAD')]);
+    const [br,n,log,auto,from,forks,remote,ahead]=await Promise.all([git(cwd,'branch','--show-current'),dirty(cwd),git(cwd,'log','-40','--format=%H%x1f%ct%x1f%s','--','.'),cfg(cwd,'orbitry.autosave'),cfg(cwd,'orbitry.forkof'),cfg(cwd,'orbitry.fork'),git(cwd,'remote','get-url','origin'),git(cwd,'rev-list','--count','@{u}..HEAD')]);
     return {git:true,repo:true,inside:same(top.out,cwd)?'':path.resolve(top.out),branch:br.out,dirty:n,auto:auto.at(-1)==='true',forkOf:from.at(-1)||'',forks:forks.filter(f=>fs.existsSync(f)),
       remote:remote.code||path.isAbsolute(remote.out)?'':remote.out.replace(/\/\/[^/@]*@/,'//'),ahead:ahead.code?null:+ahead.out,
       log:log.code?[]:log.out.split(/\r?\n/).filter(Boolean).map(l=>{const [id,t,s]=l.split('\x1f');return {id,time:+t*1000,text:s}})};
@@ -34,7 +34,7 @@ export function createVersions({run}){
   async function busyMerge(cwd){const d=await need(cwd,'rev-parse','--absolute-git-dir');for(const f of ['MERGE_HEAD','rebase-merge','rebase-apply','CHERRY_PICK_HEAD'])if(fs.existsSync(path.join(d,f)))throw Error('Git is in the middle of a merge or rebase in this folder. Finish that first.')}
   // Uses the user's own Git name; without one, commits are signed "Orbitry" on this PC only.
   async function commit(cwd,msg,...extra){
-    const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]),who=n.out&&e.out?[]:['-c','user.name=Orbitry','-c','user.email=tandem@localhost'];
+    const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]),who=n.out&&e.out?[]:['-c','user.name=Orbitry','-c','user.email=orbitry@localhost'];
     return need(cwd,...who,'commit','-q','-m',msg,...extra);
   }
   // Files GitHub would refuse (and that bloat history) stay out of versions.
@@ -52,13 +52,13 @@ export function createVersions({run}){
     async on(cwd){
       if((await git(cwd,'rev-parse','--show-toplevel')).code){
         await need(cwd,'init','-q','-b','main');const f=path.join(cwd,'.gitignore');if(!fs.existsSync(f))fs.writeFileSync(f,IGNORE);
-        await need(cwd,'config','--local','tandem.autosave','true');
+        await need(cwd,'config','--local','orbitry.autosave','true');
       }
       const r=await saveNow(cwd,'First version');if(r.nothing&&(await git(cwd,'rev-parse','HEAD')).code)await commit(cwd,'First version','--allow-empty');return r;
     },
     save:(cwd,b)=>saveNow(cwd,b.text),
-    async auto(cwd,b){if((await cfg(cwd,'tandem.autosave')).at(-1)!=='true')return {ok:true,off:true};return saveNow(cwd,b.text)},
-    async setauto(cwd,b){await need(cwd,'config','--local','tandem.autosave',b.on?'true':'false');return {ok:true}},
+    async auto(cwd,b){if((await cfg(cwd,'orbitry.autosave')).at(-1)!=='true')return {ok:true,off:true};return saveNow(cwd,b.text)},
+    async setauto(cwd,b){await need(cwd,'config','--local','orbitry.autosave',b.on?'true':'false');return {ok:true}},
     // Going back is itself a new version, and unsaved work is saved first, so nothing is ever lost.
     async back(cwd,b){
       if(!HASH.test(String(b.id||'')))throw Error('Unknown version.');const text=await need(cwd,'log','-1','--format=%s',b.id);
@@ -71,15 +71,15 @@ export function createVersions({run}){
       const dir=path.join(path.dirname(cwd),path.basename(cwd)+' - '+name);if(fs.existsSync(dir))throw Error('A folder with that name already exists: '+dir);
       await saveNow(cwd,'Before fork: '+name);await need(cwd,'clone','-q','--no-hardlinks','--',cwd,dir);
       const branch='fork/'+(name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'copy');await need(dir,'switch','-q','-c',branch);
-      await need(dir,'remote','remove','origin');await need(dir,'config','--local','tandem.forkof',cwd);await need(dir,'config','--local','tandem.autosave','true');await need(cwd,'config','--local','--add','tandem.fork',dir);
+      await need(dir,'remote','remove','origin');await need(dir,'config','--local','orbitry.forkof',cwd);await need(dir,'config','--local','orbitry.autosave','true');await need(cwd,'config','--local','--add','orbitry.fork',dir);
       return {ok:true,cwd:dir};
     },
     // Bring a fork's work back. If both changed the same lines, everything is put back and the user is told.
     async merge(cwd,b){
-      const from=(await cfg(cwd,'tandem.fork')).find(f=>f===b.from);if(!from||!fs.existsSync(from))throw Error('That fork is gone.');
+      const from=(await cfg(cwd,'orbitry.fork')).find(f=>f===b.from);if(!from||!fs.existsSync(from))throw Error('That fork is gone.');
       await lined(from,()=>saveNow(from,'Saved before bringing back'));await saveNow(cwd,'Before bringing back '+path.basename(from));
       await need(cwd,'fetch','-q','--no-tags',from,'HEAD');if((await git(cwd,'merge-base','--is-ancestor','FETCH_HEAD','HEAD')).code===0)return {ok:true,nothing:true};
-      const [n]=await Promise.all([git(cwd,'config','user.name')]),who=n.out?[]:['-c','user.name=Orbitry','-c','user.email=tandem@localhost'];
+      const [n]=await Promise.all([git(cwd,'config','user.name')]),who=n.out?[]:['-c','user.name=Orbitry','-c','user.email=orbitry@localhost'];
       const r=await git(cwd,...who,'merge','--no-ff','-q','-m','Brought back '+path.basename(from),'FETCH_HEAD');
       if(r.code!==0){const f=(await git(cwd,'diff','--name-only','--diff-filter=U')).out.split(/\r?\n/).filter(Boolean);await git(cwd,'merge','--abort');throw Error(f.length?'Both copies changed the same lines in '+f.slice(0,5).join(', ')+'. Nothing was changed here. Ask an agent to combine them.':line(r.err||r.out,300))}
       return {ok:true};

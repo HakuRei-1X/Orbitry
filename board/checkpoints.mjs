@@ -24,7 +24,7 @@ function git(cwd, args, timeout = 60000) {
     let out = '', err = '', p;
     try {
       p = spawn('git', ['--git-dir', dirFor(cwd), '--work-tree', cwd, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.longpaths=true',
-        '-c', 'core.quotepath=false', '-c', 'user.name=Orbitry', '-c', 'user.email=tandem@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, windowsHide: true });
+        '-c', 'core.quotepath=false', '-c', 'user.name=Orbitry', '-c', 'user.email=orbitry@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, windowsHide: true });
     } catch (e) { return res({ code: -1, out: '', err: e.message }); }
     const t = setTimeout(() => { err += ' timed out'; p.kill(); }, timeout);
     p.stdout.on('data', d => { if (out.length < 64 << 20) out += d; });
@@ -56,7 +56,7 @@ function ready(cwd) {
     if (r.status !== 0) { skip.set(cwd, 'git unavailable'); return false; }
     fs.mkdirSync(path.join(dir, 'info'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'info', 'exclude'), EXCLUDE.join('\n') + '\n');
-    fs.writeFileSync(path.join(dir, 'tandem-folder.txt'), cwd);
+    fs.writeFileSync(path.join(dir, 'orbitry-folder.txt'), cwd);
   }
   try { fs.rmSync(path.join(dir, 'index.lock'), { force: true }); } catch {}
   return true;

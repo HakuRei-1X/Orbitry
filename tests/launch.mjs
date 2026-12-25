@@ -7,7 +7,7 @@ export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files=
   if(await fetch('http://127.0.0.1:'+port+'/ping').catch(()=>null))throw Error('Port '+port+' is in use.');
   const run=path.join(HERE,'runs',port+'-'+Date.now().toString(36)),root=path.join(run,'root'),home=path.join(run,'home'),state=path.join(run,'state'),models=path.join(run,'models');
   // server.mjs hides history whose folder is under Temp\claude\s, so /resume needs the project folder outside the scratchpad.
-  const project=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'Temp','tandem-test-'+path.basename(run));
+  const project=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'Temp','orbitry-test-'+path.basename(run));
   for(const d of [root,home,state,models,project,path.join(home,'.codex'),path.join(home,'AppData','Local'),path.join(home,'AppData','Roaming')])fs.mkdirSync(d,{recursive:true});
   fs.cpSync(path.join(from,'board'),path.join(root,'board'),{recursive:true,filter:s=>!/[\\/]board[\\/](canvas|chats|local-chats|checkpoints|attachment-cache)([\\/]|$)/.test(s)});
   for(const [a,b] of [['board/canvas','board/canvas'],['core','core']])if(fs.existsSync(path.join(from,a)))fs.symlinkSync(path.join(from,a),path.join(root,b),'junction');
@@ -20,15 +20,15 @@ export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files=
   fs.writeFileSync(path.join(home,'.codex','config.toml'),'model = "gpt-test-a"\n');
   if(localAgent)fs.writeFileSync(path.join(models,'custom-models.json'),JSON.stringify([{id:'Test-Local',endpoint:true,origin:'http://127.0.0.1:9',upstream:'test-local',agent:true}]));
   fs.writeFileSync(path.join(project,'readme.txt'),'Test project\n');
-  fs.writeFileSync(path.join(project,'TANDEM.md'),'# Orbitry shared memory\n'); // Orbitry creates this on first use, which would show up as a builder's change.
+  fs.writeFileSync(path.join(project,'ORBITRY.md'),'# Orbitry shared memory\n'); // Orbitry creates this on first use, which would show up as a builder's change.
   // Real Python for the Run tests; programs run from the throwaway profile.
   {const py=path.join(process.env.LOCALAPPDATA||'','Python');if(fs.existsSync(py))fs.symlinkSync(py,path.join(home,'AppData','Local','Python'),'junction')}
   const session=crypto.randomBytes(32).toString('hex'),log=fs.openSync(path.join(run,'server.log'),'a');
-  const env={...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:path.join(home,'AppData','Local'),APPDATA:path.join(home,'AppData','Roaming'),TANDEM_MODELS_DIR:models.replaceAll('\\','/'),TANDEM_PORT:String(port),TANDEM_SESSION:session,FAKE_STATE:state,FAKE_NODE:process.execPath};
-  if(real)for(const k of ['HOME','USERPROFILE','LOCALAPPDATA','APPDATA','TANDEM_MODELS_DIR'])process.env[k]===undefined?delete env[k]:env[k]=process.env[k];
-  for(const k of Object.keys(env))if(/^(ANTHROPIC_|OPENAI_|CLAUDE)/.test(k)||k==='TANDEM_CORE_EXE')delete env[k];
+  const env={...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:path.join(home,'AppData','Local'),APPDATA:path.join(home,'AppData','Roaming'),ORBITRY_MODELS_DIR:models.replaceAll('\\','/'),ORBITRY_PORT:String(port),ORBITRY_SESSION:session,FAKE_STATE:state,FAKE_NODE:process.execPath};
+  if(real)for(const k of ['HOME','USERPROFILE','LOCALAPPDATA','APPDATA','ORBITRY_MODELS_DIR'])process.env[k]===undefined?delete env[k]:env[k]=process.env[k];
+  for(const k of Object.keys(env))if(/^(ANTHROPIC_|OPENAI_|CLAUDE)/.test(k)||k==='ORBITRY_CORE_EXE')delete env[k];
   const child=spawn(process.execPath,[path.join(root,'board','server.mjs'),'--no-window'],{cwd:root,env,stdio:['ignore',log,log],windowsHide:true});
-  const base='http://127.0.0.1:'+port,headers={'content-type':'application/json','x-board':'board','x-tandem-desktop':'desktop','x-tandem-session':session};
+  const base='http://127.0.0.1:'+port,headers={'content-type':'application/json','x-board':'board','x-orbitry-desktop':'desktop','x-orbitry-session':session};
   const readLog=()=>fs.readFileSync(path.join(run,'server.log'),'utf8');
   const raw=(url,body,opt={})=>fetch(base+url,{method:'POST',headers,body:JSON.stringify(body||{}),...opt});
   const post=async(url,body)=>{const r=await raw(url,body);return {status:r.status,...await r.json().catch(()=>({}))}};

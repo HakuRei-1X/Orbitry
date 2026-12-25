@@ -165,7 +165,7 @@ export function extraPrompt(b,local='',again=false){
 }
 
 // A place of its own for each chat's temporary files, which its models may open again. Unused ones go after three days.
-const SCRATCH=path.join(os.tmpdir(),'tandem-work');let swept=false;
+const SCRATCH=path.join(os.tmpdir(),'orbitry-work');let swept=false;
 function scratchFor(chat){
   try{
     fs.mkdirSync(SCRATCH,{recursive:true});

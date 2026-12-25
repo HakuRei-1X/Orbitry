@@ -9,7 +9,7 @@ form{display:flex;gap:8px;padding:10px;border-top:1px solid #ffffff1a}textarea{o
 .tdBox{fill:#ffffff14;stroke:#9ab}.tdLine{fill:none;stroke:#9aa}.tdSvg text{fill:currentColor}
 </style></head><body><header><b id="name">Orbitry chat</b><button id="stop" hidden>Stop</button><button id="top" aria-pressed="true" title="Keep this window above the others">On top</button><button id="big" title="Show this chat in Orbitry">Open in Orbitry</button></header>
 <main id="log"><p id="note">Connecting to Orbitry…</p></main><form><textarea id="box" placeholder="Message" aria-label="Message"></textarea><button>Send</button></form><script>
-const ch=new BroadcastChannel('tandem-pop'),$=s=>document.getElementById(s),log=$('log'),box=$('box'),seen=new Map(),host=window.chrome?.webview;let on=true,last=0;
+const ch=new BroadcastChannel('orbitry-pop'),$=s=>document.getElementById(s),log=$('log'),box=$('box'),seen=new Map(),host=window.chrome?.webview;let on=true,last=0;
 const say=o=>ch.postMessage({from:'pop',...o}),el=(t,x)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;return e};
 ch.onmessage=({data:d})=>{if(d.from!=='main')return;last=Date.now();if(d.gone){log.replaceChildren(el('p',d.gone));log.firstChild.id='note';seen.clear();return}
   for(const [k,v] of Object.entries(d.look||{}))document.documentElement.style.setProperty(k,v);document.title=d.name+' · Orbitry';$('name').textContent=d.name;$('stop').hidden=!d.busy;box.placeholder=d.busy?'Queue a message':'Message '+d.who;

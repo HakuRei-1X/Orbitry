@@ -1,4 +1,4 @@
-// Orbitry desktop host and usage panel. Rebuild from the install folder with Build-Tandem.ps1.
+// Orbitry desktop host and usage panel. Rebuild from the install folder with Build-Orbitry.ps1.
 using System;
 using System.IO;
 using System.Net;
@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Orbitry")]
 [assembly:System.Reflection.AssemblyProduct("Orbitry")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.4.3.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.0.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -25,12 +25,12 @@ static class Api {
   static JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
   public static string Get(string path, int timeout) {
     try {
-      var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false; if(path!="/ping") req.Headers["X-Tandem-Session"]=Session; req.Timeout = timeout; req.ReadWriteTimeout = timeout; req.Proxy = null;
+      var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false; if(path!="/ping") req.Headers["X-Orbitry-Session"]=Session; req.Timeout = timeout; req.ReadWriteTimeout = timeout; req.Proxy = null;
       using (var res = req.GetResponse()) using (var r = new StreamReader(res.GetResponseStream(), Encoding.UTF8)) return r.ReadToEnd();
     } catch { return null; }
   }
   public static void Post(string path, string json = "{}") {
-    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Tandem-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
+    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Orbitry-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
   }
   // True while anything answers on the server's port, also when it is too busy to reply.
   public static bool Listening() {
@@ -165,13 +165,13 @@ class Host : Form {
         core.WebResourceRequested += (sender,ev)=>{
           var uri=ev.Request.Uri;
           if(uri.StartsWith(Api.Base+"/",StringComparison.Ordinal)||uri.StartsWith("http://127.0.0.1:47822/",StringComparison.Ordinal))
-            ev.Request.Headers.SetHeader("X-Tandem-Session",Api.Session);
+            ev.Request.Headers.SetHeader("X-Orbitry-Session",Api.Session);
         };
         var st = wv.CoreWebView2.Settings;
         st.AreDefaultContextMenusEnabled = false; st.AreDevToolsEnabled = false; st.IsStatusBarEnabled = false; st.IsZoomControlEnabled = false;
         st.AreBrowserAcceleratorKeysEnabled = false; st.IsGeneralAutofillEnabled = false; st.IsPasswordAutosaveEnabled = false; st.IsNonClientRegionSupportEnabled = false; // With it on, every tiny change in the top bar (a clock digit, a pressed button) stalled the window for 200 ms.
         Quiet.Apply(core,Api.Base);
-        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.tandemHost={popout:1,awake:1}"); // What this version of the app can do for the page.
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orbitryHost={popout:1,awake:1}"); // What this version of the app can do for the page.
         // Saving a file: into Downloads, without the browser's list. The page says where it went.
         core.DownloadStarting += (o,m)=>{
           m.Handled=true;var file=m.DownloadOperation;
@@ -478,15 +478,15 @@ static class Program {
     var b = disp.Bounds;
 
     ProcessStartInfo backend = null;
-    bool created; var mutex = new Mutex(true, "TandemAgentBoardMini", out created);
+    bool created; var mutex = new Mutex(true, "OrbitryAgentBoardMini", out created);
     if(!created){Win.RestoreBoard();return;}
     {
       // Give a closing instance time to release its ports. Never adopt another session.
       for(int i=0;i<20 && Api.Get("/ping",500)!=null;i++)Thread.Sleep(150);
       if(Api.Get("/ping",500)!=null){Notice.Tell("The previous Orbitry server is still running. Close the previous instance and reopen Orbitry.");return;}
       var psi = new ProcessStartInfo(File.Exists(Path.Combine(root,"node.exe"))?Path.Combine(root,"node.exe"):"node.exe", "\"" + Path.Combine(root, "board", "server.mjs") + "\" --x " + b.X + " --y " + b.Y + " --w " + b.Width + " --h " + b.Height + " --host") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
-      psi.EnvironmentVariables["TANDEM_SESSION"]=Api.Session; psi.EnvironmentVariables.Remove("NODE_OPTIONS"); psi.EnvironmentVariables.Remove("CLAUDECODE");
-      psi.EnvironmentVariables.Remove("TANDEM_PORT");
+      psi.EnvironmentVariables["ORBITRY_SESSION"]=Api.Session; psi.EnvironmentVariables.Remove("NODE_OPTIONS"); psi.EnvironmentVariables.Remove("CLAUDECODE");
+      psi.EnvironmentVariables.Remove("ORBITRY_PORT");
       try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start the board server with Node.js:\n" + ex.Message); return; }
       for (int i = 0; i < 40 && Api.Get("/ping", 500) == null; i++) Thread.Sleep(250);
       if(Api.Get("/mini",4000)==null){Notice.Tell("Orbitry could not confirm its private server session. Reopen Orbitry.");return;}

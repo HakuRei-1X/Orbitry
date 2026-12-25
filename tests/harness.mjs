@@ -23,7 +23,7 @@ try{
  ok(auth==='Bearer sk-real-secret-key-123','the service gets the key');ok(seen.at(-1).messages.some(m=>m.reasoning_content==='hmm')&&/SIG/.test(JSON.stringify(seen.at(-1).messages)),'fields Gemini and DeepSeek need go back');
  const s1=x.session;x=await go([],{session:s1,text:'second message'});ok(x.session===s1&&/All done/.test(x.text)&&(x.text.match(/All done/g)||[]).length===1&&JSON.stringify(seen[0].messages).includes('new.txt'),'the next message continues with what it did',[x.session,x.text]);
  x=await go([{tool:'bash',args:{command:'echo no > denied.txt'}}],{say:()=>'no'});ok(!has('denied.txt')&&/said no/.test(x.back.join())&&x.end?.done,'No means it does not run',x.back);
- x=await go([{tool:'bash',args:{command:'env'}}]);ok(!/sk-real|TANDEM_SESSION|_API_KEY/.test(x.back.join())&&x.back.join().length>50,'commands cannot see your keys',x.back.join().match(/.*(sk-real|TANDEM_).*/g));
+ x=await go([{tool:'bash',args:{command:'env'}}]);ok(!/sk-real|ORBITRY_SESSION|_API_KEY/.test(x.back.join())&&x.back.join().length>50,'commands cannot see your keys',x.back.join().match(/.*(sk-real|ORBITRY_).*/g));
  x=await go([{tool:'bash',args:{command:'echo a >> log.txt'}},{tool:'bash',args:{command:'echo a >> log.txt'}},{tool:'bash',args:{command:'echo b >> log.txt'}}],{say:()=>'always'});ok(x.asks.length===2&&read('log.txt')==='a\na\nb\n','always covers that exact command only',x.asks);
  }
  if(part==='loop'){const same={tool:'read',args:{path:'new.txt'}};x=await go([same,same,same,same]);ok(x.end?.done&&/All done/.test(x.text)&&/already did exactly this three times/.test(x.back.join()),'told first, then it goes on',[x.back,x.end]);x=await go(Array(9).fill(same));ok(!!x.end?.error&&seen.length<9,'still looping, so it is stopped',[seen.length,x.end])}
@@ -60,9 +60,9 @@ try{
  status=401;x=await go([]);ok(/did not accept this key/.test(x.end?.error)&&seen.length===1,'a refused key says so, once',[x.end,seen.length]);status=200;
  x=await go([],{cwd:'C:/nope'});ok(/project folder/.test(x.error),'no folder, no work',x);}
  if(part==='team'){
-  const {open}=await import('./page.mjs');const p=await open(t),cur="tandemTabs.find(tandemTabs.active)";try{
-  await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&tandemConnect.models.length");await sl(900);
-  await p.eval("(()=>{tandemTabs.newChat();const t="+cur+";tandemTabs.setMembers(t,[{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'}]);t.mode='together';t.cwd="+JSON.stringify(P)+";tandemTabs.persist(t);tandemTabs.paint();document.querySelector('#logDock [data-tab=work]').click()})()");await sl(300);
+  const {open}=await import('./page.mjs');const p=await open(t),cur="orbitryTabs.find(orbitryTabs.active)";try{
+  await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN&&orbitryConnect.models.length");await sl(900);
+  await p.eval("(()=>{orbitryTabs.newChat();const t="+cur+";orbitryTabs.setMembers(t,[{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'}]);t.mode='together';t.cwd="+JSON.stringify(P)+";orbitryTabs.persist(t);orbitryTabs.paint();document.querySelector('#logDock [data-tab=work]').click()})()");await sl(300);
   await p.click('[data-node=how] .tnSeg button','Team');await p.waitFor(cur+".mode==='team'");await sl(200);
   for(const k of ['planner','builder','auditor']){await p.click('[data-node='+k+'] .tnPick');await sl(200);await p.type('.cxMenuQ','bos');await sl(250);if(k==='builder')await p.screenshot('shots/310-team-connected.png');await p.click('.cxMenu .cxOpt','boss');await sl(250)}
   ok(await p.eval("(()=>{const x="+cur+";return [x.team.planner,x.team.auditor,...x.team.builders].every(i=>/^cloud/.test(i))})()"),'a connected model can take every role',await p.eval(cur+".team"));
@@ -72,41 +72,41 @@ try{
   }catch(e){bad++;console.log('FAIL team',e.message);await p.screenshot('shots/fail-hteam.png')}console.log('errors',JSON.stringify(p.errors));await p.close();
  }
  if(part==='keep'){
-  const {open}=await import('./page.mjs');const p=await open(t),cur="tandemTabs.find(tandemTabs.active)";try{
-  await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&tandemConnect.models.length");await sl(900);
-  await p.eval("(()=>{tandemTabs.newChat();const t="+cur+";tandemTabs.setMembers(t,[tandemConnect.models[0]].map(({id,kind,provider,model,label})=>({id,kind,provider,model,label})));tandemTabs.persist(t);tandemTabs.paint()})()");await sl(300);
+  const {open}=await import('./page.mjs');const p=await open(t),cur="orbitryTabs.find(orbitryTabs.active)";try{
+  await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN&&orbitryConnect.models.length");await sl(900);
+  await p.eval("(()=>{orbitryTabs.newChat();const t="+cur+";orbitryTabs.setMembers(t,[orbitryConnect.models[0]].map(({id,kind,provider,model,label})=>({id,kind,provider,model,label})));orbitryTabs.persist(t);orbitryTabs.paint()})()");await sl(300);
   steps=[{tool:'write',args:{path:'k.txt',content:'hello\n'}},{tool:'bash',args:{command:'cat k.txt > k2.txt'}},{text:'Copied it.'}];await p.click('.cxComposer textarea');await p.type('','make and copy');await p.key('Enter');
   await p.waitFor("!!document.querySelector('.cxAsk')",20000);await p.reload();await p.waitFor("!!document.querySelector('.cxAsk')",20000);ok(!has('k2.txt'),'its question is still there after a reload');await p.click('.cxAsk .go');await p.waitFor("document.querySelector('.cxStop').hidden",20000);await sl(300);
   ok(has('k2.txt')&&await p.eval("/Copied it/.test("+cur+".msgs.at(-1).text)&&"+cur+".msgs.filter(m=>m.who!=='you').length===1"),'my answer reaches it and it finishes',await p.eval(cur+".msgs"));
   }catch(e){bad++;console.log('FAIL keep',e.message);await p.screenshot('shots/fail-hkeep.png')}console.log('errors',JSON.stringify(p.errors));await p.close();
  }
  if(part==='perms'){
-  const {open}=await import('./page.mjs');const p=await open(t),cur="tandemTabs.find(tandemTabs.active)",pane="document.querySelector('#pane-perms')";try{
-  await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&tandemConnect.models.length");await sl(900);
-  await p.eval("(()=>{tandemTabs.newChat();const t="+cur+",b=(({id,kind,provider,model,label})=>({id,kind,provider,model,label}))(tandemConnect.models[0]);tandemTabs.setMembers(t,[b,{...b,id:b.id+'~2',label:'boss two'},{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'},{id:'claude|x',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus chat'}]);tandemTabs.persist(t);tandemTabs.paint()})()");await sl(300);
+  const {open}=await import('./page.mjs');const p=await open(t),cur="orbitryTabs.find(orbitryTabs.active)",pane="document.querySelector('#pane-perms')";try{
+  await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN&&orbitryConnect.models.length");await sl(900);
+  await p.eval("(()=>{orbitryTabs.newChat();const t="+cur+",b=(({id,kind,provider,model,label})=>({id,kind,provider,model,label}))(orbitryConnect.models[0]);orbitryTabs.setMembers(t,[b,{...b,id:b.id+'~2',label:'boss two'},{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'},{id:'claude|x',kind:'model',provider:'claude',model:'claude-opus-5-6',label:'Opus chat'}]);orbitryTabs.persist(t);orbitryTabs.paint()})()");await sl(300);
   await p.eval("document.querySelector('#logDock [data-tab=perms]').click()");await sl(500);await p.screenshot('shots/330-perms.png');
   const rows=await p.eval("[...document.querySelectorAll('.pmRow')].map(r=>((r.querySelector('select')?.selectedOptions[0].text||'')+' '+r.innerText).replace(/\\s+/g,' '))");ok(rows.length>=4&&/Can work/.test(rows[0])&&/^Can work Claude/.test(rows[2])&&/Can work/.test(rows[3]),'every model in the chat with what it may do',rows);
   const pick=async(i,l)=>{await p.eval("document.querySelectorAll('.pmRow')["+i+"].querySelector('.pmLine button').dispatchEvent(new MouseEvent('click',{bubbles:true}))");await sl(250);if(i===1)await p.screenshot('shots/332-perms-open.png');await p.click('.pickMenu button',l);await sl(500)};
   await pick(1,'Look only');ok(await p.eval(cur+".members.map(m=>m.tools||'').join()")===',read,,'&&await p.eval("document.querySelector('.cxTools').textContent")==='Mixed','each model has its own setting',await p.eval(cur+".members"));
   await pick(2,'Asks first');ok(await p.eval("S.agents.claude.permission")==='ask','Claude asks first now');await pick(2,'Chat only');ok(await p.eval("S.agents.claude.chatOnly")===true,'Claude chat only');await pick(2,'Can work');ok(await p.eval("S.agents.claude.permission+S.agents.claude.chatOnly")==='autofalse','and back');
   await p.eval("document.querySelectorAll('.pmRow')[2].querySelector('select').value='full',void 0");const f=p.eval("setPermission('claude','full')");await p.waitFor("[...document.querySelectorAll('dialog[open]')].some(d=>/full access/.test(d.textContent))",4000);await p.key('Escape');ok(await f===false&&await p.eval("S.agents.claude.permission")==='auto','full access asks me first, Esc says no');
-  await p.eval("(()=>{const t="+cur+";t.off=t.members.slice(1).map(m=>m.id);tandemTabs.paint()})()");
+  await p.eval("(()=>{const t="+cur+";t.off=t.members.slice(1).map(m=>m.id);orbitryTabs.paint()})()");
   const run=async()=>{steps=[{tool:'bash',args:{command:'echo x >> k.txt'}},{text:'Ran it.'}];await p.click('.cxComposer textarea');await p.type('','run it');await p.key('Enter');await sl(400)};
   await run();await p.waitFor("!!document.querySelector('.cxAsk')",20000);await p.eval("[...document.querySelectorAll('.cxAsk button')].find(b=>/always/i.test(b.textContent+b.title)).click()");await p.waitFor("document.querySelector('.cxStop').hidden",20000);
-  await p.eval("document.querySelector('#logDock [data-tab=perms]').click()");await sl(500);await p.eval("tandemPermits.show('kept')");await sl(200);await p.screenshot('shots/331-perms-kept.png');ok(/echo x >> k.txt/.test(await p.eval(pane+".innerText")),'what I always allowed is listed',await p.eval(pane+".innerText"));
+  await p.eval("document.querySelector('#logDock [data-tab=perms]').click()");await sl(500);await p.eval("orbitryPermits.show('kept')");await sl(200);await p.screenshot('shots/331-perms-kept.png');ok(/echo x >> k.txt/.test(await p.eval(pane+".innerText")),'what I always allowed is listed',await p.eval(pane+".innerText"));
   await p.eval("document.querySelector('#pane-perms li button').click()");await sl(600);ok(!/echo x >> k.txt/.test(await p.eval(pane+".innerText")),'Remove takes it off the list');
   await run();await p.waitFor("!!document.querySelector('.cxAsk')",20000);ok(true,'and it asks again');await p.click('.cxAsk .go');await p.waitFor("document.querySelector('.cxStop').hidden",20000);
-  await p.eval("(()=>{const t="+cur+";t.off=t.members.filter(m=>m.id!=='agent:claude').map(m=>m.id);tandemTabs.paint()})()");await p.click('.cxComposer textarea');await p.type('','ASK_PERMISSION please');await p.key('Enter');
+  await p.eval("(()=>{const t="+cur+";t.off=t.members.filter(m=>m.id!=='agent:claude').map(m=>m.id);orbitryTabs.paint()})()");await p.click('.cxComposer textarea');await p.type('','ASK_PERMISSION please');await p.key('Enter');
   await p.waitFor("[...document.querySelectorAll('.cxReview button')].some(b=>/always/i.test(b.textContent))",15000);await p.eval("[...document.querySelectorAll('.cxReview button')].find(b=>/always/i.test(b.textContent)).click()");await p.waitFor("document.querySelector('.cxStop').hidden",20000);await sl(600);
-  await p.eval("document.querySelector('#logDock [data-tab=perms]').click();tandemPermits.load();tandemPermits.show('kept')");await sl(600);ok(/Every command/.test(await p.eval(pane+".innerText")),'what Claude may always do is listed too',await p.eval(pane+".innerText"));await p.eval("document.querySelector('#pane-perms li button').click()");await sl(600);
+  await p.eval("document.querySelector('#logDock [data-tab=perms]').click();orbitryPermits.load();orbitryPermits.show('kept')");await sl(600);ok(/Every command/.test(await p.eval(pane+".innerText")),'what Claude may always do is listed too',await p.eval(pane+".innerText"));await p.eval("document.querySelector('#pane-perms li button').click()");await sl(600);
   ok(/Nothing\. When/.test(await p.eval(pane+".innerText"))&&!Object.keys((await t.post('/allowrules',{})).rules).length,'and can be removed one by one');
-  await p.reload();await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&"+cur+".msgs.length");await sl(600);ok(await p.eval(cur+".members[1].tools")==='read','settings are kept after a reload');
+  await p.reload();await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN&&"+cur+".msgs.length");await sl(600);ok(await p.eval(cur+".members[1].tools")==='read','settings are kept after a reload');
   }catch(e){bad++;console.log('FAIL perms',e.message);await p.screenshot('shots/fail-perms.png')}console.log('errors',JSON.stringify(p.errors));await p.close();
  }
  if(part==='swap'){
-  const {open}=await import('./page.mjs');const p=await open(t),cur="tandemTabs.find(tandemTabs.active)";try{
-  await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&tandemConnect.models.length");await sl(900);status=401;
-  await p.eval("(()=>{tandemTabs.newChat();const t="+cur+",b=(({id,kind,provider,model,label})=>({id,kind,provider,model,label}))(tandemConnect.models[0]);tandemTabs.setMembers(t,[{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'},b,{id:'codex|GPT-X',kind:'model',provider:'codex',model:'gpt-x',label:'GPT-X'}]);t.mode='team';t.cwd="+JSON.stringify(P)+";t.team={planner:'agent:claude',builders:[b.id],auditor:'agent:claude',fixes:0,approve:false};tandemTabs.persist(t);tandemTabs.paint()})()");
+  const {open}=await import('./page.mjs');const p=await open(t),cur="orbitryTabs.find(orbitryTabs.active)";try{
+  await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN&&orbitryConnect.models.length");await sl(900);status=401;
+  await p.eval("(()=>{orbitryTabs.newChat();const t="+cur+",b=(({id,kind,provider,model,label})=>({id,kind,provider,model,label}))(orbitryConnect.models[0]);orbitryTabs.setMembers(t,[{id:'agent:claude',kind:'agent',provider:'claude',model:'claude',label:'Claude'},b,{id:'codex|GPT-X',kind:'model',provider:'codex',model:'gpt-x',label:'GPT-X'}]);t.mode='team';t.cwd="+JSON.stringify(P)+";t.team={planner:'agent:claude',builders:[b.id],auditor:'agent:claude',fixes:0,approve:false};orbitryTabs.persist(t);orbitryTabs.paint()})()");
   const idle=()=>p.waitFor("document.querySelector('.cxStop').hidden&&"+cur+".pipe",30000);await p.eval("document.querySelector('#logDock [data-tab=work]').click()");
   await p.click('.cxComposer textarea');await p.type('','ALLPASS make it');await p.key('Enter');await sl(700);await idle();await sl(400);await p.screenshot('shots/350-failed.png');
   const btns=()=>p.eval("[...document.querySelectorAll('#pane-work .tvActs button')].filter(b=>b.getClientRects().length).map(b=>b.textContent).join()");ok(/Try again.*Give to.*Remove/.test(await btns()),'a failed task offers Try again, Give to and Remove',await btns());
@@ -117,9 +117,9 @@ try{
   }catch(e){bad++;console.log('FAIL swap',e.message);await p.screenshot('shots/fail-swap.png')}console.log('errors',JSON.stringify(p.errors));await p.close();
  }
  if(part==='ui'){
-  const {open}=await import('./page.mjs');const p=await open(t),cur="tandemTabs.find(tandemTabs.active)";try{
-  await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&tandemConnect.models.length");await sl(900);
-  await p.eval("(()=>{tandemTabs.newChat();const t="+cur+";tandemTabs.setMembers(t,[tandemConnect.models[0]].map(({id,kind,provider,model,label})=>({id,kind,provider,model,label})));tandemTabs.persist(t);tandemTabs.paint()})()");await sl(300);
+  const {open}=await import('./page.mjs');const p=await open(t),cur="orbitryTabs.find(orbitryTabs.active)";try{
+  await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN&&orbitryConnect.models.length");await sl(900);
+  await p.eval("(()=>{orbitryTabs.newChat();const t="+cur+";orbitryTabs.setMembers(t,[orbitryConnect.models[0]].map(({id,kind,provider,model,label})=>({id,kind,provider,model,label})));orbitryTabs.persist(t);orbitryTabs.paint()})()");await sl(300);
   ok(await p.eval("document.querySelector('.cxTools').textContent")==='Can work','the button says what it may do',await p.eval("document.querySelector('.cxTools').outerHTML"));
   const say=async x=>{await p.click('.cxComposer textarea');await p.type('',x);await p.key('Enter')},idle=()=>p.waitFor("document.querySelector('.cxStop').hidden",25000);
   steps=[{tool:'write',args:{path:'ui.txt',content:'hello\n'}},{tool:'bash',args:{command:'cat ui.txt > ui2.txt && echo done'}},{text:'I made **ui.txt** and copied it.'}];await say('make a file and copy it');
@@ -131,7 +131,7 @@ try{
   await p.click('.cxTools');await sl(300);await p.screenshot('shots/242-modes.png');await p.click('.cxMenu .cxOpt','Asks first');await sl(200);steps=[{tool:'edit',args:{path:'ui.txt',old_string:'hello',new_string:'bye'}}];
   await say('change it');await p.waitFor("!!document.querySelector('.cxAsk')",20000);await p.screenshot('shots/243-edit.png');ok(/- hello\n\+ bye/.test(await p.eval("document.querySelector('.cxAsk pre').textContent"))||bad,'an edit shows what changes',await p.eval("document.querySelector('.cxAsk')?.innerText"));await p.click('.cxAsk .go');await idle();
   await p.click('.cxTools');await sl(200);await p.click('.cxMenu .cxOpt','Chat only');steps=[{text:'just chat'}];seen=[];await say('hi');await idle();ok(!seen[0].tools&&/just chat/.test(await p.eval("document.querySelector('.cxCol').innerText")),'Chat only sends no tools');
-  await sl(900);await p.reload();await p.waitFor("window.tandemTabs&&tandemTabs.active&&"+cur+"?.msgs.length>6");await sl(900);ok(await p.eval("document.querySelector('.cxTools').textContent")==='Chat only'&&await p.eval("Object.keys("+cur+".work).length")===1,'the choice is kept');
+  await sl(900);await p.reload();await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&"+cur+"?.msgs.length>6");await sl(900);ok(await p.eval("document.querySelector('.cxTools').textContent")==='Chat only'&&await p.eval("Object.keys("+cur+".work).length")===1,'the choice is kept');
   await p.eval("showWelcome()");await p.waitFor("/Ready/.test(document.querySelector('[data-row=omp]')?.innerText)",15000);ok(/Tools for every model[\s\S]*Ready/.test(await p.eval("document.querySelector('[data-row=omp]').innerText")),'setup shows it',await p.eval("document.querySelector('[data-row=omp]').innerText"));await p.screenshot('shots/244-setup.png');
   }catch(e){bad++;console.log('FAIL ui',e.message);await p.screenshot('shots/fail-hui.png')}console.log('errors',JSON.stringify(p.errors));await p.close();
  }

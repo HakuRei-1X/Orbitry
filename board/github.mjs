@@ -1,5 +1,7 @@
 // GitHub for Orbitry itself: the profile picture, and new versions published as releases.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import crypto from 'node:crypto';
+// Versions before 1.5.0 were published under the old file name.
+const setupFile=l=>(l||[]).find(x=>x.name==='OrbitrySetup.exe')||(l||[]).find(x=>x.name==='TandemSetup.exe');
 const NAME=/^[a-z\d](?:[a-z\d-]{0,38})$/i,VERSION=/^v?(\d+)\.(\d+)\.(\d+)$/,MAX=400e6;
 export const newer=(a,b)=>{const x=VERSION.exec(a),y=VERSION.exec(b);if(!x||!y)return false;for(let i=1;i<4;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false};
 export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
@@ -21,7 +23,7 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
     const r=await ask('https://api.github.com/repos/'+repo+'/releases/latest'),info={version,source,repo,latest:'',newer:false};
     if(r.status!==404){
       if(!r.ok)throw Error(r.status===403||r.status===429?'GitHub is busy. Try again later.':'GitHub answered '+r.status+'.');
-      const j=await r.json(),a=(j.assets||[]).find(x=>x.name==='TandemSetup.exe');
+      const j=await r.json(),a=setupFile(j.assets);
       info.latest=String(j.tag_name||'').replace(/^v/,'');// Only the owner of the repository can publish an update. A release or file from anyone else is ignored.
       const owner=repo.split('/')[0].toLowerCase(),mine=x=>String(x?.login||'').toLowerCase()===owner;
       info.newer=!!a&&mine(j.author)&&mine(a.uploader)&&newer(info.latest,version);info.notes=String(j.body||'').slice(0,4000);
@@ -33,7 +35,7 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
   async function all(){
     const r=await ask('https://api.github.com/repos/'+repo+'/releases?per_page=20');if(!r.ok)throw Error(r.status===403||r.status===429?'GitHub is busy. Try again later.':'GitHub answered '+r.status+'.');
     const owner=repo.split('/')[0].toLowerCase(),mine=x=>String(x?.login||'').toLowerCase()===owner;
-    return (await r.json()).map(j=>{const a=(j.assets||[]).find(x=>x.name==='TandemSetup.exe'),latest=String(j.tag_name||'').replace(/^v/,'');return !j.draft&&a&&VERSION.test(latest)&&mine(j.author)&&mine(a.uploader)?{latest,test:!!j.prerelease,time:Date.parse(j.published_at),newer:newer(latest,version),asset:{url:a.browser_download_url,digest:a.digest||'',size:a.size}}:null}).filter(Boolean);
+    return (await r.json()).map(j=>{const a=setupFile(j.assets),latest=String(j.tag_name||'').replace(/^v/,'');return !j.draft&&a&&VERSION.test(latest)&&mine(j.author)&&mine(a.uploader)?{latest,test:!!j.prerelease,time:Date.parse(j.published_at),newer:newer(latest,version),asset:{url:a.browser_download_url,digest:a.digest||'',size:a.size}}:null}).filter(Boolean);
   }
   const releases=async()=>({version,source,list:(await all()).map(x=>({version:x.latest,test:x.test,time:x.time,newer:x.newer}))});
   const about=i=>({version:i.version,latest:i.latest,newer:i.newer,source:i.source,notes:i.notes,repo:i.repo});
@@ -48,7 +50,7 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
       const want=/^sha256:([\da-f]{64})$/i.exec(i.asset.digest)?.[1].toLowerCase();
       if(!want||!i.asset.url.startsWith('https://github.com/'+repo+'/releases/download/')||i.asset.size>MAX)throw Error('This release cannot be verified, so it was not installed.');
       const r=await ask(i.asset.url,15*60e3);if(!r.ok)throw Error('The download failed ('+r.status+').');
-      const dir=fs.mkdtempSync(path.join(tmp,'tandem-update-'));file=path.join(dir,'TandemSetup.exe');
+      const dir=fs.mkdtempSync(path.join(tmp,'orbitry-update-'));file=path.join(dir,'OrbitrySetup.exe');
       const hash=crypto.createHash('sha256'),out=fs.createWriteStream(file);let size=0;
       try{for await(const c of r.body){size+=c.length;if(size>MAX)throw Error('The download is too large.');hash.update(c);if(!out.write(c))await new Promise(ok=>out.once('drain',ok))}}
       finally{await new Promise(ok=>out.end(ok))}

@@ -1,6 +1,6 @@
 //! Wallpaper Engine draws a scene in its own window. This takes that window's finished frames through Windows
-//! Graphics Capture and shows them on a DirectComposition layer underneath Tandem's page. A frame never leaves
-//! the graphics card. Every export returns quietly on failure: Tandem then uses its older copying path.
+//! Graphics Capture and shows them on a DirectComposition layer underneath Orbitry's page. A frame never leaves
+//! the graphics card. Every export returns quietly on failure: Orbitry then uses its older copying path.
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

@@ -44,5 +44,5 @@
     dlg.replaceChildren(head,body);if(!dlg.open)dlg.showModal();
   }
   dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
-  window.tandemVersions={open,refresh,auto:(cwd,text)=>post('/versions',{action:'auto',cwd,text}).catch(()=>{})};
+  window.orbitryVersions={open,refresh,auto:(cwd,text)=>post('/versions',{action:'auto',cwd,text}).catch(()=>{})};
 })();

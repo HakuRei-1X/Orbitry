@@ -2,7 +2,7 @@
 // and never sent to the page. A model's call to one is asked for like a command.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import readline from 'node:readline';import {randomBytes} from 'node:crypto';
 const line=(s,n=300)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,n),NAME=/^[a-z][a-z0-9-]{0,29}$/,KEY=/^[A-Za-z_][\w-]{0,79}$/;
-export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'tandem-connectors')}){
+export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'orbitry-connectors')}){
   let list=[];try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(Array.isArray(v))list=v.filter(x=>NAME.test(x?.name)&&(x.url||x.command))}catch{}
   try{for(const f of fs.readdirSync(tmp))fs.rmSync(path.join(tmp,f),{force:true})}catch{}
   const write=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(list,null,1));fs.renameSync(file+'.tmp',file)},opened=new Map();
@@ -44,7 +44,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
   const act={
     list:()=>({list:list.map(view)}),
     async save(b){
-      const name=line(b.name,30).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');if(!NAME.test(name)||name.startsWith('tandem'))throw Error('Use a name with letters, for example github.');
+      const name=line(b.name,30).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');if(!NAME.test(name)||/^(orbitry|tandem)/.test(name))throw Error('Use a name with letters, for example github.');
       const old=list.find(x=>x.name===b.old),clash=list.find(x=>x.name===name&&x!==old);if(clash)throw Error('There is a connector called '+name+' already.');if(!old&&list.length>=20)throw Error('20 connectors at most.');
       const where=String(b.where||'').trim(),x={name,on:true,ask:old?.ask,keys:{}};if(/^https?:\/\//i.test(where)){const u=new URL(where);if(u.username||u.password)throw Error('Put the key in a key field, not in the address.');if(u.protocol==='http:'&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname))throw Error('Use an https address.');x.url=u.href}else{const [c,...a]=split(where);if(!c)throw Error('Type a command or an address.');x.command=c;x.args=a}
       for(const [k,v] of Object.entries(b.keys||{})){if(!KEY.test(k))throw Error('"'+line(k,40)+'" cannot be used as a key name.');if(typeof v!=='string'||!v){if(old?.keys?.[k])x.keys[k]=old.keys[k];continue}if(/[\r\n]/.test(v)||v.length>8000)throw Error('That key is not one line of text.');const e=dpapi('protect',v);if(!e)throw Error('Windows could not encrypt the key.');x.keys[k]=e}

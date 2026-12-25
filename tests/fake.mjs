@@ -29,7 +29,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   else if(/SHOWIT (\S+)/.test(s))text='Here it is.\n\nSHOW: '+s.match(/SHOWIT (\S+)/).pop();
   else if(/WROTE (\S+)/.test(s)){const n=[...s.matchAll(/WROTE (\S+)/g)].pop()[1];await tool('Write',{file_path:path.join(cwd,n),content:'x'},true);text='I built it.'}
   else if(/\bASK_PERMISSION\b/.test(s)&&askPermission)text='Permission '+(await askPermission()?'allowed':'denied')+'.';
-  else if(/\bASK_USER\b/.test(s)&&toolsEnv())text='You answered: '+await askTandem();
+  else if(/\bASK_USER\b/.test(s)&&toolsEnv())text='You answered: '+await askOrbitry();
   else if(/MAKEPAGE/.test(s)&&role==='builder'){const f=path.join(cwd,'index.html');fs.writeFileSync(f,'<meta name=viewport content="width=device-width"><h1>Team '+Date.now()+'</h1><button onclick="nope.go()">Press</button>');await tool('Write',{file_path:f,content:'x'},true);text='I built it.'}
   else if(role==='planner'){await tool('Glob',{pattern:'**/*'},true);text=/\bNOTASKS\b/.test(s)?'No code changes are needed.':'Here is the plan.\n\n'+fence(PLAN)}
   else if(role==='auditor'){await tool('Read',{file_path:path.join(cwd,'task1.txt')},fs.existsSync(path.join(cwd,'task1.txt')));text=audit(s)}
@@ -44,10 +44,10 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   for(const w of text.match(/[\s\S]{1,24}/g)||[]){await t(w);await sleep(12)}
   return text;
 }
-function toolsEnv(){try{return JSON.parse(val('--mcp-config')).mcpServers.tandem.env}catch{return codexTools}}
+function toolsEnv(){try{return JSON.parse(val('--mcp-config')).mcpServers.orbitry.env}catch{return codexTools}}
 let codexTools=null;
-function askTandem(){const e=toolsEnv(),data=JSON.stringify({agent:e.TANDEM_TOOLS_AGENT,tool:'ask_user',args:{questions:[{question:'Which color?',options:[{label:'Red'},{label:'Blue'}]}]}});
-  return new Promise((ok,no)=>{const r=http.request(e.TANDEM_TOOLS_URL,{method:'POST',headers:{'content-type':'application/json','x-tools-key':e.TANDEM_TOOLS_KEY}},res=>{let x='';res.on('data',d=>x+=d);res.on('end',()=>{try{const j=JSON.parse(x);ok(j.text||j.error)}catch{ok(x)}})});r.on('error',no);r.end(data)})}
+function askOrbitry(){const e=toolsEnv(),data=JSON.stringify({agent:e.ORBITRY_TOOLS_AGENT,tool:'ask_user',args:{questions:[{question:'Which color?',options:[{label:'Red'},{label:'Blue'}]}]}});
+  return new Promise((ok,no)=>{const r=http.request(e.ORBITRY_TOOLS_URL,{method:'POST',headers:{'content-type':'application/json','x-tools-key':e.ORBITRY_TOOLS_KEY}},res=>{let x='';res.on('data',d=>x+=d);res.on('end',()=>{try{const j=JSON.parse(x);ok(j.text||j.error)}catch{ok(x)}})});r.on('error',no);r.end(data)})}
 const append=(f,o)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.appendFileSync(f,JSON.stringify({timestamp:new Date().toISOString(),...o})+'\n')};
 
 {const q=args.join(' ');if(q==='login status'||q==='auth status'){const yes=!fs.existsSync(path.join(STATE,'signedout-'+who));if(who==='claude')console.log(JSON.stringify({loggedIn:yes,email:'secret@example.com'}));else console.error(yes?'Logged in using ChatGPT':'Not logged in');process.exit(yes?0:1)}}
@@ -111,7 +111,7 @@ if(who==='claude'){
   rl.on('line',async l=>{let m;try{m=JSON.parse(l)}catch{return}const x=m.params||{},ok=result=>out({id:m.id,result});
     if(!m.method){waits.get(m.id)?.(m.result?.decision==='accept');return}
     if(m.method==='initialize')return ok({});
-    if(m.method==='thread/start'||m.method==='thread/resume'){opts=x;id=x.threadId||crypto.randomUUID();eph=!!x.ephemeral;file=fileFor();codexTools=x.config?.mcp_servers?.tandem?.env||null;
+    if(m.method==='thread/start'||m.method==='thread/resume'){opts=x;id=x.threadId||crypto.randomUUID();eph=!!x.ephemeral;file=fileFor();codexTools=x.config?.mcp_servers?.orbitry?.env||null;
       if(!eph&&!fs.existsSync(file))append(file,{type:'session_meta',payload:{id,cwd:x.cwd,source:'app'}});return ok({thread:{id},model:x.model||'codex-default'})}
     if(m.method==='turn/steer')return ok({});if(m.method==='turn/interrupt'){subStops.get(x.threadId+x.turnId)?.();return ok({})}
     if(m.method!=='turn/start')return m.id!=null&&ok({});

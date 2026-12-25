@@ -31,7 +31,7 @@ sealed class WgcReader : IDisposable {
     Fps=fps;Named=named;
     n=w*ht*4;bufs=new[]{new byte[n],new byte[n]};
     var src="gfxcapture=hwnd="+h.ToInt64()+":capture_cursor=0:max_framerate="+fps+":width="+w+":height="+ht+":resize_mode=scale,hwdownload,format=bgra";
-    string name="Tandem-"+Guid.NewGuid().ToString("N"),target=named?@"-y \\.\pipe\"+name:"pipe:1";
+    string name="Orbitry-"+Guid.NewGuid().ToString("N"),target=named?@"-y \\.\pipe\"+name:"pipe:1";
     if(named)pipe=new NamedPipeServerStream(name,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,1<<20,0);
     try{
       // passthrough: never repeat an unchanged frame just to fill the frame rate.
@@ -67,10 +67,10 @@ sealed class WgcReader : IDisposable {
   public void Dispose(){done=true;try{if(!p.HasExited)p.Kill();}catch{}try{if(pipe!=null)pipe.Dispose();}catch{}try{p.Dispose();}catch{}}
 }
 
-// tandem-scene.dll (scene/, Rust) shows a scene's window underneath the page. Frames stay on the graphics card.
+// orbitry-scene.dll (scene/, Rust) shows a scene's window underneath the page. Frames stay on the graphics card.
 // Without the file, or on a PC that cannot do it, WgcReader above copies them instead.
 static class SceneLayer {
-  const string Dll="tandem-scene.dll";
+  const string Dll="orbitry-scene.dll";
   [DllImport(Dll)]public static extern IntPtr scene_open(IntPtr host,IntPtr source,int w,int h,int fps,out int error);
   [DllImport(Dll)]public static extern int scene_size(IntPtr p,int w,int h);
   [DllImport(Dll)]public static extern int scene_look(IntPtr p,float blur,float x,float y,float w,float h,float stripBlur);
@@ -270,7 +270,7 @@ sealed class Wallpaper : IDisposable {
     readonly string stream=Guid.NewGuid().ToString("N");
     CoreWebView2SharedBuffer buffer;
     IntPtr mapping;
-    readonly string title="Tandem-"+Guid.NewGuid().ToString("N"),exe,project;
+    readonly string title="Orbitry-"+Guid.NewGuid().ToString("N"),exe,project;
     readonly Wallpaper owner;
     public readonly string Id;
     volatile bool stop;
@@ -368,7 +368,7 @@ sealed class Wallpaper : IDisposable {
         mapping=buffer.FileMappingHandle.DangerousGetHandle();
         if(mapping==IntPtr.Zero||mapping==(IntPtr)(-1))throw new InvalidOperationException();
         core.PostSharedBufferToScript(buffer,CoreWebView2SharedBufferAccess.ReadOnly,
-          owner.json.Serialize(new {type="tandemWallpaper",id=Id,stream=stream,width=W,height=H}));
+          owner.json.Serialize(new {type="orbitryWallpaper",id=Id,stream=stream,width=W,height=H}));
       }catch{
         if(buffer!=null)buffer.Close();
         buffer=null;mapping=IntPtr.Zero;

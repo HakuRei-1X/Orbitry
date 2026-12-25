@@ -132,5 +132,5 @@
       else if(/^sequenceDiagram/.test(h))out=sequence(l);else if(/^pie/.test(h))out=pie(h.length>3?[h.replace(/^pie\s*(showData)?\s*/,''),...l]:l)}}catch{}
     if(kept.size>80)kept.delete(kept.keys().next().value);kept.set(code,out);return out;
   }
-  window.tandemDraw={math,diagram};
+  window.orbitryDraw={math,diagram};
 })();

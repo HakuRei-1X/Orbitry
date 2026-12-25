@@ -46,7 +46,7 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
   const queue=new Map(),lined=(k,fn)=>{k=path.resolve(k).toLowerCase();const next=(queue.get(k)||Promise.resolve()).then(fn,fn);queue.set(k,next.catch(()=>{}));return next};
   const git=(cwd,...a)=>run('git',['-c','core.quotepath=false','-c','core.longpaths=true',...a],cwd);
   const need=async(cwd,...a)=>{const r=await git(cwd,...a);if(r.code!==0)throw Error(r.code===-1?'Git is not installed. Get it from git-scm.com, then try again.':line(r.err||r.out)||'Git could not do that.');return r.out};
-  const who=async cwd=>{const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]);return n.out&&e.out?[]:['-c','user.name=Orbitry','-c','user.email=tandem@localhost']};
+  const who=async cwd=>{const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]);return n.out&&e.out?[]:['-c','user.name=Orbitry','-c','user.email=orbitry@localhost']};
   const top=async cwd=>{const r=await git(cwd,'rev-parse','--show-toplevel');if(r.code)throw Error('This project has no versions yet. Press Versions at the top of the chat and turn them on.');return path.resolve(r.out)};
   const dirty=async cwd=>(await need(cwd,'status','--porcelain','--untracked-files=all')).split('\n').filter(Boolean).length;
   // Saves everything except files that look like secrets.
@@ -59,7 +59,7 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
   // ---------- separate copies ----------
   async function copies(cwd){
     await top(cwd);    const out=await need(cwd,'worktree','list','--porcelain'),l=out.split(/\n\s*\n/).map(b=>({dir:path.resolve(/^worktree (.+)$/m.exec(b)?.[1]||'.'),branch:/^branch refs\/heads\/(.+)$/m.exec(b)?.[1]||'',gone:/^prunable/m.test(b)}));
-    return {main:l[0],list:l.slice(1).filter(x=>x.branch.startsWith('tandem/')&&!x.gone&&fs.existsSync(x.dir))};
+    return {main:l[0],list:l.slice(1).filter(x=>/^(orbitry|tandem)\//.test(x.branch)&&!x.gone&&fs.existsSync(x.dir))};
   }
   const mine=async(cwd,dir)=>{const c=await copies(cwd),x=c.list.find(x=>typeof dir==='string'&&same(x.dir,dir));if(!x)throw Error('That copy is gone.');return {...x,main:c.main}};
   const trees={
@@ -72,25 +72,25 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
     async check(cwd,b){const p=folder(b.path);if(nda.find(p)&&!nda.find(cwd))throw Error('That folder is under NDA, so it only fits in a chat about that project.');if(same(p,cwd))throw Error('That is the project folder.');return {ok:true}},
     async list(cwd){
       const c=await copies(cwd),here=await top(cwd),base=c.main.branch||'HEAD';
-      const list=await Promise.all(c.list.map(async x=>{const [d,a]=await Promise.all([dirty(x.dir).catch(()=>0),git(cwd,'rev-list','--count',base+'..'+x.branch)]);return {dir:x.dir,name:x.branch.slice(7),dirty:d,ahead:+a.out||0,here:same(x.dir,here)}}));
+      const list=await Promise.all(c.list.map(async x=>{const [d,a]=await Promise.all([dirty(x.dir).catch(()=>0),git(cwd,'rev-list','--count',base+'..'+x.branch)]);return {dir:x.dir,name:x.branch.replace(/^(orbitry|tandem)\//,''),dirty:d,ahead:+a.out||0,here:same(x.dir,here)}}));
       return {main:c.main.dir,branch:c.main.branch,list,inCopy:list.some(x=>x.here)};
     },
     async add(cwd,b){
       const c=await copies(cwd),root=c.main.dir,name=slug(b.name);if(!name)throw Error('Give the copy a name.');
       if((await git(root,'rev-parse','--verify','-q','HEAD')).code)throw Error('Save a first version of this project, then make a copy.');
-      if((await git(root,'show-ref','--verify','-q','refs/heads/tandem/'+name)).code===0)throw Error('There is a copy with that name already.');
+      if((await git(root,'show-ref','--verify','-q','refs/heads/orbitry/'+name)).code===0)throw Error('There is a copy with that name already.');
       const dir=path.join(path.dirname(root),path.basename(root)+' copies',name);if(fs.existsSync(dir))throw Error('That folder exists already: '+dir);
       const [stash,loose]=await Promise.all([git(root,...await who(root),'stash','create'),need(root,'ls-files','-o','--exclude-standard','-z')]);
-      fs.mkdirSync(path.dirname(dir),{recursive:true});await need(root,'worktree','add','-q','-b','tandem/'+name,dir,'HEAD');
+      fs.mkdirSync(path.dirname(dir),{recursive:true});await need(root,'worktree','add','-q','-b','orbitry/'+name,dir,'HEAD');
       // Work that was not saved as a version yet comes along. The first folder stays exactly as it is.
       let note='';if(HASH.test(stash.out)&&(await git(dir,'stash','apply','-q',stash.out)).code){await git(dir,'reset','-q','--hard');note='Changes that were not saved yet could not be copied.'}
       let n=0,size=0;for(const f of loose.split('\0').filter(Boolean)){const from=path.join(root,f),to=path.join(dir,f);try{const st=fs.lstatSync(from);if(!st.isFile()||n>=2000||size+st.size>2e8)continue;n++;size+=st.size;fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL)}catch{}}
       const rules=nda.find(root);if(rules&&!nda.find(dir))nda.set(dir,true,rules.ok);return {ok:true,cwd:dir,name,note};
     },
     async back(cwd,b){
-      const x=await mine(cwd,b.dir),root=x.main.dir;const left=await commit(x.dir,'Work from the copy '+x.branch.slice(7));
+      const x=await mine(cwd,b.dir),root=x.main.dir;const left=await commit(x.dir,'Work from the copy '+x.branch.replace(/^(orbitry|tandem)\//,''));
       if((await git(root,'merge-base','--is-ancestor',x.branch,'HEAD')).code===0)return {ok:true,nothing:true};
-      const r=await git(root,...await who(root),'merge','--no-ff','-q','-m','Bring back '+x.branch.slice(7),x.branch);
+      const r=await git(root,...await who(root),'merge','--no-ff','-q','-m','Bring back '+x.branch.replace(/^(orbitry|tandem)\//,''),x.branch);
       if(r.code){const f=(await git(root,'diff','--name-only','--diff-filter=U')).out.split('\n').filter(Boolean);await git(root,'merge','--abort');throw Error(f.length?'Both changed the same lines in '+f.slice(0,5).join(', ')+'. Nothing was changed. Ask a model to combine them.':line(r.err||r.out))}
       return {ok:true,left:Array.isArray(left)?left:undefined};
     },
@@ -120,7 +120,7 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
     async create(cwd,b){
       const s=await prs.status(cwd);if(!s.remote)throw Error('This project is not on GitHub yet. Put it there first with Versions.');if(s.pr)throw Error('There is a pull request for this branch already.');if(s.repo!==b.repo)throw Error('The repository changed. Look again.');
       const title=line(b.title,200);if(!title)throw Error('Give it a title.');if(!s.dirty&&!s.commits.length)throw Error('There is nothing new to put in a pull request.');let branch=s.branch;
-      if(!branch||branch===s.base){const name='tandem/'+(slug(title)||'change');branch=name;for(let n=2;(await git(cwd,'show-ref','--verify','-q','refs/heads/'+branch)).code===0;n++)branch=name+'-'+n;await need(cwd,'switch','-q','-c',branch)}
+      if(!branch||branch===s.base){const name='orbitry/'+(slug(title)||'change');branch=name;for(let n=2;(await git(cwd,'show-ref','--verify','-q','refs/heads/'+branch)).code===0;n++)branch=name+'-'+n;await need(cwd,'switch','-q','-c',branch)}
       const left=await commit(cwd,title);if(!(+(await need(cwd,'rev-list','--count','origin/'+s.base+'..HEAD'))))throw Error('There is nothing new to put in a pull request.');
       await need(cwd,'push','-q','-u','origin','HEAD');const url=await hub(cwd,'pr','create','--title',title,'--body',String(b.body||'').slice(0,20000),'--base',s.base,'--head',branch,...(b.draft?['--draft']:[]));return {ok:true,url:line(url.split('\n').pop()),branch,left:Array.isArray(left)?left:undefined};
     },
@@ -146,7 +146,7 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
     async save(cwd,b){
       const x=rulesOf(cwd).find(x=>x.id===b.id);if(!x||typeof b.text!=='string'||b.text.length>1e6)throw Error('Could not save this.');const now=readRule(x);if(now.big)throw Error('This file is too large to edit here.');if(now.at!==(+b.at||0)&&b.force!==true)return {changed:true,error:'This file changed since you opened it.'};
       let real=x.file;try{real=fs.realpathSync(x.file)}catch{}let s=b.text;try{const old=fs.readFileSync(real,'utf8');if(/\r\n/.test(old))s=s.replace(/\r?\n/g,'\r\n')}catch{}
-      fs.mkdirSync(path.dirname(real),{recursive:true});const tmp=real+'.tandem.tmp';fs.writeFileSync(tmp,s);fs.renameSync(tmp,real);return {ok:true,at:fs.statSync(real).mtimeMs};
+      fs.mkdirSync(path.dirname(real),{recursive:true});const tmp=real+'.orbitry.tmp';fs.writeFileSync(tmp,s);fs.renameSync(tmp,real);return {ok:true,at:fs.statSync(real).mtimeMs};
     }
   };
   const all={trees,prs,rules};

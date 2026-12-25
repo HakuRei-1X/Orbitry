@@ -113,7 +113,7 @@ const visible=env=>(title,line)=>new Promise((ok,no)=>{
   p.once('error',no);p.once('spawn',()=>{p.unref();ok()});
 });
 export function createSetup({tools,cloud,local,env=process.env,cleanEnv=x=>x,exec=execute(env),open}){
-  const outside=()=>Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k])=>!/^TANDEM_/i.test(k)));
+  const outside=()=>Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k])=>!/^ORBITRY_/i.test(k)));
   const show=(...a)=>(open||visible(outside()))(...a),jobs=createJobs();
   // A tool that is on disk counts as installed even when its first start is too slow to answer (virus scans can take 15 s or more).
   const version=async exe=>{const r=await exec(exe,['--version']);return {ok:path.isAbsolute(exe)&&isFile(exe)||!r.missing&&r.code===0,version:/\d+(?:\.\d+)+/.exec(r.out)?.[0]||''}};

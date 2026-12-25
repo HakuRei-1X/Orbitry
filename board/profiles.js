@@ -95,7 +95,7 @@
     try{const d=await call({action:'profile-save',profile:{id:now?.id,name,kind:c.kind,provider,model:c.model,modelName:c.label,instructions:q('.prText').value.trim(),...(cardNow?{card:cardNow}:{})}});dlg.close();changed(d.id)}
     catch(x){err('Could not save: '+x.message)}finally{go.disabled=false}
   };
-  window.tandemProfiles={
+  window.orbitryProfiles={
     get list(){return list},get loaded(){return loaded},get:id=>list.find(p=>'p:'+p.id===id),cardText,
     set onchange(f){changed=f},
     load:()=>call({action:'profiles'}).then(()=>changed(''),()=>{}),

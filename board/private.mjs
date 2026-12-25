@@ -57,7 +57,7 @@ export function closedCall(name,input,o={}){
   for(const k of ['file_path','path','notebook_path','cwd','directory'])if(typeof i[k]==='string'){const w=closed(i[k],{...o,search:/^(grep|glob)$/i.test(name)});if(w)return w}
   if(/^glob$/i.test(name)&&typeof i.pattern==='string'&&/^([a-z]:|[\\/~]|\.\.)/i.test(i.pattern)){const w=closed(i.pattern.replace(/[*?{[].*$/,'')||'.',{...o,search:true});if(w)return w}
   if(/^(grep|glob)$/i.test(name)&&!i.path){const w=closed('.',{...o,search:true});if(w)return w}
-  if(/^mcp__/.test(name)&&!/^mcp__tandem/.test(name))for(const v of Object.values(i))if(typeof v==='string'&&/^([a-z]:[\\/]|~|\/[a-z]\/)/i.test(v)){const w=closed(v,o);if(w)return w}
+  if(/^mcp__/.test(name)&&!/^mcp__orbitry/.test(name))for(const v of Object.values(i))if(typeof v==='string'&&/^([a-z]:[\\/]|~|\/[a-z]\/)/i.test(v)){const w=closed(v,o);if(w)return w}
   return '';
 }
 // The files a person named in their own message may be opened for that message.
@@ -73,8 +73,8 @@ export function claudeLock(shared=[]){
 export function codexLock(spawn,exe,stamp,list=places()){
   const want=JSON.stringify(list);try{if(fs.readFileSync(stamp,'utf8')===want)return Promise.resolve('kept')}catch{}
   return new Promise(done=>{
-    const table='permissions.tandem.filesystem={":root"="read",'+list.map(p=>JSON.stringify(p.replace(/\\/g,'/'))+'="deny"').join(',')+'}';
-    let p;try{p=spawn(exe,['sandbox','-P','tandem','-c',table,'--','cmd.exe','/d','/c','exit 0'],{cwd:os.tmpdir(),windowsHide:true,stdio:'ignore'})}catch{return done('failed')}
+    const table='permissions.orbitry.filesystem={":root"="read",'+list.map(p=>JSON.stringify(p.replace(/\\/g,'/'))+'="deny"').join(',')+'}';
+    let p;try{p=spawn(exe,['sandbox','-P','orbitry','-c',table,'--','cmd.exe','/d','/c','exit 0'],{cwd:os.tmpdir(),windowsHide:true,stdio:'ignore'})}catch{return done('failed')}
     p.on('error',()=>done('failed'));p.on('close',code=>{if(code===0)try{fs.mkdirSync(path.dirname(stamp),{recursive:true});fs.writeFileSync(stamp,want)}catch{}done(code===0?'locked':'failed')});
   });
 }

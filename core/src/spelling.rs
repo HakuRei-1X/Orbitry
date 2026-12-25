@@ -39,7 +39,7 @@ async fn worker(mut queue: mpsc::Receiver<Item>) -> std::io::Result<()> {
     cmd.creation_flags(0x08000000);
     let mut proc = cmd
         .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", SCRIPT])
-        .env_remove("TANDEM_CORE_KEY")
+        .env_remove("ORBITRY_CORE_KEY")
         .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

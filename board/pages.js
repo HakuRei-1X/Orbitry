@@ -1,7 +1,7 @@
 'use strict';
 // Full pages over the chat (Flow, Arena, App builder, Project map, Bug Hunter).
 (()=>{
-  const {el,btn}=window.tandemPlus;
+  const {el,btn}=window.orbitryPlus;
   let now=null;
   const place=()=>{if(now)now.box.style.top=Math.round($('#app .top').getBoundingClientRect().bottom+6)+'px'};
   // One page at a time. back() runs when it closes.
@@ -18,5 +18,5 @@
   $('#viewTabs').addEventListener('click',e=>{if(['unified','split'].includes(e.target.closest('[data-view]')?.dataset.view))close()},true);
   const span=ms=>{const s=Math.max(0,Math.round(ms/1000));return s<60?s+'s':s<3600?Math.floor(s/60)+'m '+s%60+'s':Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'},big=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?Math.round(n/1000)+'K':String(n);
   const tokens=l=>l.reduce((n,m)=>n+(m.use?(+m.use.in||0)+(+m.use.out||0):0),0),base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||'No folder';
-  window.tandemPage={open:page,close,big,span,tokens,base};
+  window.orbitryPage={open:page,close,big,span,tokens,base};
 })();

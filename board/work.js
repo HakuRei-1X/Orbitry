@@ -2,7 +2,7 @@
 // Bigger tools around a project: comments on changes, editing files, branching, reviews, extra folders, instructions, terminal,
 // separate copies, pull requests, connectors and pictures. Nothing here runs until it is opened.
 (()=>{
-  const P=window.tandemPlus,{el,btn,dialog,oneLine}=P,T=()=>window.tandemTabs,K=()=>T().kit,cur=()=>T().find(T().active),Pg=window.tandemPage,Q=(s,r=document)=>r.querySelector(s),page=Q('#tabPage');
+  const P=window.orbitryPlus,{el,btn,dialog,oneLine}=P,T=()=>window.orbitryTabs,K=()=>T().kit,cur=()=>T().find(T().active),Pg=window.orbitryPage,Q=(s,r=document)=>r.querySelector(s),page=Q('#tabPage');
   const ask=async(url,b)=>{try{const r=await post(url,b);return await r.json()}catch{return {error:'Orbitry did not answer.'}}},work=(kind,action,b={})=>ask('/work',{kind,action,cwd:cur()?.cwd||'',...b}),desk=b=>ask('/desk',b),base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||p;
   const needs=t=>{if(!t)return false;if(t.cwd)return true;toast('Choose a project folder for this chat first.');return false},say=(t,text)=>{if(!K().members(t).length){toast('Choose a model for this chat first.');return false}K().send(t,text);return true};
   const fence=s=>'`'.repeat(Math.max(3,...[...String(s).matchAll(/`{3,}/g)].map(m=>m[0].length+1))),shut=s=>s.closest('dialog')?.close(),busy=async(b,fn)=>{b.disabled=true;try{return await fn()}finally{b.disabled=false}};
@@ -45,7 +45,7 @@
     const mark=()=>{const d=!!now&&!!ed&&ed.getValue()!==now.text;state.textContent=!now?'':d?'Not saved yet':'Saved';save.disabled=undo.disabled=!d;toChat.disabled=!now};mark();
     let files=[];const draw=()=>{const q=find.value.trim().toLowerCase(),l=files.filter(f=>q.split(/\s+/).every(w=>f.toLowerCase().includes(w))).slice(0,300);list.replaceChildren(...l.map(f=>{const b=el('button','edFile'),full=(cwd+'/'+f).replaceAll('/','\\').replace(/\\+/g,'\\'),i=f.lastIndexOf('/');b.type='button';b.append(el('span','',f.slice(i+1)));if(i>0)b.append(el('small','',f.slice(0,i)));if(drafts.has(full))b.classList.add('dirty');b.classList.toggle('on',now?.path.toLowerCase()===full.toLowerCase());b.title=f;b.onclick=()=>open(full);return b}));if(!l.length)list.append(el('p','plNote','No file found.'))};find.oninput=draw;
     async function open(p,ln){
-      keep();const d=await desk({action:'read',path:p});if(gone)return;if(d.error)return toast(d.error);let m;try{m=await window.tandemMonaco()}catch{return toast('The editor could not start.')}if(gone)return;void m;
+      keep();const d=await desk({action:'read',path:p});if(gone)return;if(d.error)return toast(d.error);let m;try{m=await window.orbitryMonaco()}catch{return toast('The editor could not start.')}if(gone)return;void m;
       now={path:d.path,text:d.text,at:d.at};const had=drafts.get(d.path),ext=(/\.([^.\\/]+)$/.exec(d.path)||[])[1]?.toLowerCase();if(had)now.at=had.at,now.text=had.base;
       if(!ed){monaco.editor.setTheme('vs-dark');ed=monaco.editor.create(host,{theme:'vs-dark',automaticLayout:true,minimap:{enabled:false},fontSize:14,scrollBeyondLastLine:false,links:false});ed.onDidChangeModelContent(mark);ed.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,()=>save.click())}
       const old=ed.getModel();ed.setModel(monaco.editor.createModel(had?had.text:d.text,LANG[ext]||'plaintext'));old?.dispose();name.textContent=base(d.path);name.title=d.path;mark();draw();if(ln){ed.revealLineInCenter(ln);ed.setPosition({lineNumber:ln,column:1})}ed.focus();
@@ -53,7 +53,7 @@
     host.addEventListener('keydown',e=>{if(e.key!=='F5')e.stopPropagation()});
     const d=await desk({action:'files',cwd});if(gone)return;if(d.error)return toast(d.error);files=d.files;draw();if(path)open(path,line);else find.focus();
   }
-  window.tandemDesk={edit};
+  window.orbitryDesk={edit};
 
   // ---------- branch ----------
   function branch(t,m){
@@ -69,7 +69,7 @@
     if(!needs(t))return;const d=await work('trees','diff');if(d.error)return toast(d.error);if(!d.patch)return toast('There are no changes to review. Everything is saved as a version already.');{const K=T().kit,room=Math.min(40000,...K.members(t).map(m=>Math.round(K.room(m)*.6)));if(d.patch.length>room){d.patch=d.patch.slice(0,room);d.cut=true}}const f=fence(d.patch); // A small local model gets what it can read; the rest it opens itself.
     if(say(t,'Review the changes in this project that are not saved as a version yet. Look for real bugs, security problems and things that will break. Do not change any file. Do not list matters of taste.\n\nEnd with one fenced code block whose language is the word review. Inside it goes only a JSON list, worst first, or [] when all is well. Each finding looks like this: `{"file":"path","line":12,"level":"bug","title":"short","why":"what goes wrong and when","fix":"what to change"}`. The level is bug, risk or small.'+(d.fresh.length?'\n\nNew files: '+d.fresh.slice(0,60).join(', '):'')+'\n\nThe changes'+(d.cut?' (shortened, look at the files for the rest)':'')+':\n'+f+'diff\n'+d.patch+'\n'+f))toast('Asked for a review.');
   }
-  window.tandemReview=code=>{
+  window.orbitryReview=code=>{
     let l;try{l=JSON.parse(code)}catch{return '<div class="wkReview"><p>Writing the review…</p></div>'}if(!Array.isArray(l))return null;l=l.filter(x=>x&&typeof x==='object'&&(x.title||x.why)).slice(0,40);const s=v=>esc(typeof v==='string'||typeof v==='number'?String(v).slice(0,1200):'');
     if(!l.length)return '<div class="wkReview"><header><b>Code review</b></header><p class="ok">No problems found.</p></div>';
     return '<div class="wkReview"><header><b>Code review</b><span>'+l.length+(l.length===1?' finding':' findings')+'</span>'+(l.length>1?'<button type="button" class="btn" data-fix="all">Fix all</button>':'')+'</header>'+l.map(x=>{const lv=LEVEL[x.level]?x.level:'risk',at=s(x.file)+(+x.line>0?':'+(+x.line):'');return '<article class="'+lv+'" data-r="'+esc(JSON.stringify({file:String(x.file||'').slice(0,300),line:+x.line||0,title:String(x.title||'').slice(0,300),why:String(x.why||'').slice(0,1200),fix:String(x.fix||'').slice(0,1200)}))+'"><div><i>'+LEVEL[lv]+'</i><b>'+s(x.title||x.why)+'</b>'+(at?'<code class="ref" data-open="'+at+'">'+at+'</code>':'')+'</div>'+(x.why&&x.title?'<p>'+s(x.why)+'</p>':'')+'<button type="button" class="btn" data-fix="one">Fix</button></article>'}).join('')+'</div>';
@@ -85,7 +85,7 @@
       s.replaceChildren(el('p','plNote','Models can look in these folders too. Orbitry can undo changes only in the project folder, so changing the others is off until you allow it.'));
       const m=el('div','plRow');m.append(P.tell?textOf(base(t.cwd),t.cwd):'',el('small','','Project folder'));s.append(m);
       for(const f of t.folders||[]){const r=el('div','plRow'),l=el('label','wkCheck'),c=el('input');c.type='checkbox';c.checked=f.edit;c.onchange=()=>{f.edit=c.checked;done()};l.append(c,' May change');r.append(textOf(base(f.path),f.path),l,btn('Remove',()=>{t.folders=t.folders.filter(x=>x!==f);done()}));s.append(r)}
-      const add=btn('Add a folder',async()=>{if((t.folders||[]).length>=5)return toast('5 more folders at most.');const p=await window.tandemFolder.pick({anchor:add,title:'Another folder',value:'',known:[],none:''});if(!p)return;if(p.toLowerCase()===t.cwd.toLowerCase()||t.folders?.some(f=>f.path.toLowerCase()===p.toLowerCase()))return toast('That folder is in this chat already.');const c=await ask('/work',{kind:'trees',action:'check',cwd:t.cwd,path:p});if(c.error)return toast(c.error);(t.folders||=[]).push({path:p,edit:false});done()},'btn go');const b=el('div','plBar');b.append(add);s.append(b);
+      const add=btn('Add a folder',async()=>{if((t.folders||[]).length>=5)return toast('5 more folders at most.');const p=await window.orbitryFolder.pick({anchor:add,title:'Another folder',value:'',known:[],none:''});if(!p)return;if(p.toLowerCase()===t.cwd.toLowerCase()||t.folders?.some(f=>f.path.toLowerCase()===p.toLowerCase()))return toast('That folder is in this chat already.');const c=await ask('/work',{kind:'trees',action:'check',cwd:t.cwd,path:p});if(c.error)return toast(c.error);(t.folders||=[]).push({path:p,edit:false});done()},'btn go');const b=el('div','plBar');b.append(add);s.append(b);
     }draw();
   }
   const textOf=(a,b)=>{const x=el('span','plText');x.append(el('b','',a));if(b)x.append(el('small','',b));return x};
@@ -115,26 +115,26 @@
     }
     term.back=false;while(o.childNodes.length>6000)o.firstChild.remove();if(end)o.scrollTop=o.scrollHeight;
   }
-  addEventListener('tandem',({detail:d})=>{
+  addEventListener('orbitry',({detail:d})=>{
     if(d.t!=='shell'||d.id!==term.id)return;if(d.out)for(const [s,bad] of d.out){put(s,bad);if(term.last)term.last.out=(term.last.out+s).slice(-20000)}
     if(d.done){term.busy=false;term.cwd=d.cwd;term.line=null;term.style={};if(d.stopped)put('Stopped.\n');else if(d.ended)put('The terminal closed. The next command starts it again.\n');else if(d.code)put('Ended with code '+d.code+'\n',true);if(term.last)term.last.code=d.code;paintTerm()}
   });
   const paintTerm=()=>{if(!term.box)return;Q('.wkCwd',term.box).textContent=term.cwd||'';Q('.wkStop',term.box).hidden=!term.busy;Q('.wkSend',term.box).disabled=!term.last;Q('.wkLine>b',term.box).textContent=term.busy?'…':'>';Q('input',term.box).placeholder=term.busy?'Type to the running program':'Type a command, for example npm test'};
   async function terminal(t=cur(),run){
     if(term.box&&!run)return hideTerm();if(!term.box){
-      const b=term.box=el('section','wkTerm');b.setAttribute('aria-label','Terminal');b.style.setProperty('--h',(+localStorage.tandemTermH||260)+'px');const grip=el('div','wkGrip'),h=el('header'),o=term.out=el('pre'),f=el('form','wkLine'),i=el('input');i.spellcheck=false;i.autocomplete='off';i.setAttribute('aria-label','Command');
+      const b=term.box=el('section','wkTerm');b.setAttribute('aria-label','Terminal');b.style.setProperty('--h',(+localStorage.orbitryTermH||260)+'px');const grip=el('div','wkGrip'),h=el('header'),o=term.out=el('pre'),f=el('form','wkLine'),i=el('input');i.spellcheck=false;i.autocomplete='off';i.setAttribute('aria-label','Command');
       const clear=btn('Clear',()=>{o.replaceChildren();term.line=null}),send=btn('Add output to the message',()=>{const l=term.last;if(l)K().addText('PowerShell in '+term.cwd+'\n> '+l.cmd+'\n'+l.out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g,'')+(l.code?'\n(ended with code '+l.code+')':''));T().box.focus()},'btn wkSend'),stop=btn('Stop',()=>ask('/shell',{action:'stop',id:term.id}),'btn wkStop'),fresh=btn('Restart',async()=>{await ask('/shell',{action:'close',id:term.id});o.replaceChildren();term.last=null;await begin(cur())});
       h.append(el('b','','Terminal'),el('small','wkCwd'),el('span','sp'),stop,send,clear,fresh,btn('Hide',hideTerm));f.append(el('b','','>'),i);b.append(grip,h,o,f);
       f.onsubmit=e=>{e.preventDefault();const v=i.value;if(!v.trim()&&!term.busy)return;i.value='';go(v)};
       i.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();term.at=Math.max(0,Math.min(term.hist.length,term.at+(e.key==='ArrowUp'?-1:1)));i.value=term.hist[term.at]||''}else if(e.ctrlKey&&e.key==='c'&&i.selectionStart===i.selectionEnd&&!String(getSelection())){e.preventDefault();e.stopPropagation();if(term.busy)stop.click();else i.value=''}else if(e.ctrlKey&&e.key==='l'){e.preventDefault();e.stopPropagation();clear.click()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hideTerm()}};
       o.onclick=()=>{if(!String(getSelection()))i.focus()};
-      grip.onpointerdown=e=>{e.preventDefault();grip.setPointerCapture(e.pointerId);const y=e.clientY,was=b.offsetHeight;grip.onpointermove=m=>{const v=Math.max(140,Math.min(innerHeight*.7,was+y-m.clientY));b.style.setProperty('--h',v+'px');localStorage.tandemTermH=Math.round(v);room()};grip.onlostpointercapture=()=>{grip.onpointermove=null}};
+      grip.onpointerdown=e=>{e.preventDefault();grip.setPointerCapture(e.pointerId);const y=e.clientY,was=b.offsetHeight;grip.onpointermove=m=>{const v=Math.max(140,Math.min(innerHeight*.7,was+y-m.clientY));b.style.setProperty('--h',v+'px');localStorage.orbitryTermH=Math.round(v);room()};grip.onlostpointercapture=()=>{grip.onpointermove=null}};
       Q('.cxMain',page).append(b);room();
     }
     if(!term.id)await begin(t);paintTerm();if(run)go(run);Q('input',term.box)?.focus();
   }
   // Commands in a reply: one click runs them in the terminal of this chat. Unix-only lines get no button, they would only fail here.
-  window.tandemRunnable=(code,lang)=>!!code.trim()&&(/^(powershell|ps1|pwsh|ps)$/.test(lang)||/^(bash|sh|shell|cmd|bat|console|terminal)$/.test(lang)&&code.trim().split('\n').length===1&&!/&&|\|\||<<|\$\(|\\$|%\w+%|^\s*(export|sudo|apt|brew|chmod|source|set)\b/.test(code));
+  window.orbitryRunnable=(code,lang)=>!!code.trim()&&(/^(powershell|ps1|pwsh|ps)$/.test(lang)||/^(bash|sh|shell|cmd|bat|console|terminal)$/.test(lang)&&code.trim().split('\n').length===1&&!/&&|\|\||<<|\$\(|\\$|%\w+%|^\s*(export|sudo|apt|brew|chmod|source|set)\b/.test(code));
   document.addEventListener('click',async e=>{
     const b=e.target.closest?.('.runShell');if(!b||!e.isTrusted||b.disabled)return;const t=cur();if(!t)return;
     if(b.closest('.cxMsg.live'))return toast('Wait until the reply is finished.');
@@ -201,11 +201,11 @@
   async function picture(t){
     const s=dialog('Make a picture');s.append(el('p','plNote','Looking for picture models…'));const d=await ask('/picture',{action:'models',cwd:t?.cwd||''});s.replaceChildren();if(d.error)return s.append(el('p','plRow plBad',d.error));
     if(!d.list?.length)return s.append(el('p','plNote','None of your connected AIs offers a picture model. OpenRouter, Gemini and Grok do. Add a key in Connect an AI.'));
-    const f=el('form','plAdd col'),i=el('textarea'),m=el('select'),go=el('button','btn go','Make it'),out=el('div');go.type='submit';i.rows=4;i.placeholder='What should be in the picture?';for(const x of d.list)m.add(new Option(x.name+' · '+x.model,x.id+'|'+x.model));m.value=localStorage.tandemPicModel||'';if(!m.value)m.selectedIndex=0;const b=el('div','plBar');b.append(m,go);f.append(i,b,el('p','plNote','Your AI service charges your account for each picture.'));s.append(f,out);i.focus();
-    f.onsubmit=e=>{e.preventDefault();if(!i.value.trim())return i.focus();const [id,...r]=m.value.split('|');localStorage.tandemPicModel=m.value;busy(go,async()=>{go.textContent='Drawing…';const p=await ask('/picture',{action:'make',cwd:t?.cwd||'',id,model:r.join('|'),prompt:i.value});go.textContent='Make it';if(p.error)return toast(p.error);const g=el('figure','wkPic'),im=new Image();im.src=p.src;im.alt=oneLine(i.value);const x=el('div','plBar');x.append(btn('Add to the message',()=>{T().attach({files:[p.path]});shut(s)}),btn('Show in folder',()=>desk({action:'reveal',path:p.path})));g.append(im,x);out.prepend(g)})};
+    const f=el('form','plAdd col'),i=el('textarea'),m=el('select'),go=el('button','btn go','Make it'),out=el('div');go.type='submit';i.rows=4;i.placeholder='What should be in the picture?';for(const x of d.list)m.add(new Option(x.name+' · '+x.model,x.id+'|'+x.model));m.value=localStorage.orbitryPicModel||'';if(!m.value)m.selectedIndex=0;const b=el('div','plBar');b.append(m,go);f.append(i,b,el('p','plNote','Your AI service charges your account for each picture.'));s.append(f,out);i.focus();
+    f.onsubmit=e=>{e.preventDefault();if(!i.value.trim())return i.focus();const [id,...r]=m.value.split('|');localStorage.orbitryPicModel=m.value;busy(go,async()=>{go.textContent='Drawing…';const p=await ask('/picture',{action:'make',cwd:t?.cwd||'',id,model:r.join('|'),prompt:i.value});go.textContent='Make it';if(p.error)return toast(p.error);const g=el('figure','wkPic'),im=new Image();im.src=p.src;im.alt=oneLine(i.value);const x=el('div','plBar');x.append(btn('Add to the message',()=>{T().attach({files:[p.path]});shut(s)}),btn('Show in folder',()=>desk({action:'reveal',path:p.path})));g.append(im,x);out.prepend(g)})};
   }
 
-  localStorage.removeItem('tandemPet');
+  localStorage.removeItem('orbitryPet');
 
   // ---------- PC control, for any model in this chat ----------
   function control(t){
@@ -220,14 +220,14 @@
     const msgs=t.msgs.filter(m=>m.text||m.error||m.streaming).slice(-30).map(m=>({id:m.id,you:m.who==='you',label:m.label||'',html:m.text?md(m.text.slice(-60000)):'',note:m.error||(m.streaming?K().doing(m)||'Working…':'')})),asks=t.msgs.flatMap(m=>(m.asks||[]).filter(a=>a.kind!=='tokens').map(a=>({id:a.id,run:a.run,title:m.label+(a.kind==='command'?' wants to run a command':a.kind==='edit'?' wants to change a file':' asks for your OK'),text:String(a.text||'').slice(0,3000)})));
     const o={name:t.name,who:K().members(t).map(m=>m.label).join(', ').slice(0,60)||'this chat',busy:K().runs.has(t.id),msgs,asks,look:{'--acc':c.getPropertyValue('--acc')}},sig=JSON.stringify(o);if(sig===pop.sig&&Date.now()-pop.at<3000)return;pop.sig=sig;pop.at=Date.now();popSay(o)};
   function popout(t=cur()){
-    if(!t)return;if(!window.tandemHost?.popout)return toast('The small window comes with the next Orbitry installer.');pop.id=t.id;pop.sig='';
-    if(!line){line=new BroadcastChannel('tandem-pop');line.onmessage=({data:d})=>{if(d.from!=='pop')return;const t=T().find(pop.id);if(d.bye){pop.on=false;clearInterval(pop.t);pop.t=0;return}if(d.hello){pop.on=true;pop.sig='';pop.t||=setInterval(popSend,400);return popSend()}if(!t)return;
+    if(!t)return;if(!window.orbitryHost?.popout)return toast('The small window comes with the next Orbitry installer.');pop.id=t.id;pop.sig='';
+    if(!line){line=new BroadcastChannel('orbitry-pop');line.onmessage=({data:d})=>{if(d.from!=='pop')return;const t=T().find(pop.id);if(d.bye){pop.on=false;clearInterval(pop.t);pop.t=0;return}if(d.hello){pop.on=true;pop.sig='';pop.t||=setInterval(popSend,400);return popSend()}if(!t)return;
       if(typeof d.send==='string'&&d.send.trim())say(t,d.send.slice(0,20000));else if(d.stop)K().runs.get(t.id)?.stop(true);else if(d.big){T().open(t.id);window.chrome?.webview?.postMessage('show')}else if(d.answer&&t.msgs.some(m=>m.asks?.some(a=>a.id===d.answer&&a.run===d.run)))ask('/harness',{action:'answer',run:d.run,id:d.answer,say:d.yes===true?'once':'no'});popSend()}}
     window.chrome?.webview?.postMessage('pop');if(pop.on)popSend();
   }
 
   P.items0.push(['pop','Small window','this chat, on top of other apps',t=>popout(t),'This chat'],['term','Terminal','PowerShell in this project',t=>terminal(t),'This project'],['files','Files','look at and change files',()=>edit(),'This project'],['review','Review my changes','findings with a Fix button',review,'This project'],['copies','Separate copies','try something without risk',copies,'This project'],['pr','Pull request','make one, see its checks',pr,'This project'],
     ['picture','Make a picture','with a connected AI',picture,'Write and send'],['control','Control this PC','a model uses your mouse and keyboard',control,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings']);
-  window.tandemKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()]);
-  window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,term};
+  window.orbitryKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()]);
+  window.orbitryWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,term};
 })();

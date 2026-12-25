@@ -4,7 +4,7 @@ One window for Codex, Claude Code and local models on Windows. Put any of them i
 
 ## Install
 
-Download **TandemSetup.exe** from [Releases](https://github.com/HakuRei-1X/Orbitry/releases/latest) and run it. Windows may warn that the app is unrecognised, because it is not code-signed.
+Download **OrbitrySetup.exe** from [Releases](https://github.com/HakuRei-1X/Orbitry/releases/latest) and run it. Windows may warn that the app is unrecognised, because it is not code-signed.
 
 You need Windows 10 or 11 (x64) and Microsoft Edge WebView2, which Windows 11 already has.
 
@@ -28,7 +28,7 @@ You need Node.js, Rust and the .NET Framework 4 compiler that comes with Windows
 powershell -ExecutionPolicy Bypass -File MakePrivate.ps1
 ```
 
-The installer appears in `PrivateSetup\<time>\TandemSetup.exe`.
+The installer appears in `PrivateSetup\<time>\OrbitrySetup.exe`.
 
 ## License
 

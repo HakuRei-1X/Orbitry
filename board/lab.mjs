@@ -61,7 +61,7 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
     },
     // ---------- arena ----------
     async result(b){
-      const cwd=folder(b.cwd),of=(await git(cwd,'config','--local','--get','tandem.forkof')).out;if(!of)throw Error('That is not a copy made by Orbitry.');
+      const cwd=folder(b.cwd),of=(await git(cwd,'config','--local','--get','orbitry.forkof')).out||(await git(cwd,'config','--local','--get','tandem.forkof')).out;if(!of)throw Error('That is not a copy made by Orbitry.');
       // Where the copy started.
       const first=(await git(cwd,'reflog','show','--format=%H','HEAD')).out.split(/\r?\n/).filter(x=>HASH.test(x)).at(-1);if(!first)throw Error('This copy has no versions.');await git(cwd,'add','-A','-N','--','.');
       const num=(await git(cwd,'diff','--numstat',first,'--','.')).out.split(/\r?\n/).filter(Boolean).map(l=>{const [a,d,...p]=l.split('\t');return {path:p.join('\t'),add:+a||0,del:+d||0}});

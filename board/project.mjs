@@ -1,6 +1,7 @@
 // Project features: pictures before and after, tests, sharing an app, partner updates, the shared room and the Roblox Studio link.
+import {place} from './names.mjs';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {createHash,randomBytes} from 'node:crypto';import {pathToFileURL} from 'node:url';
-const HASH=/^[0-9a-f]{40}$/,LEAVE=/^(node_modules|\.git|\.venv|venv|__pycache__|\.next|target|\.tandem|\.ssh|\.aws)$/i,SECRET=/^\.env(?!\.example$)|\.(pem|key|pfx|p12|ppk|kdbx)$|^(id_rsa|id_ed25519|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.npmrc|\.netrc|\.pypirc|service-account.*\.json)$/i;
+const HASH=/^[0-9a-f]{40}$/,LEAVE=/^(node_modules|\.git|\.venv|venv|__pycache__|\.next|target|\.orbitry|\.tandem|\.ssh|\.aws)$/i,SECRET=/^\.env(?!\.example$)|\.(pem|key|pfx|p12|ppk|kdbx)$|^(id_rsa|id_ed25519|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.npmrc|\.netrc|\.pypirc|service-account.*\.json)$/i;
 const one=(s,n)=>String(s||'').replace(/[\x00-\x1f]+/g,' ').trim().slice(0,n),TAR=path.join(process.env.SystemRoot||'C:/Windows','System32','tar.exe');
 export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.join(os.homedir(),'Documents'),rooms=path.join(here,'rooms'),mcp=path.join(process.env.LOCALAPPDATA||'','Roblox','mcp.bat'),isPrivate}){
   const isDir=p=>typeof p==='string'&&path.isAbsolute(p)&&!!fs.statSync(p,{throwIfNoEntry:false})?.isDirectory();
@@ -34,7 +35,7 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
   // The room is a branch of its own in the project's private repository: one small file for each message. The project's files are never touched.
   async function room(cwd,post,after){
     const url=await origin(cwd);if(!await secret(url))throw Error('The room only works in a private GitHub repository you are signed in to, because everyone who can read the repository can read the room.');
-    const dir=path.join(rooms,createHash('sha1').update(url.toLowerCase()).digest('hex').slice(0,16)),B='tandem-room';
+    const dir=path.join(rooms,createHash('sha1').update(url.toLowerCase()).digest('hex').slice(0,16)),old=(await git(cwd,'ls-remote','--heads','origin','tandem-room')).out,B=/tandem-room/.test(old||'')?'tandem-room':'orbitry-room'; // A room started before the rename stays where the others are.
     return lined(dir,async()=>{
       if(!fs.existsSync(path.join(dir,'.git'))){fs.mkdirSync(dir,{recursive:true});await need(dir,'init','-q','-b',B);await need(dir,'remote','add','origin',url)}
       const pull=async()=>{const r=await git(dir,'fetch','-q','origin',B);if(r.code!==0){if(/couldn.t find remote ref/i.test(r.err+r.out))return false;throw Error(one(r.err||'Could not reach GitHub.',200))}await need(dir,'reset','-q','--hard','FETCH_HEAD');return true};await pull();
@@ -42,7 +43,7 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
         const m={by:one(post.by,40)||'Someone',time:Date.now(),text:String(post.text||'').slice(0,4000),...(post.chat?{chat:String(post.chat).slice(0,900000),name:one(post.name,80)}:{})};if(!m.text&&!m.chat)throw Error('Write something first.');
         const f=m.time+'-'+randomBytes(4).toString('hex')+'.json';let sent=false,why='';
         for(let i=0;i<4&&!sent;i++){if(i)await pull();fs.mkdirSync(path.join(dir,'room'),{recursive:true});fs.writeFileSync(path.join(dir,'room',f),JSON.stringify(m));await need(dir,'add','-f','room/'+f);const [n,e]=[(await git(cwd,'config','user.name')).out,(await git(cwd,'config','user.email')).out];
-          await need(dir,'-c','user.name='+(n||'Orbitry'),'-c','user.email='+(e||'tandem@localhost'),'-c','commit.gpgsign=false','commit','-q','-m','Room message');const r=await git(dir,'push','-q','origin','HEAD:refs/heads/'+B);sent=r.code===0;why=r.err}
+          await need(dir,'-c','user.name='+(n||'Orbitry'),'-c','user.email='+(e||'orbitry@localhost'),'-c','commit.gpgsign=false','commit','-q','-m','Room message');const r=await git(dir,'push','-q','origin','HEAD:refs/heads/'+B);sent=r.code===0;why=r.err}
         if(!sent){await pull().catch(()=>{});throw Error('Could not send it. '+one(why,200))}
       }
       const at=path.join(dir,'room');let names=[];try{names=fs.readdirSync(at).filter(f=>/^\d{13}-[0-9a-f]{8}\.json$/.test(f)).sort().slice(-200)}catch{}
@@ -52,21 +53,21 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
   const act={
     async shots(b){
       const cwd=folder(b.cwd),rel=path.relative(cwd,path.resolve(cwd,String(b.page||'')));if(!rel||rel.startsWith('..')||path.isAbsolute(rel)||!/\.html?$/i.test(rel))throw Error('There is no page to take a picture of.');
-      if(!HASH.test(b.before||''))throw Error('There is no saved copy from before that answer.');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-shot-'));
+      if(!HASH.test(b.before||''))throw Error('There is no saved copy from before that answer.');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'orbitry-shot-'));
       try{const side=async(h,name)=>{if(!h)return picture(path.join(cwd,rel),tmp,name);const d=path.join(tmp,name);fs.mkdirSync(d);const r=await ckpt.exportAt(cwd,h,d);if(r.error)throw Error(r.error);return picture(path.join(d,rel),tmp,name)};
         const [before,after]=await Promise.all([side(b.before,'before'),side(HASH.test(b.after||'')?b.after:'','after')]);return {before,after}}finally{fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300},()=>{})}
     },
-    async test(b){const cwd=folder(b.cwd),t=testOf(cwd);if(!t)return {none:true};if(b.look)return {name:t.name};const env={...process.env,CI:'1'};for(const k of Object.keys(env))if(/^(TANDEM_|HARNESS_)|_API_KEY$|_TOKEN$/i.test(k))delete env[k];const r=await go(t.exe,t.args,cwd,300000,env);return {name:t.name,ok:r.code===0&&!r.late,late:r.late===true,out:r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g,'').slice(-6000)}},
+    async test(b){const cwd=folder(b.cwd),t=testOf(cwd);if(!t)return {none:true};if(b.look)return {name:t.name};const env={...process.env,CI:'1'};for(const k of Object.keys(env))if(/^(ORBITRY_|HARNESS_)|_API_KEY$|_TOKEN$/i.test(k))delete env[k];const r=await go(t.exe,t.args,cwd,300000,env);return {name:t.name,ok:r.code===0&&!r.late,late:r.late===true,out:r.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g,'').slice(-6000)}},
     async share(b){
-      const cwd=folder(b.cwd);open(cwd,'sharing');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-share-')),to=path.join(tmp,'app');let size=0,n=0;const left=[];
+      const cwd=folder(b.cwd);open(cwd,'sharing');const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'orbitry-share-')),to=path.join(tmp,'app');let size=0,n=0;const left=[];
       const copy=(from,at)=>{fs.mkdirSync(at,{recursive:true});for(const e of fs.readdirSync(from,{withFileTypes:true})){const f=path.join(from,e.name),rel=path.relative(cwd,f);if(e.isSymbolicLink()||LEAVE.test(e.name)||SECRET.test(e.name)){left.push(rel);continue}if(e.isDirectory())copy(f,path.join(at,e.name));else if(e.isFile()){size+=fs.statSync(f).size;n++;if(size>200e6||n>20000)throw Error('This project is too large to share this way (200 MB at most).');fs.copyFileSync(f,path.join(at,e.name))}}};
-      try{copy(cwd,to);if(!n)throw Error('This folder is empty.');const dir=path.join(docs,'Tandem shared'),d=new Date(),name=path.basename(cwd).replace(/[^\w .-]+/g,'-')+' '+d.toISOString().slice(0,10)+' '+randomBytes(2).toString('hex')+'.zip';fs.mkdirSync(dir,{recursive:true});
+      try{copy(cwd,to);if(!n)throw Error('This folder is empty.');const dir=place(docs,'Orbitry shared'),d=new Date(),name=path.basename(cwd).replace(/[^\w .-]+/g,'-')+' '+d.toISOString().slice(0,10)+' '+randomBytes(2).toString('hex')+'.zip';fs.mkdirSync(dir,{recursive:true});
         const r=await go(TAR,['-a','-c','-f',path.join(dir,name),'-C',to,...fs.readdirSync(to)],tmp,120000);if(r.code!==0)throw Error('Could not make the zip.');return {path:path.join(dir,name),folder:dir,files:n,size:fs.statSync(path.join(dir,name)).size,left:left.slice(0,30)}}finally{fs.rmSync(tmp,{recursive:true,force:true})}
     },
-    newApp(b){const name=one(b.name,50).replace(/[<>:"/\\|?*]/g,'').replace(/[. ]+$/,'');if(!name||/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name))throw Error('Give the app a name.');const dir=path.join(docs,'Tandem apps',name);if(fs.existsSync(dir))throw Error('You already have an app with that name.');fs.mkdirSync(dir,{recursive:true});return {cwd:dir}},
+    newApp(b){const name=one(b.name,50).replace(/[<>:"/\\|?*]/g,'').replace(/[. ]+$/,'');if(!name||/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name))throw Error('Give the app a name.');const dir=path.join(place(docs,'Orbitry apps'),name);if(fs.existsSync(dir))throw Error('You already have an app with that name.');fs.mkdirSync(dir,{recursive:true});return {cwd:dir}},
     async partner(b){
       const cwd=folder(b.cwd);open(cwd,'looking on GitHub');await origin(cwd);const f=await git(cwd,'fetch','-q','--no-tags','origin');if(f.code!==0)throw Error('Could not reach GitHub. '+one(f.err,200));
-      const me=(await git(cwd,'config','user.email')).out,r=await need(cwd,'log','--exclude=origin/HEAD','--exclude=origin/tandem-room','--remotes=origin','--not','HEAD','-n','60','--format=%H%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%S','--source');
+      const me=(await git(cwd,'config','user.email')).out,r=await need(cwd,'log','--exclude=origin/HEAD','--exclude=origin/orbitry-room','--exclude=origin/tandem-room','--remotes=origin','--not','HEAD','-n','60','--format=%H%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%S','--source');
       const list=r?r.split(/\r?\n/).map(l=>{const [id,by,mail,t,text,from]=l.split('\x1f');return {id,by:one(by,60),mine:!!me&&mail===me,time:+t*1000,text:one(text,200),branch:one(from,120).replace(/^(refs\/remotes\/)?origin\//,'')}}):[];
       for(const x of list.slice(0,20))x.files=(await git(cwd,'show','--format=','--name-only',x.id)).out.split(/\r?\n/).filter(Boolean).slice(0,30);
       return {list,dirty:!!(await git(cwd,'status','--porcelain')).out};
@@ -82,6 +83,6 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
     },
     nda(b){if(b.set!==undefined)nda.set(b.cwd,b.set===true,Array.isArray(b.ok)?b.ok:[]);const x=nda.find(b.cwd);return {on:!!x,ok:x?.ok||[],folder:x?.cwd||'',all:nda.all().map(y=>y.cwd)}}
   };
-  const snap=async f=>{const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tandem-shot-'));try{return await picture(f,tmp,'page')}finally{fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300},()=>{})}};
+  const snap=async f=>{const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'orbitry-shot-'));try{return await picture(f,tmp,'page')}finally{fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300},()=>{})}};
   return {folder,browser,picture:snap,async handle(b){if(!Object.hasOwn(act,b.action))return {error:'Unknown action.'};try{return await act[b.action](b)}catch(e){return {error:e.message}}}};
 }

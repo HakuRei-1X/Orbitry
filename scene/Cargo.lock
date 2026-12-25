@@ -32,7 +32,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tandem-scene"
+name = "orbitry-scene"
 version = "0.1.0"
 dependencies = [
  "windows",

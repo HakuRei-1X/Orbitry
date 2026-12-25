@@ -10,12 +10,12 @@ using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-// One source, two programs: TandemSetup.exe (payload.zip embedded) installs or updates; Uninstall.exe (no payload,
+// One source, two programs: OrbitrySetup.exe (payload.zip embedded) installs or updates; Uninstall.exe (no payload,
 // shipped inside the app folder) is what Settings > Apps > Installed apps runs.
 // Flags: --silent (no prompts, no launch), --dir <folder> (install location), --uninstall [--delete-data], --verify (build check),
 // --links <folder> (tests: shortcuts go there and Installed apps is left alone).
 class Setup {
- const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Tandem";
+ const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Orbitry", OldKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Tandem";
  const string Manifest="install-files.txt";
  static string log;
  static bool silent;
@@ -51,10 +51,10 @@ class Setup {
  static bool Ours(string link,string dir){
   try { return File.Exists(link)&&Norm(Path.GetDirectoryName(TargetOf(link))).Equals(Norm(dir),StringComparison.OrdinalIgnoreCase); } catch { return false; }
  }
- static bool Dead(string link){ try { string t=TargetOf(link); return Path.GetFileName(t).Equals("Tandem.exe",StringComparison.OrdinalIgnoreCase)&&!File.Exists(t); } catch { return false; } }
+ static bool Dead(string link){ try { string t=TargetOf(link); return (Path.GetFileName(t).Equals("Orbitry.exe",StringComparison.OrdinalIgnoreCase)||Path.GetFileName(t).Equals("Tandem.exe",StringComparison.OrdinalIgnoreCase))&&!File.Exists(t); } catch { return false; } }
  static void Shortcut(string dir,string folder) {
   Directory.CreateDirectory(folder);
-  string link=Path.Combine(folder,"Orbitry.lnk"),exe=Path.Combine(dir,"Tandem.exe");
+  string link=Path.Combine(folder,"Orbitry.lnk"),exe=Path.Combine(dir,"Orbitry.exe");
   if(File.Exists(link)&&!Ours(link,dir)&&!Dead(link)) { Record("Kept existing shortcut "+link); return; }
   var o=new LinkObject();
   try { var s=(IShellLinkW)o; s.SetPath(exe); s.SetWorkingDirectory(dir); s.SetIconLocation(exe,0); s.SetDescription("Orbitry"); ((IPersistFile)o).Save(link,true); }
@@ -64,7 +64,7 @@ class Setup {
  }
  static string linksIn; // Test installs put their shortcuts here instead.
  static string Place(string name,Environment.SpecialFolder real){ return Path.Combine(linksIn==null?Environment.GetFolderPath(real):Path.Combine(linksIn,name),"Orbitry.lnk"); }
- // Orbitry was called Tandem before. Its old shortcuts go once the new ones are there.
+ // Orbitry was called Orbitry before. Its old shortcuts go once the new ones are there.
  static string OldName(string link){ return Path.Combine(Path.GetDirectoryName(link),"Tandem.lnk"); }
  static string StartLink(){ return Place("Start",Environment.SpecialFolder.Programs); }
  static string DeskLink(){ return Place("Desktop",Environment.SpecialFolder.DesktopDirectory); }
@@ -72,9 +72,9 @@ class Setup {
  // One step failing must not take the others with it.
  static bool Try(string what,Action a){ try { a(); return true; } catch(Exception ex){ Record(what+" failed: "+ex.Message); return false; } }
 
- // Everything running from this folder. Its local model lives elsewhere, but closes with Tandem.exe (AgentBoard.StartBackend).
+ // Everything running from this folder. Its local model lives elsewhere, but closes with Orbitry.exe (AgentBoard.StartBackend).
  // Never look for llama-server by name: it may belong to another copy of Orbitry.
- // The folder can have a second name (a link such as D:\Tandem), so both sides are compared by where they really are.
+ // The folder can have a second name (a link such as D:\Orbitry), so both sides are compared by where they really are.
  [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name,uint access,uint share,IntPtr security,uint how,uint flags,IntPtr like);
  [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)] static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h,System.Text.StringBuilder to,uint size,uint flags);
  static string Real(string p){
@@ -96,8 +96,33 @@ class Setup {
  }
  static long SizeKb(string dir){ try { return new DirectoryInfo(dir).EnumerateFiles("*",SearchOption.AllDirectories).Sum(f=>f.Length)/1024; } catch { return 0; } }
 
+ // The app was called Tandem before 1.5.0. Once the new program is in place, its old program files go; chats and settings are not touched.
+ static readonly string[] OldFiles={ "Tandem.exe",@"board\tandem-tools.mjs",@"board\icon\tandem.ico",@"board\icon\tandem.png",@"board\icon\tandem.svg",@"core\target\release\tandem-core.exe","tandem-scene.dll",@"tandem-sync\sync.mjs" };
+ static void RemoveOld(string dir){
+  foreach(var f in OldFiles){ string p=Path.Combine(dir,f); if(File.Exists(p)) Try("Old file "+f,()=>File.Delete(p)); }
+  string sync=Path.Combine(dir,"tandem-sync"); if(Directory.Exists(sync)&&!Directory.EnumerateFileSystemEntries(sync).Any()) Try("Old folder",()=>Directory.Delete(sync));
+ }
+ // A pin on the taskbar keeps working: it now opens the new program.
+ static void Pins(string dir){
+  string at=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"), exe=Path.Combine(dir,"Orbitry.exe");
+  if(!Directory.Exists(at)) return;
+  foreach(var l in Directory.GetFiles(at,"*.lnk")) if(Ours(l,dir)&&Path.GetFileName(TargetOf(l)).Equals("Tandem.exe",StringComparison.OrdinalIgnoreCase)) Try("Taskbar pin",()=>{
+   var o=new LinkObject(); try { ((IPersistFile)o).Load(l,2); var s=(IShellLinkW)o; s.SetPath(exe); s.SetIconLocation(exe,0); ((IPersistFile)o).Save(l,true); } finally { Marshal.FinalReleaseComObject(o); }
+  });
+ }
+ static bool Has(string dir){ return File.Exists(Path.Combine(dir,"Orbitry.exe"))||File.Exists(Path.Combine(dir,"Tandem.exe")); }
+ // Without --dir: the copy that is already installed, wherever it is, so nobody ends up with two. Otherwise the usual folder.
+ static string Home(){
+  foreach(var k in new[]{Key,OldKey}) try { using(var r=Registry.CurrentUser.OpenSubKey(k)){ string d=r==null?null:r.GetValue("InstallLocation") as string; if(!string.IsNullOrEmpty(d)&&Path.IsPathRooted(d)&&Has(d)) return Path.GetFullPath(d).TrimEnd('\\'); } } catch {}
+  string programs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs"),old=Path.Combine(programs,"Tandem"),now=Path.Combine(programs,"Orbitry");
+  return !Has(now)&&Directory.Exists(Path.Combine(old,"board"))?old:now;
+ }
+ static void DropOldKey(string dir){
+  try { using(var r=Registry.CurrentUser.OpenSubKey(OldKey)){ if(r==null) return; string d=r.GetValue("InstallLocation") as string; if(d==null||!Norm(d).Equals(Norm(dir),StringComparison.OrdinalIgnoreCase)) return; } Registry.CurrentUser.DeleteSubKeyTree(OldKey,false); } catch(Exception ex){ Record("Old entry: "+ex.Message); }
+ }
+
  static void Register(string dir){
-  string exe=Path.Combine(dir,"Tandem.exe");
+  string exe=Path.Combine(dir,"Orbitry.exe");
   using(var k=Registry.CurrentUser.CreateSubKey(Key)){
    k.SetValue("DisplayName","Orbitry");
    k.SetValue("DisplayIcon",exe+",0");
@@ -114,14 +139,14 @@ class Setup {
  }
 
  static int Install(string dir,bool test,string here){
-  string exe=Path.Combine(dir,"Tandem.exe");
+  string exe=Path.Combine(dir,"Orbitry.exe");
   bool update=Directory.Exists(dir);
   if(update&&test){ Record("Existing folder preserved"); return 2; }
   if(update){
-   var r=Ask(File.Exists(exe)
+   var r=Ask(Has(dir)
      ?"Orbitry is already installed. Update it to this version?\n\nYour chats and settings are kept. Orbitry closes if it is open.\n\n"+dir
      :"Install Orbitry into this folder? Chats and settings already there are kept.\n\n"+dir,
-     File.Exists(exe)?new[]{"Cancel","Open without updating","Update"}:new[]{"Cancel","Install"});
+     File.Exists(exe)?new[]{"Cancel","Open without updating","Update"}:Has(dir)?new[]{"Cancel","Update"}:new[]{"Cancel","Install"});
    if(r=="Open without updating") return Launch(dir,exe);
    if(r=="Cancel"){ Record("Cancelled"); return 1; }
    Stop(Running(dir));
@@ -149,14 +174,15 @@ class Setup {
    }
    if(!test) File.WriteAllLines(Path.Combine(dir,Manifest),files);
   }
+  if(!test) RemoveOld(dir);
   Record("Installed");
   string warning="";
   if(test) Shortcut(dir,here);
   else{
    bool start=Try("Start menu",()=>Shortcut(dir,Path.GetDirectoryName(StartLink()))),desk=Try("Desktop shortcut",()=>Shortcut(dir,Path.GetDirectoryName(DeskLink())));
    foreach(var l in Links()) if(File.Exists(l)&&Ours(OldName(l),dir)) Try("Old shortcut",()=>File.Delete(OldName(l)));
-   if(linksIn==null) Try("Installed apps",()=>Register(dir));
-   if(!start||!desk) warning="\nWindows did not allow "+(start?"the desktop shortcut":desk?"the Start menu entry":"the Start menu entry and the desktop shortcut")+". You can open Tandem.exe from the folder above.\n";
+   if(linksIn==null) { Try("Installed apps",()=>{ Register(dir); DropOldKey(dir); }); Try("Taskbar pins",()=>Pins(dir)); }
+   if(!start||!desk) warning="\nWindows did not allow "+(start?"the desktop shortcut":desk?"the Start menu entry":"the Start menu entry and the desktop shortcut")+". You can open Orbitry.exe from the folder above.\n";
    else warning="\nFind it in the Start menu under All apps, or on your desktop.\n";
   }
   if(test||silent) return 0;
@@ -176,7 +202,7 @@ class Setup {
  }
 
  static int Uninstall(string dir,bool deleteData){
-  if(!File.Exists(Path.Combine(dir,"Tandem.exe"))&&!File.Exists(Path.Combine(dir,Manifest))) throw new IOException("Orbitry is not installed in "+dir);
+  if(!File.Exists(Path.Combine(dir,"Orbitry.exe"))&&!File.Exists(Path.Combine(dir,Manifest))) throw new IOException("Orbitry is not installed in "+dir);
   if(!silent){
    var r=Ask("Remove Orbitry?\n\nIf you keep your chats and settings, a later install picks them up. Downloaded local models are not removed.\n\n"+dir,"Cancel","Remove everything","Remove, keep my chats");
    if(r=="Cancel"){ Record("Uninstall cancelled"); return 1; }
@@ -190,8 +216,9 @@ class Setup {
    foreach(var f in Directory.EnumerateFiles(dir,"*",SearchOption.AllDirectories).ToList())
     if(!f.Equals(self,StringComparison.OrdinalIgnoreCase)) try { File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); } catch {}
    // Local agent settings live beside the models folder (server.mjs); the models themselves stay.
-   string shared=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Tandem");
-   if(Directory.Exists(shared)) foreach(var f in Directory.GetFiles(shared,"local-agent-*.json")) try { File.Delete(f); } catch {}
+   foreach(var name in new[]{"Orbitry","Tandem"}){ string shared=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),name);
+    if(Directory.Exists(shared)) foreach(var f in Directory.GetFiles(shared,"local-agent-*.json")) try { File.Delete(f); } catch {}
+   }
   }else{
    string list=Path.Combine(dir,Manifest);
    var files=File.Exists(list)?File.ReadAllLines(list):new string[0];
@@ -219,15 +246,15 @@ class Setup {
   string stage=remove?"Uninstalling":"Starting setup";
   try {
    string here=AppDomain.CurrentDomain.BaseDirectory;
-   log=Path.Combine(test?here:Path.GetTempPath(),"TandemSetup.log");
+   log=Path.Combine(test?here:Path.GetTempPath(),"OrbitrySetup.log");
    Record(stage);
    string dir=Arg(args,"--dir");
    if(dir!=null) dir=Path.GetFullPath(dir).TrimEnd('\\');
    else if(test) dir=Path.Combine(here,"Verify");
    else if(remove&&Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")==null) dir=here.TrimEnd('\\');
-   else dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Tandem");
+   else dir=Home();
    if(remove) return Uninstall(dir,args.Contains("--delete-data"));
-   if(Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")==null) throw new IOException("This is the uninstaller. Run TandemSetup.exe to install.");
+   if(Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")==null) throw new IOException("This is the uninstaller. Run OrbitrySetup.exe to install.");
    return Install(dir,test,here);
   }catch(Exception ex){
    Record(stage+" failed: "+ex.Message);

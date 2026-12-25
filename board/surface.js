@@ -90,7 +90,7 @@
   }
   if(HOST)window.chrome.webview.addEventListener('sharedbufferreceived',event=>{
     const d=event.additionalData;
-    if(d?.type!=='tandemWallpaper')return;
+    if(d?.type!=='orbitryWallpaper')return;
     const data=event.getBuffer();
     if(!scene||d.id!==scene){window.chrome.webview.releaseBuffer(data);return;}
     dropStream();
@@ -658,9 +658,9 @@
     toggleAudio();
   }
   function shortcuts(){
-    closeCtx();if(window.tandemKeys)return window.tandemKeys.show();
+    closeCtx();if(window.orbitryKeys)return window.orbitryKeys.show();
     const dlg=document.createElement('dialog');
-    dlg.className='tandemKeys';dlg.setAttribute('aria-label','Keyboard shortcuts');
+    dlg.className='orbitryKeys';dlg.setAttribute('aria-label','Keyboard shortcuts');
     dlg.innerHTML='<form method="dialog"><div><h3>Keyboard shortcuts</h3><button class="winbtn" aria-label="Close">✕</button></div></form>'+
       [['Sandbox','Ctrl + 5'],['Send / new line','Enter / Shift + Enter'],['Close menu or stop','Esc'],['Wallpaper library','Ctrl + Shift + L'],['Mute wallpaper','Ctrl + Shift + M'],['Chat list','Ctrl + B'],['Side panel','Ctrl + Shift + D'],['Full screen','F11'],['Refresh','F5 / Ctrl + R'],['Keyboard shortcuts','Ctrl + /']].map(([label,key])=>'<div>'+label+'<kbd>'+key+'</kbd></div>').join('');
     document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
@@ -701,7 +701,7 @@
       wave.disabled=true;wave.parentElement.title='Remove the live wallpaper to show the ASCII wave.';
     }
   }
-  window.TandemSurface={get name(){const i=find(desired);return i?(scene||(!video.hidden&&!video.paused)?'Live · ':'Paused · ')+i.title:''},removeWallpaper:()=>resetBtn.onclick(),photoAccent(img){samples=nextSample=0;sampleWall(img)},usePhoto(){desired="";localStorage.removeItem("wallpaper");resetPlayer();paintSound()},choose,settings,sync,connect,get frames(){return painted;},get stats(){return scene&&(stream||native)?{height:native?sceneHeight:canvas.height,fps:actualFps}:null;}};
+  window.OrbitrySurface={get name(){const i=find(desired);return i?(scene||(!video.hidden&&!video.paused)?'Live · ':'Paused · ')+i.title:''},removeWallpaper:()=>resetBtn.onclick(),photoAccent(img){samples=nextSample=0;sampleWall(img)},usePhoto(){desired="";localStorage.removeItem("wallpaper");resetPlayer();paintSound()},choose,settings,sync,connect,get frames(){return painted;},get stats(){return scene&&(stream||native)?{height:native?sceneHeight:canvas.height,fps:actualFps}:null;}};
   document.addEventListener('visibilitychange',sync);boardMotion.addEventListener('change',sync);noLayer.addEventListener('change',sync);
   window.addEventListener('pagehide',resetPlayer);
   function installIdle(){
@@ -709,12 +709,12 @@
   function check(){
     const left=15000-(performance.now()-last);
     if(left>0){timer=setTimeout(check,left);return}
-    idle=true;root.classList.add('tandemIdle');sync();
+    idle=true;root.classList.add('orbitryIdle');sync();
   }
   function wake(){
     last=performance.now();
     if(!idle)return;
-    idle=false;root.classList.remove('tandemIdle');
+    idle=false;root.classList.remove('orbitryIdle');
     timer=setTimeout(check,15000);sync();
   }
   for(const event of ['pointermove','pointerdown','keydown','wheel','focus'])
@@ -723,7 +723,7 @@
   timer=setTimeout(check,15000);
 }
   installIdle();
-  window.TandemSurface.connect();
+  window.OrbitrySurface.connect();
 })();
 
 
@@ -759,7 +759,7 @@
     if(home.hidden)return;
     window.refreshHomeIdentity();main.querySelector('time').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
     const rows=shelf.querySelector('.homeRows');
-    const items=(window.tandemTabs?.tabs()||[]).filter(t=>t.msgs.length&&!t.closed).sort((a,b)=>b.updated-a.updated).slice(0,5);
+    const items=(window.orbitryTabs?.tabs()||[]).filter(t=>t.msgs.length&&!t.closed).sort((a,b)=>b.updated-a.updated).slice(0,5);
     const who=t=>{const l=t.members||[t.member];return l.length>1?'Group':NAMES[l[0]?.provider]||l[0]?.label||''};
     const key=JSON.stringify(items.map(t=>[t.id,t.name,who(t)]));
     if(rows.dataset.key===key)return;
@@ -779,7 +779,7 @@
     for(let i=0;i<3;i++){
       const word=document.createElement('div');
       word.append(brand.querySelector('.mark').cloneNode(true));
-      for(const letter of 'TANDEM'){
+      for(const letter of 'ORBITRY'){
         const glyph=document.createElement('span');glyph.textContent=letter;word.append(glyph);
       }
       track.append(word);
@@ -788,21 +788,21 @@
   }
   document.body.append(home);
   const pref=home.querySelector('input');
-  pref.checked=localStorage.tandemHomeStart==='on';
-  pref.onchange=()=>localStorage.tandemHomeStart=pref.checked?'on':'off';
+  pref.checked=localStorage.orbitryHomeStart==='on';
+  pref.onchange=()=>localStorage.orbitryHomeStart=pref.checked?'on':'off';
   function show(open){
     home.hidden=!open;if(open)refreshHome();
     document.documentElement.classList.toggle('atHome',open);
-    window.TandemSurface.sync();
+    window.OrbitrySurface.sync();
     for(const el of document.querySelectorAll('#tabPage'))el.inert=open;
     if(open)home.querySelector('[data-go=chats]').focus({preventScroll:true});
-    else{sessionStorage.tandemEntered='1';entry.focus({preventScroll:true})}
+    else{sessionStorage.orbitryEntered='1';entry.focus({preventScroll:true})}
   }
   entry.onclick=()=>show(home.hidden);
   home.onclick=e=>{
     const action=e.target.closest('[data-go]')?.dataset.go;if(!action)return;
     e.stopPropagation();show(false);
-    const tabs=window.tandemTabs;
+    const tabs=window.orbitryTabs;
     if(action==='chats')return tabs.enter();
     if(action==='chat')return tabs.open(e.target.closest('[data-go]').dataset.id);
     if(action==='new')return tabs.newChat();
@@ -810,14 +810,14 @@
     if(action==='split')$('#viewTabs [data-view=split]').click();
     if(action==='setup')window.openLocalLLM('setup');
     if(action==='jobs')window.localMain.agent('tasks');
-    if(action==='wall')window.TandemSurface.choose();
+    if(action==='wall')window.OrbitrySurface.choose();
     if(action==='resume')$('#tabPage .cxComposer textarea')?.focus();
     if(action==='fun')window.openFunAI();
   };
   document.addEventListener('keydown',e=>{if(!home.hidden&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();show(false)}},true);
   
   
-  if(pref.checked&&!sessionStorage.tandemEntered)show(true);
+  if(pref.checked&&!sessionStorage.orbitryEntered)show(true);
 })();
 
 (()=>{
@@ -876,7 +876,7 @@
   return {messages:[...history.slice(i),turn],used,reply,skipped:i/2};
 }
   let controller=null;
-  const changed=()=>window.tandemTabs?.paint();
+  const changed=()=>window.orbitryTabs?.paint();
   function config(){
     const address=base.value.trim();
     localStorage.lcBase=address;localStorage.lcModel=model.value.trim();
@@ -1252,7 +1252,7 @@
     try{
       const r=await post('/local-chat',{...scope,key:get('[data-key]').value,agent:true,messages:[{role:'user',content:'/status'}]},{signal});
       const data=await r.json();
-      if(!signal.aborted)box.textContent=data.tandemRuntime?data.choices[0].message.content.replaceAll('**',''):'Runtime unavailable.';
+      if(!signal.aborted)box.textContent=data.orbitryRuntime?data.choices[0].message.content.replaceAll('**',''):'Runtime unavailable.';
     }catch{if(!signal.aborted)box.textContent='Runtime unavailable.'}
   };
   async function openAgent(tab='memory',id=''){
@@ -1301,9 +1301,9 @@
 
 // Computer permissions are scoped to one draft. Only Windows can execute a proposed action.
 window.pcPermissions=(()=>{
-  let panel,pending;const called=k=>window.tandemTabs?.permits.agentName(k)||NAMES[k];
+  let panel,pending;const called=k=>window.orbitryTabs?.permits.agentName(k)||NAMES[k];
   const tell=(agent,op,extra={})=>window.chrome.webview.postMessage('pc:'+JSON.stringify({agent,op,...extra}));
-  const chat=()=>window.tandemTabs?.active||'';
+  const chat=()=>window.orbitryTabs?.active||'';
   function unavailable(k){
     const a=S.agents[k];
     if(!HOST)return 'Computer access is available in the desktop app.';
@@ -1334,10 +1334,10 @@ window.pcPermissions=(()=>{
       if(!one)return;
       p.listed=false;p.shared({title:p.title,controls:p.controls,ticket:p.ticket});close();return;
     }
-    if(!window.tandemTabs.has(k))window.tandemTabs.invite(k);
-    if(!window.tandemTabs.has(k))return;
+    if(!window.orbitryTabs.has(k))window.orbitryTabs.invite(k);
+    if(!window.orbitryTabs.has(k))return;
     clear();
-    const ta=window.tandemTabs.box,chip=document.createElement('div');
+    const ta=window.orbitryTabs.box,chip=document.createElement('div');
     chip.className='pcDraft';
     chip.innerHTML='<span role="status"></span><button hidden>Review action</button><button aria-label="Remove computer request"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>';
     const [review,remove]=$$('button',chip),label=$('span',chip);
@@ -1455,7 +1455,7 @@ window.pcPermissions=(()=>{
       if(pending===p){if(ok&&p.ticket)watch(p,tag);else clear()}
       return ok?r:{error:r.error||'Could not start computer use.'};
     };
-    if(!window.tandemTabs.computer(k,task,go)){p.sent=false;toast('Wait for this turn, or press Stop.');return false}
+    if(!window.orbitryTabs.computer(k,task,go)){p.sent=false;toast('Wait for this turn, or press Stop.');return false}
     return true;
   }
   return {open,close,send,full(k){close();panel={k,root:document.createElement('div'),chat:chat(k)};const p=panel;stage(p,false);if(panel===p)close()},applies:ta=>pending?.ta===ta,reset(){close();clear()},

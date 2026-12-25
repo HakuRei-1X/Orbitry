@@ -1,7 +1,7 @@
 // Orbitry tools for every agent (Codex and Claude): ask the user with buttons, ask to approve a plan, show a to-do list.
 // A stdio MCP server. Each call is forwarded to the Orbitry server, which shows a card and waits for the user.
 import http from 'node:http';
-const URL_ = process.env.TANDEM_TOOLS_URL, KEY = process.env.TANDEM_TOOLS_KEY, AGENT = process.env.TANDEM_TOOLS_AGENT || 'agent';
+const URL_ = process.env.ORBITRY_TOOLS_URL, KEY = process.env.ORBITRY_TOOLS_KEY, AGENT = process.env.ORBITRY_TOOLS_AGENT || 'agent';
 
 const TOOLS = [
   { name: 'ask_user', description: 'Ask the user 1-4 multiple-choice questions shown as buttons in Orbitry, and wait for the answer. Use only when blocked on a decision that is truly the user\'s. The user can also type their own answer.',
@@ -43,7 +43,7 @@ process.stdin.on('data', d => {
     const line = inbuf.slice(0, i).trim(); inbuf = inbuf.slice(i + 1);
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.id == null) continue;
-    if (m.method === 'initialize') out({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'tandem', version: '1.0.0' },
+    if (m.method === 'initialize') out({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'orbitry', version: '1.0.0' },
       instructions: 'Orbitry UI tools. ask_user: ask the user with buttons instead of guessing. propose_plan: get approval before big changes. update_todos: keep a visible checklist on multi-step work.' } });
     else if (m.method === 'tools/list') out({ jsonrpc: '2.0', id: m.id, result: { tools: TOOLS } });
     else if (m.method === 'tools/call') {

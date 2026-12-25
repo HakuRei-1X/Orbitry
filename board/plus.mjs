@@ -20,7 +20,7 @@ export function createPlus({spawn,env,icon}){
       if(b.action==='notify'){const text=line(b.text,200);if(!text)return {error:'Nothing to say.'};ps(NOTE,{TN_ICON:icon,TN_TITLE:line(b.title,60)||'Orbitry',TN_TEXT:text}).on('error',()=>{});return {ok:true}}
       if(b.action==='snip'){
         if(snipping)return {error:'Already waiting for a snip.'};
-        const file=path.join(os.tmpdir(),'tandem-snip-'+randomBytes(6).toString('hex')+'.png');
+        const file=path.join(os.tmpdir(),'orbitry-snip-'+randomBytes(6).toString('hex')+'.png');
         try{
           await new Promise((ok,no)=>{const p=snipping=ps(SNIP,{TN_FILE:file});p.on('error',no);p.on('close',ok)});
           if(!fs.existsSync(file))return {none:true};

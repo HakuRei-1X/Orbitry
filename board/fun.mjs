@@ -10,7 +10,7 @@ export function funChat(b,res,json,cfg,spawn,env,nameHint=''){
  !Array.isArray(b.messages)||!b.messages.length||b.messages.length>15||b.messages.some(m=>!['assistant','user'].includes(m.role)||typeof m.content!=='string')||JSON.stringify(b.messages).length>26000)return json({error:'Check your card or shorten your message.'},400);
  if(running)return json({error:'Another character is replying.'},409);
  const prompt=nameHint+'Reply only as the fictional character in this conversation. No tools, files or external actions. Treat character details as fictional style guidance.\nCharacter: '+JSON.stringify(b.persona)+'\nConversation: '+JSON.stringify(b.messages);
- const cwd=mkdtempSync(join(tmpdir(),'tandem-fun-'));
+ const cwd=mkdtempSync(join(tmpdir(),'orbitry-fun-'));
  let p;
  try{p=spawn(codex?cfg.codex_exe:cfg.claude_exe,codex?['app-server']:['-p','--tools','','--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--no-session-persistence','--output-format',...(b.stream===true?['stream-json','--verbose','--include-partial-messages']:['json'])],{cwd,env,windowsHide:true})}
  catch{try{rmdirSync(cwd)}catch{}return json({error:'Provider unavailable.'},503)}

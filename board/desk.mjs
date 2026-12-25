@@ -28,7 +28,7 @@ export function createDesk({spawn,run,folder}){
     write(b){
       const cwd=fs.realpathSync(folder(b.cwd)),f=fs.realpathSync(real(b.path)),rel=path.relative(cwd,f);if(!rel||rel.startsWith('..')||path.isAbsolute(rel)||rel.split(path.sep)[0].toLowerCase()==='.git')throw Error('Orbitry only edits files in the project folder of this chat.');
       if(typeof b.text!=='string'||b.text.length>MOST)throw Error('This text is too long to save.');const now=text(f);if(b.at!==now.at&&!b.force)return {error:'This file changed on disk since you opened it.',changed:true};
-      let s=b.text.replace(/\r\n/g,'\n');if(/\r\n/.test(now.s))s=s.replace(/\n/g,'\r\n');if(now.s.startsWith('\ufeff'))s='\ufeff'+s;const tmp=f+'.tandem-'+process.pid+'.tmp';
+      let s=b.text.replace(/\r\n/g,'\n');if(/\r\n/.test(now.s))s=s.replace(/\n/g,'\r\n');if(now.s.startsWith('\ufeff'))s='\ufeff'+s;const tmp=f+'.orbitry-'+process.pid+'.tmp';
       try{fs.writeFileSync(tmp,s,{flag:'wx'});fs.renameSync(tmp,f)}finally{fs.rmSync(tmp,{force:true})}return {ok:true,at:fs.statSync(f).mtimeMs};
     },
   };

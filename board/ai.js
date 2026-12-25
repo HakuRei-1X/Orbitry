@@ -38,7 +38,7 @@
   // anim: when each of the 9 cells lights up, row by row; "-" stays dark.
   const grid=x=>'<span class="aiGrid" aria-hidden="true">'+[...x.anim].map(n=>n==='-'?'<i class="off"></i>':'<i style="--n:'+n+'"></i>').join('')+'</span>';
   const verb=(x,since)=>x.verbs[Math.floor(Math.max(0,Date.now()-since)/6000)%x.verbs.length];
-  window.tandemAI={list:LIST,of,
+  window.orbitryAI={list:LIST,of,
     badge(m){const x=of(m);return x?'<span class="aiBadge" style="--ai:'+x.rgb+'" title="'+x.name+' · '+x.maker+'">'+mark(x)+'</span>':''},
     thinking(m){const x=of(m);return x?'<span class="aiThink" data-ai="'+x.id+'" style="--ai:'+x.rgb+'">'+grid(x)+'<span class="aiVerb">'+verb(x,m.time)+'…</span></span>':''},
     verb(m){const x=of(m);return x?verb(x,m.time)+'…':'Thinking…'},

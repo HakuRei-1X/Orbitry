@@ -1,9 +1,9 @@
 // Subagents for models whose program has none Orbitry can follow: GPT models you pick, and connected, OpenCode and local ones.
 // The model gets one tool. Each subagent is a turn of the same model through the same path, so the same rules and questions count.
 import {EventEmitter} from 'node:events';import {createSubs} from './subs.mjs';
-export const SUB='tandem',SUB_TOOL={id:'mcp__tandem__subagents',link:SUB,tool:'subagents',about:'Start 1 to 6 subagents for separate parts of a big job, for example to search several areas at once. They run side by side, know nothing of this conversation, and each reply comes back to you. Give each a full task. Not for small things you can do yourself.',
+export const SUB='orbitry',SUB_TOOL={id:'mcp__orbitry__subagents',link:SUB,tool:'subagents',about:'Start 1 to 6 subagents for separate parts of a big job, for example to search several areas at once. They run side by side, know nothing of this conversation, and each reply comes back to you. Give each a full task. Not for small things you can do yourself.',
   input:{type:'object',properties:{tasks:{type:'array',minItems:1,maxItems:6,items:{type:'object',properties:{name:{type:'string',description:'2 to 5 words'},task:{type:'string',description:'Everything it needs to know, and what to report back'}},required:['name','task']}}},required:['tasks']}};
-export const isSub=n=>/tandem__subagents$/.test(String(n||''));
+export const isSub=n=>/(orbitry|tandem)__subagents$/.test(String(n||''));
 export const subStep=i=>{let n=i?.tasks;if(typeof n==='string')try{n=JSON.parse(n)}catch{}return {tool:'Subagents',text:Array.isArray(n)?n.map(t=>String(t?.name||'')).filter(Boolean).join(', ').slice(0,160):''}};
 const TELL='\n\n[You are a subagent: another model gave you this task. You cannot ask it or the user anything. Do only this, then reply with what you found or changed, short and complete.]';
 // Looks like the answer to a request, and hands every event to on().

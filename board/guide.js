@@ -4,10 +4,10 @@
   const APP={claude:'Claude Code',codex:'Codex'},AIS=['claude','codex','local','cloud'],state={};let need=false,busy=null,at=0,timer=0,held=false;
   const ready=id=>{const s=state[id];return !!s&&(id==='cloud'?s.names?.length>0:id==='local'?!!s.ready:s.installed&&s.signedIn!==false)};
   const localRunning=()=>window.localMain?.duo?.ids?.().length>0;
-  const repaint=()=>window.tandemTabs?.paint();
+  const repaint=()=>window.orbitryTabs?.paint();
   function settle(){
     const ok=AIS.some(ready)||localRunning(),known=AIS.every(id=>state[id]),was=need;
-    if(ok){need=false;localStorage.tandemReady='1'}else if(known){need=true;delete localStorage.tandemReady}
+    if(ok){need=false;localStorage.orbitryReady='1'}else if(known){need=true;delete localStorage.orbitryReady}
     if(was!==need)repaint();
   }
   // One question per AI, so the guide goes away as soon as the first one is found.
@@ -35,7 +35,7 @@
   $('ol',el).onclick=e=>{const b=e.target.closest('[data-i]');if(b){held=true;show(+b.dataset.i,true)}};
   el.addEventListener('mouseleave',()=>{if(held){held=false;show(at)}});
   $('.gdStart',el).onclick=setup;
-  $('.gdGo',el).addEventListener('click',e=>{const k=e.target.dataset.go;if(k==='key')window.tandemConnect.show();if(k==='local')window.openLocalLLM(true)});
+  $('.gdGo',el).addEventListener('click',e=>{const k=e.target.dataset.go;if(k==='key')window.orbitryConnect.show();if(k==='local')window.openLocalLLM(true)});
   // Setup or a connection window closed, or the user came back from an installer: look again.
   document.addEventListener('close',e=>{if(need&&e.target.matches?.('#welcomeDlg,#connectDlg,#localChat'))check()},true);
   addEventListener('focus',()=>{if(need)check()});
@@ -51,12 +51,12 @@
     if(/not logged in|please run \/login|run `?codex login|invalid api key|401 unauthorized|authentication_error|oauth token (has )?expired/i.test(s))return {text:name+' is not signed in, so '+(m.label||name)+' cannot answer yet.',act:'Sign in',go:setup};
     return null;
   }
-  window.tandemGuide={
+  window.orbitryGuide={
     get needed(){return need},el,explain,check,plain:m=>explain(m)?.text||m.error,
     missing:k=>!!APP[k]&&!!state[k]&&!ready(k),
     mount(col){if(col.firstChild!==el||col.childNodes.length>1){col.replaceChildren(el);show(at)}},
     // Sending with nothing connected keeps the message and points at the first step.
     block(){if(!need)return false;held=false;show(0);$('.gdSaid',el).textContent='Your message is still in the box. Connect an AI first, then send it.';$('.gdStart',el).classList.remove('nudge');$('.gdStart',el).offsetWidth;$('.gdStart',el).classList.add('nudge');check();return true}
   };
-  if(!localStorage.tandemReady){const go=()=>TOKEN?check():setTimeout(go,200);go()}
+  if(!localStorage.orbitryReady){const go=()=>TOKEN?check():setTimeout(go,200);go()}
 })();

@@ -23,7 +23,7 @@ function load(){
   document.head.append(s);
  });
 }
-window.tandemMonaco=load;
+window.orbitryMonaco=load;
 function display(){
  editor?.dispose();host.replaceChildren();
  const options={theme:'vs-dark',automaticLayout:true,minimap:{enabled:false},fontSize:14,padding:{top:14},scrollBeyondLastLine:false,wordWrap:'on',renderSideBySide:panel.clientWidth>830,links:false};
@@ -55,10 +55,10 @@ function frame(){const f=document.createElement('iframe');f.title='Your program'
 function stopRun(){const j=job;job=null;j?.end?.();runIn.hidden=true;runLabel()}
 function hideRun(){stopRun();runPage.replaceChildren();runBox.hidden=true;panel.querySelector('[data-grip=code]').hidden=true;full(false)}
 // HTML and JavaScript run in a sandboxed frame: no access to Orbitry, its data or the user's files.
-const SHIM='<script>(()=>{const say=(k,a)=>parent.postMessage({tandemRun:KEY,k,text:a.map(x=>{try{return typeof x==="string"?x:x instanceof Error?String(x):JSON.stringify(x)}catch{return String(x)}}).join(" ")},"*");for(const k of ["log","info","warn","error"]){const o=console[k];console[k]=(...a)=>{o.apply(console,a);say(k,a)}}addEventListener("error",e=>say("error",[e.message+(e.lineno?" (line "+e.lineno+")":"")]));addEventListener("unhandledrejection",e=>say("error",[String(e.reason)]))})()<\/script>';
+const SHIM='<script>(()=>{const say=(k,a)=>parent.postMessage({orbitryRun:KEY,k,text:a.map(x=>{try{return typeof x==="string"?x:x instanceof Error?String(x):JSON.stringify(x)}catch{return String(x)}}).join(" ")},"*");for(const k of ["log","info","warn","error"]){const o=console[k];console[k]=(...a)=>{o.apply(console,a);say(k,a)}}addEventListener("error",e=>say("error",[e.message+(e.lineno?" (line "+e.lineno+")":"")]));addEventListener("unhandledrejection",e=>say("error",[String(e.reason)]))})()<\/script>';
 function runWeb(text,lang){
  const key=crypto.randomUUID(),shim=SHIM.replace('KEY',()=>JSON.stringify(key)),f=frame();f.setAttribute('sandbox','allow-scripts allow-forms allow-modals');
- const hear=e=>{if(e.source!==f.contentWindow||e.data?.tandemRun!==key)return;say(String(e.data.text).slice(0,20000)+'\n',e.data.k==='error'||e.data.k==='warn'?'bad':'')};
+ const hear=e=>{if(e.source!==f.contentWindow||e.data?.orbitryRun!==key)return;say(String(e.data.text).slice(0,20000)+'\n',e.data.k==='error'||e.data.k==='warn'?'bad':'')};
  window.addEventListener('message',hear);
  job={end(){window.removeEventListener('message',hear);f.remove();runPage.hidden=true;runState.textContent='Stopped'}};
  if(lang==='html')f.srcdoc=/<head[^>]*>/i.test(text)?text.replace(/<head[^>]*>/i,m=>m+shim):/<!doctype[^>]*>/i.test(text)?text.replace(/<!doctype[^>]*>/i,m=>m+shim):shim+text;

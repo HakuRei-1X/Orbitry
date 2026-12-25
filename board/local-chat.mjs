@@ -256,7 +256,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
     if(!list&&!character&&b.agent===true){
       if(!b.images?.length&&!b.windowChoice&&asksRuntime(b.messages.at(-1).content)){
         const content=await runtimeReport(url,b.model,b.key,controller.signal);
-        return json({tandemRuntime:true,choices:[{message:{role:'assistant',content}}]});
+        return json({orbitryRuntime:true,choices:[{message:{role:'assistant',content}}]});
       }
       const builtIn=!!spec;
       const identity=builtIn?'You are '+b.model+' in Orbitry. This PC is configured to use local llama.cpp. Never assume cloud hosting or invent process details. Use /status for verification.':

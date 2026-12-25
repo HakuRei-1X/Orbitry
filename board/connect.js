@@ -66,7 +66,7 @@
       return el;
     }));
   }
-  const badge=p=>window.tandemAI?.badge({provider:'cloud',model:p.id+':'})||'<i class="xDot"></i>';
+  const badge=p=>window.orbitryAI?.badge({provider:'cloud',model:p.id+':'})||'<i class="xDot"></i>';
   // OpenCode: its free models work right away. A key or an account adds more. OpenCode itself is a program on this PC.
   function opencode(p,error){
     const f=document.createElement('form');f.autocomplete='off';
@@ -154,7 +154,7 @@
   $('.cnClose',dlg).onclick=()=>dlg.close();
   dlg.onclose=()=>{open='';box.replaceChildren();cxShow(false);cxClear()}; // Leaves no typed key behind.
   const credits={};
-  window.tandemConnect={
+  window.orbitryConnect={
     // Members for the picker: provider "cloud", model "<connection>:<model id>".
     get models(){return list.filter(p=>p.connected).flatMap(p=>p.models.map(id=>({id:'cloud|'+p.id+':'+id,kind:'model',provider:'cloud',model:p.id+':'+id,label:id.split('/').pop(),hint:p.name})))},
     // How much chat to send a connected model, in tokens.

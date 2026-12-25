@@ -1,8 +1,8 @@
 [package]
-name = "tandem-core"
+name = "orbitry-core"
 version = "0.1.0"
 edition = "2021"
-description = "Tandem backend in Rust. server.mjs starts it and forwards ported routes to it."
+description = "Orbitry backend in Rust. server.mjs starts it and forwards ported routes to it."
 
 [dependencies]
 axum = "0.8"

@@ -39,14 +39,14 @@ impl Job {
                 "-c",
                 "core.quotepath=false",
                 "-c",
-                "user.name=Tandem",
+                "user.name=Orbitry",
                 "-c",
-                "user.email=tandem@localhost",
+                "user.email=orbitry@localhost",
                 "-c",
                 "commit.gpgsign=false",
             ])
             .args(args)
-            .env_remove("TANDEM_CORE_KEY")
+            .env_remove("ORBITRY_CORE_KEY")
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .stdout(Stdio::piped())
@@ -78,9 +78,9 @@ impl Job {
         if !hex(&self.repo, 16) || !self.cwd.is_absolute() {
             return None;
         }
-        let dir = PathBuf::from(std::env::var_os("TANDEM_CHECKPOINTS")?)
+        let dir = PathBuf::from(std::env::var_os("ORBITRY_CHECKPOINTS")?)
             .join(format!("{}.git", self.repo));
-        let marker = std::fs::read_to_string(dir.join("tandem-folder.txt")).ok()?;
+        let marker = std::fs::read_to_string(dir.join("orbitry-folder.txt")).or_else(|_| std::fs::read_to_string(dir.join("tandem-folder.txt"))).ok()?;
         if std::fs::canonicalize(marker).ok()? != self.cwd.canonicalize().ok()? {
             return None;
         }
