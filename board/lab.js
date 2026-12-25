@@ -119,7 +119,7 @@
   }
   const show1=(t,m,p)=>{m.proof=p;T().persist(t);K().repaint()};
   async function proof(t,turn){
-    const m=turn.findLast(m=>m.app),ran=turn.flatMap(x=>(x.steps||[]).filter(s=>/^bash$/i.test(s.tool)&&TESTS.test(s.text||'')&&typeof s.ok==='boolean').map(s=>({name:TESTS.exec(s.text)[1],ok:s.ok,by:x.label}))).at(-1),pass=t.mode==='team'&&t.pipe?.stage==='done'&&!t.pipe.skip?.audit?turn.findLast(x=>x.role==='auditor'&&!x.step&&!x.error)?.label:'';
+    const m=turn.findLast(m=>m.app),ran=turn.flatMap(x=>(x.steps||[]).filter(s=>/^(bash|run)$/i.test(s.tool)&&TESTS.test(s.text||'')&&typeof s.ok==='boolean').map(s=>({name:TESTS.exec(s.text)[1],ok:s.ok,by:x.label}))).at(-1),pass=t.mode==='team'&&t.pipe?.stage==='done'&&!t.pipe.skip?.audit?turn.findLast(x=>x.role==='auditor'&&!x.step&&!x.error)?.label:'';
     const p=m?await prove(t,m.app):null,last=m||turn.findLast(x=>x.files?.length)||turn.at(-1);if(!p&&!ran&&!pass||!last||!proves())return;
     if(p?.error&&!ran&&!pass)return;show1(t,last,{...(p&&!p.error?p:{page:'',at:Date.now(),bugs:[],minor:[],clicks:0}),ok:p?!p.error&&p.ok:true,...(ran?{test:ran}:{}),...(pass?{audit:pass}:{})});
   }

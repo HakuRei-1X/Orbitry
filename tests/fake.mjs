@@ -94,7 +94,10 @@ if(who==='claude'){
 }else if(args[0]==='exec'){
   let prompt='';for await(const d of process.stdin)prompt+=d;log({prompt});
   const canEdit=val('--sandbox')==='workspace-write'||args.some(a=>/sandbox_mode=.?workspace-write/.test(a)),model=val('-m')||'codex-default';let k=0;
-  out({type:'thread.started',thread_id:crypto.randomUUID()});out({type:'turn.started'});
+  out({type:'thread.started',thread_id:args[1]==='resume'?args.at(-2):crypto.randomUUID()});out({type:'turn.started'});
+  // The way the real Codex answers: a note, a wrapped command, then a short answer.
+  if(prompt.split('[Latest message from the user]').pop().includes('LIKE CODEX')){const f=/file (\w+\.txt)/.exec(prompt.split('[Latest message from the user]').pop())?.[1]||'like.txt',cmd='"C:\\\\WINDOWS\\\\powershell.exe" -Command "npm test; Set-Content -LiteralPath \''+f+'\' -Value \'hi\'"',c={id:'c1',type:'command_execution',command:cmd};
+    out({type:'item.completed',item:{id:'n1',type:'agent_message',text:'First I will write the file in the project folder.'}});out({type:'item.started',item:{...c,status:'in_progress'}});fs.writeFileSync(f,'hi');await sleep(150);out({type:'item.completed',item:{...c,status:'completed'}});out({type:'item.completed',item:{id:'n2',type:'agent_message',text:'done'}});const r=args.includes('resume')?2:1;out({type:'turn.completed',usage:{input_tokens:1000*r,cached_input_tokens:600*r,output_tokens:50*r}});process.exit()}
   try{let acc='';const text=await turn(prompt,{canEdit,model,t:async w=>{acc+=w;out({type:'item.updated',item:{id:'m1',type:'agent_message',text:acc}})},
     tool:async(name,input,ok)=>{const id='i'+(++k),edit=/Edit|Write/.test(name),item=edit?{id,type:'file_change',changes:[{path:input.file_path,kind:'update'}]}:{id,type:'command_execution',command:name+' '+(input.file_path||input.pattern)};
       out({type:'item.started',item:{...item,status:'in_progress'}});await sleep(120);out({type:'item.completed',item:{...item,status:ok?'completed':'failed'}})}});

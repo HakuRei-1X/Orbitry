@@ -74,8 +74,10 @@ export function extraEvent(provider,o){
     return null;
   }
   const item=o.item||o.msg;
-  if((o.type==='item.completed'||o.type==='item.updated')&&item?.type==='agent_message'&&typeof item.text==='string')return o.type==='item.completed'?{final:item.text}:{snapshot:item.text};
+  if((o.type==='item.completed'||o.type==='item.updated')&&item?.type==='agent_message'&&typeof item.text==='string')return o.type==='item.completed'?{said:item.text}:{snapshot:item.text};
   if(o.type==='item.completed'&&item?.type==='reasoning'&&item.text)return {think:String(item.text)+'\n\n'};
+  // Its count covers the whole saved session, so what earlier replies used is taken off (see extraTurn).
+  if(o.type==='turn.completed'&&o.usage)return {total:{in:+o.usage.input_tokens||0,out:+o.usage.output_tokens||0,cached:+o.usage.cached_input_tokens||0}};
   if(o.type==='turn.failed'||o.type==='error')return {error:String(o.error?.message||o.message||'Codex could not answer.')};
   return null;
 }
@@ -118,6 +120,8 @@ export function editDiff(tool,input,cwd){
 }
 // What a model is doing right now, for the live work view: {step:{id,tool,text,add?,del?}} and {stepDone:{id,ok}}.
 const count=s=>typeof s==='string'&&s?s.split('\n').length:0;
+// Codex names the whole shell call. People want to read the command in it.
+const bare=c=>{const m=/^"?[^"]*?(?:powershell|pwsh|cmd|bash)(?:\.exe)?"?(?:\s+-NoProfile)?\s+(?:-Command|-l?c|\/c)\s+([\s\S]+)$/i.exec(String(c??''));if(!m)return c;const s=m[1].trim(),q=s[0];return s.length>1&&(q==='"'||q==="'")&&s.endsWith(q)?q==='"'?s.slice(1,-1).replace(/\\(["\\])/g,'$1'):s.slice(1,-1):s};
 export function extraSteps(provider,o){
   const out=[],cut=s=>String(s??'').replace(/\s+/g,' ').slice(0,160);
   if(provider==='claude'){
@@ -137,7 +141,7 @@ export function extraSteps(provider,o){
   if(i.type==='mcp_tool_call'&&isSub(i.tool))out.push({step:{id,...subStep(i.arguments)}});
   else if(i.type==='mcp_tool_call'&&i.server===PC)out.push({step:{id,...pcStep(i.tool,i.arguments||{})}});
   else if(i.type==='mcp_tool_call')out.push({step:{id,tool:cut(String(i.tool||'Tool')).slice(0,30),text:cut(JSON.stringify(i.arguments||{}))}});
-  else if(i.type==='command_execution')out.push({step:{id,tool:'Run',text:cut(i.command)}});
+  else if(i.type==='command_execution')out.push({step:{id,tool:'Run',text:cut(bare(i.command))}});
   else if(i.type==='file_change')out.push({step:{id,tool:'Edit',text:cut((i.changes||[]).map(c=>c.path).join(', '))}});
   else return out;
   if(o.type==='item.completed')out.push({stepDone:{id,ok:i.status!=='failed'}});
@@ -174,6 +178,7 @@ function scratchFor(chat){
   }catch{return ''}
 }
 const toml=v=>Array.isArray(v)?'['+v.map(toml).join(',')+']':v&&typeof v==='object'?'{'+Object.entries(v).map(([k,x])=>k+'='+toml(x)).join(',')+'}':JSON.stringify(v);
+const totals=new Map(); // What each saved Codex session has used so far.
 const using=new Set(); // Saved sessions somebody is answering in right now. Two at once would mix them up.
 export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[],share}){
   if(!['claude','codex'].includes(b.provider)||typeof b.model!=='string'||!MODEL.test(b.model))return json({error:'Choose a Claude or Codex model.'},400);
@@ -204,7 +209,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   p.kid=!!b.kid;running.add(p);if(keep)using.add(keep.id);
   res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
   const send=o=>{if(!res.writableEnded)res.write('data: '+JSON.stringify(o)+'\n\n')};
-  let done=false,text='',err='';const asks=gated(b,local)&&!!share,token=randomBytes(24).toString('hex');
+  let done=false,text='',err='',said='';const asks=gated(b,local)&&!!share,token=randomBytes(24).toString('hex');
   // The same questions, answers and saved permissions as the connected models have.
   const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode:mayOf(b,local),cwd,more:b.more,mcp:new Set(links?.names),scratch,gates:new Map(),yes:new Set(),diffs:new Map(),over:false,send:o=>send(o)};
   const meter=limit&&keep&&share?.meter?share.meter:null;Object.assign(run,{limit:meter?limit:0,next:limit,name:String(b.name||b.model).slice(0,40),use:{in:0,out:0,cached:0},skip:0});
@@ -265,9 +270,11 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
     const e=extraEvent(b.provider,o);if(!e)return;
     if(e.use){if(usedUp)for(const k of ['in','out','cached'])if(e.use[k]!==undefined)e.use[k]+=usedUp[k]||0;for(const k of ['in','out','cached'])if(kids[k])e.use[k]=(e.use[k]||0)+kids[k];send({use:e.use})}
     if(!local&&(e.ctx||e.use&&run.last)){const size=Math.max(0,...Object.values(o.modelUsage||{}).map(x=>+x?.contextWindow||0));send({ctx:e.ctx||{used:run.last+(run.lastOut||0),size}})}
+    if(e.total){const was=keep&&totals.get(keep.id),n=e.total;if(keep)totals.set(keep.id,n);if(!keep?.resume)send({use:n});else if(was)send({use:n.in>=was.in?{in:n.in-was.in,out:Math.max(0,n.out-was.out),cached:Math.max(0,n.cached-was.cached)}:n});return}
+    // Codex can say several things in one reply: a note, then work, then the answer. All of it stays, in order.
+    if(e.said!==undefined||e.snapshot!==undefined){const all=said+(e.said??e.snapshot);if(all.startsWith(text)&&all.length>text.length)send({delta:all.slice(text.length)});if(e.said!==undefined){text=all;said=all.trim()?all+'\n\n':''}else if(all.startsWith(text))text=all;return}
     if(e.think!==undefined)send({think:e.think});
     else if(e.delta){text+=e.delta;send({delta:e.delta})}
-    else if(e.snapshot&&e.snapshot.startsWith(text)&&e.snapshot.length>text.length){send({delta:e.snapshot.slice(text.length)});text=e.snapshot}
     else if(e.final!==undefined){if(e.final.startsWith(text)&&e.final.length>text.length)send({delta:e.final.slice(text.length)});text=e.final.length>=text.length?e.final:text}
     else if(e.error)err=e.error;
   });
