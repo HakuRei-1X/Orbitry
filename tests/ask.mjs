@@ -20,7 +20,7 @@ await p.click('.cxAsks button','Allow every command');await sl(400);const dlg=aw
 await p.eval("[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Never ask').click()");await sl(700);
 const al=[path.join(t.root,'board/harness/allowed.json')].map(x=>fs.existsSync(x)&&JSON.parse(fs.readFileSync(x,'utf8'))['*'])[0];ok(al?.every==='all','one click and a yes turns it on',al);
 await p.eval("document.querySelector('#logDock [data-tab=perms]').click();tandemPermits.show('all')");await sl(700);ok(await p.eval("[...document.querySelectorAll('#pane-perms select')].find(s=>s.getAttribute('aria-label')==='Every command').value")==='all','Permissions shows Never ask');
-ok((await p.eval("tandemPermits.show('tokens')"),await sl(400),0),await p.eval("[...document.querySelectorAll('#pane-perms select')].find(s=>/^Token limit/.test(s.getAttribute('aria-label'))).value.trim()")==='0','no token limit unless you set one');await p.screenshot('shots/ask-perms.png');
+await p.eval("tandemPermits.show('tokens')");await sl(400);ok(await p.eval("[...document.querySelectorAll('#pane-perms select')].find(s=>/^Token limit/.test(s.getAttribute('aria-label'))).value.trim()")==='0','no token limit unless you set one');await p.screenshot('shots/ask-perms.png');
 }catch(x){bad++;console.log('FAIL stopped',x.message);await p.screenshot('shots/fail-ask.png')}
 // ---- a page that was built
 try{
