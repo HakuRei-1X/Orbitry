@@ -130,7 +130,7 @@
 
   // ---------- right-click a file ----------
   let editors=null;const abs=async(p,cwd)=>{p=p.replace(/:(\d+)$/,'');if(/^[a-z]:[\\/]/i.test(p))return p.replaceAll('/','\\');const d=await post('/resolve',{name:p,cwd}).then(r=>r.json()).catch(()=>({}));if(!d.path)toast('Could not find '+p);return d.path};
-  desk({action:'editors'}).then(d=>{editors=d.editors||[]});
+  (function early(){if(!TOKEN)return setTimeout(early,200);desk({action:'editors'}).then(d=>{editors=d.editors||[]})})(); // Not before the page is connected: the server would refuse it.
   window.orbitryRef=ref=>{
     const p=ref.dataset.open;if(/^https?:/i.test(p))return [{label:'Open in your browser',run:()=>post('/openext',{target:p,browser:window.externalBrowser()})}];
     const cwd=T().cwd,line=+(/:(\d+)$/.exec(p)||[])[1]||0,go=f=>async()=>{const a=await abs(p,cwd);if(a)f(a)},say=x=>navigator.clipboard.writeText(x).then(()=>toast('Copied.'));

@@ -2,7 +2,7 @@
 // A rule covers one program (npm, git, cargo…) working inside the project. Anything unclear is only remembered word for word,
 // and risky commands are never remembered: they ask every time, also when you let every command run (kept under '*').
 // Only 'all', which you choose yourself, lets the risky ones run too.
-import fs from 'node:fs';import path from 'node:path';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {fileURLToPath} from 'node:url';
 
 const RISKY_WORDS=/(^|[\s;&|("'\/\\`{])(rm|unlink|rimraf|shred|truncate|dd|mkfs(?:\.\w+)?|del-cli|trash|eval|ssh|scp|psexec|clear-recyclebin|register-scheduledtask|chmod|chown|del|erase|rmdir|rd|remove-item|ri|format|format-volume|diskpart|shutdown|restart-computer|stop-computer|reg|takeown|icacls|cacls|sudo|runas|clear-content|bcdedit|vssadmin|wbadmin|cipher|schtasks|sc|net|netsh|wmic|taskkill|stop-process|kill|iex|invoke-expression|set-executionpolicy|set-mppreference|add-mppreference|start-process|new-service|set-service|set-itemproperty|new-itemproperty|remove-itemproperty|disable-computerrestore|mshta|rundll32|regsvr32|certutil|bitsadmin)(\.exe)?(?=$|[\s;&|)"'`}])/i;
 const RISKY_MORE=/\bgit\b(\s+-C\s+\S+)?(\s+-c\s+\S+)*\s+(push|reset|clean|rebase|checkout\s+--|restore|branch\s+-D|filter-branch|gc\s+--prune)|\b(npm|pnpm|yarn)\s+publish|\bgh\s+(release(?!\s+(list|view)\b)|repo\s+delete|pr\s+merge)|-(e|en|enc|encodedcommand)\s+[A-Za-z0-9+\/=]{20,}|\b(iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(iex|sh|bash|powershell|pwsh|cmd)|\b(HKLM|HKCU|HKEY_)|Defender|MpPreference|firewall|\b(set-content|out-file|move-item|mv)\b/i;
@@ -50,6 +50,21 @@ export function looks(cmd,cwd){
     const whole=/^(branch|remote|tag)$/.test(w[0]);return LOOKS.git.test(whole?w.join(' '):w[0])&&quietGit(cwd);
   });
 }
+// Orbitry's own video and Blender tools (studio.mjs) only read, or make a new file next to the old one. Those run without a question.
+// "blender run" starts a script the model wrote and --replace writes over a file, so these ask like any command.
+const STUDIO=path.join(path.dirname(fileURLToPath(import.meta.url)),'studio.mjs').toLowerCase();
+export function makes(cmd,cwd){
+  let c=String(cmd||'').trim().replace(/\s+2>&1$/,'');if(/[\r\n]/.test(c))return false;const go=/^cd\s+("([^"]+)"|'([^']+)'|([^\s"']+))\s*&&\s*/.exec(c);
+  const abs=p=>p.replace(/^\/([a-z])\//i,'$1:/');if(go){const to=abs(go[2]||go[3]||go[4]);if(!/^[a-z]:/i.test(to)||path.resolve(to).toLowerCase()!==path.resolve(cwd).toLowerCase())return false;c=c.slice(go[0].length)}
+  c=c.replace(/^&\s*/,'');const w=[];let at=0;const part=/\s*(?:"([^"`$\r\n%!]*)"|'([^'\r\n]*)'|([\w.,:\/\\=+@-]+))(?=\s|$)/y;
+  while(at<c.length){part.lastIndex=at;const m=part.exec(c);if(!m)return false;w.push(m[1]??m[2]??m[3]);at=part.lastIndex}
+  if(w.length<4||path.resolve(abs(w[0])).toLowerCase()!==process.execPath.toLowerCase()||path.resolve(abs(w[1])).toLowerCase()!==STUDIO||w.includes('--replace'))return false;
+  if(!(w[2]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn)$/.test(w[3])||w[2]==='blender'&&/^(look|render|export)$/.test(w[3])))return false;
+  // Every file is in the project or in the model's own temporary folder, also when a link leads there.
+  const real=p=>{for(let d=p,rest='';;){try{return path.join(fs.realpathSync.native(d),rest).toLowerCase()}catch{const up=path.dirname(d);if(up===d)return p.toLowerCase();rest=path.join(path.basename(d),rest);d=up}}};
+  const ok=[cwd,path.join(os.tmpdir(),'orbitry-work')].map(d=>real(path.resolve(d)));
+  return w.slice(4).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,abs(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
+}
 export function createAllow(file){
   let all={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')all=v}catch{}
   const key=cwd=>path.resolve(cwd).toLowerCase(),word=(where,text)=>where+'\n'+text;
@@ -60,7 +75,7 @@ export function createAllow(file){
     every(on){if(typeof on==='boolean'||on==='all'){if(on)all['*']={every:on};else delete all['*'];save()}const v=all['*']?.every;return v==='all'?v:v===true},
     // What the "Always" button would remember: programs, the exact words, or nothing for a risky command.
     offer(cwd,text){if(RISKY.test(text))return null;const p=programs(text,cwd);return p?{programs:p}:{exact:true}},
-    covers(cwd,where,text){if(this.every()==='all')return true;if(RISKY.test(text))return false;if(!where&&looks(text,cwd))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!where.startsWith('..')&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
+    covers(cwd,where,text){if(this.every()==='all')return true;if(RISKY.test(text))return false;if(!where&&(looks(text,cwd)||makes(text,cwd)))return true;if(this.every())return true;const r=of(cwd);if(r.exact.includes(word(where,text)))return true;const p=!where.startsWith('..')&&programs(text,cwd);return !!p&&p.every(x=>r.programs.includes(x))},
     add(cwd,where,text){const o=this.offer(cwd,text);if(!o)return false;const r=structuredClone(of(cwd));if(o.programs)r.programs=[...new Set([...r.programs,...o.programs])].slice(-60);else r.exact=[...new Set([...r.exact,word(where,text)])].slice(-60);all[key(cwd)]=r;save();return true},
     list(cwd,remove){
       if(!cwd)return [];const r=of(cwd);

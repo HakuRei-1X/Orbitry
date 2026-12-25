@@ -38,6 +38,8 @@ const INSTALL={
   git:{line:'winget install --id Git.Git -e --source winget',title:'Install Git',winget:true,page:'https://git-scm.com/downloads/win'},
   gh:{line:'winget install --id GitHub.cli -e --source winget',title:'Install GitHub CLI',winget:true,page:'https://cli.github.com'},
 };
+INSTALL.ffmpeg={line:'winget install --id Gyan.FFmpeg -e --source winget',title:'Install FFmpeg',winget:true,page:'https://ffmpeg.org/download.html'};
+INSTALL.blender={line:'winget install --id BlenderFoundation.Blender -e --source winget',title:'Install Blender',winget:true,page:'https://www.blender.org/download/'};
 INSTALL.opencode={line:'npm install -g opencode-ai',title:'Install OpenCode',npm:true,page:'https://opencode.ai/download'};
 const LOGIN={opencode:['auth','login'],codex:['login'],claude:['auth','login'],gh:['auth','login','--web','-h','github.com','-p','https']};
 // ---------- Orbitry's own folder window: which folders are there, and making a new one ----------

@@ -1,7 +1,7 @@
 'use strict';
 // The Display panel: websites, pages your agents make, pictures, documents, code, folders and 3D models.
 const Display = (() => {
-  const EXT = { image: 'png jpg jpeg gif webp avif bmp ico svg', model: 'glb gltf stl obj ply 3mf fbx', pdf: 'pdf', video: 'mp4 webm mov m4v', audio: 'mp3 wav ogg m4a flac', html: 'html htm', md: 'md markdown' };
+  const EXT = { image: 'png jpg jpeg gif webp avif bmp ico svg', model: 'blend glb gltf stl obj ply 3mf fbx', pdf: 'pdf', video: 'mp4 webm mov m4v', audio: 'mp3 wav ogg m4a flac', html: 'html htm', md: 'md markdown' };
   const kindOf = name => { const e = extOf(name); for (const k in EXT) if (EXT[k].split(' ').includes(e)) return k; return null; };
   const extOf = name => (String(name).split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
   const isUrl = s => /^(https?:|blob:|data:)/i.test(s), isWeb = s => /^https?:/i.test(s), isBlob = s => /^blob:/i.test(s);
@@ -337,7 +337,10 @@ const Display = (() => {
     if (kind === 'image') return picture(v, t, url, live);
     if (kind === 'video') { v.innerHTML = '<div class="dsMedia"><video muted autoplay disablepictureinpicture crossorigin="anonymous"></video></div>'; const el = $('video', v); controls(el); el.src = url; el.onloadedmetadata = () => { if (!live()) return; footer(el.videoWidth + ' × ' + el.videoHeight); grab = () => jpeg(el, el.videoWidth, el.videoHeight); updateShots(); }; el.onerror = () => live() && msg(v, 'This video could not be played.'); return; }
     if (kind === 'audio') { v.innerHTML = '<div class="dsMedia"><audio></audio></div>'; controls($('audio', v)); $('audio', v).src = url; grab = attachable; return updateShots(); }
-    if (kind === 'model') { grab = attachable; updateShots(); return model(v, url, extOf(t.name || src)); }
+    if (kind === 'model') { grab = attachable; updateShots(); let at = url, ext = extOf(t.name || src);
+      // Blender turns its own file into one the viewer can show. A second look is instant.
+      if (ext === 'blend') { if (!attachable) return msg(v, 'Save this Blender file on your PC first.'); msg(v, 'Blender is opening it…'); stamp(await fetch(url, { method: 'HEAD' }).catch(() => new Response())); const r = await post('/studio', { action: 'glb', file: src }).then(r => r.json()).catch(() => ({ error: 'Orbitry did not answer.' })); if (!live()) return; if (r.error) return msg(v, r.error, 'Open with its own app', outside); at = fileSrc(r.file); ext = 'glb'; }
+      return model(v, at, ext); }
     if (!keep) msg(v, 'Loading…');
     try {
       const r = await fetch(url); if (!live()) return; if (!r.ok) throw Error(r.status === 404 ? 'It is not there any more.' : 'Error ' + r.status);

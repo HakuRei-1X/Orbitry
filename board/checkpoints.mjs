@@ -2,7 +2,7 @@
 // The project's own .git is never touched. Works in folders that are not git repos too.
 // Everything is async and queued per folder, so the server never freezes and two agents never fight over the index.
 import { spawn, spawnSync } from 'node:child_process';
-import {core} from './core.mjs';
+import {core} from './core.mjs';import {createBig} from './bigsafe.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,11 +10,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const STORE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'checkpoints');
+export const big = createBig(STORE);
+const idOf = cwd => path.basename(dirFor(cwd), '.git');
 const skip = new Map(); // cwd -> reason (too broad, no git, too slow)
 const queues = new Map(); // shadow dir -> promise chain
 const EXCLUDE = ['.git/', 'node_modules/', '.venv/', 'venv/', '__pycache__/', '.next/', 'dist/', 'build/', 'out/', 'target/', 'bin/Debug/', 'obj/',
   '*-profile/', 'webview-data/', 'attachment-cache/', 'wall-cache/', 'checkpoints/', '*.gguf', '*.safetensors', '*.ckpt', '*.pt', '*.onnx', '*.bin',
   '*.exe', '*.dll', '*.msi', '*.zip', '*.7z', '*.rar', '*.tar', '*.gz', '*.iso', '*.mp4', '*.mkv', '*.mov', '*.avi', '*.wav', '*.mp3', '*.psd', '*.blend',
+  '*.blend1', '*.blend2', '*.psb', '*.webm', '*.m4v', '*.mxf', '*.flac', '*.aif', '*.aiff', '*.m4a', '*.ogg', '*.kra', '*.clip', '*.aep', '*.prproj', '*.drp', '*.c4d', '*.max', '*.ma', '*.mb', '*.ztl', '*.zpr', '*.spp', '*.mogrt', '*.veg', '*.fcpxml', '.orbitry/', '*.orbitry-back',
   '*.log', '*.tmp', 'Thumbs.db', 'desktop.ini'];
 const HASH = /^[0-9a-f]{40}$/;
 
@@ -45,6 +48,7 @@ function tooBroad(cwd) {
   const p = path.resolve(cwd).toLowerCase(), home = os.homedir().toLowerCase();
   return p === path.parse(p).root || home.startsWith(p) || ['documents', 'desktop', 'downloads'].some(x => p === path.join(home, x));
 }
+const listed = new Set();
 function ready(cwd) {
   if (!cwd || !fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) return false;
   if (skip.has(cwd)) return false;
@@ -58,6 +62,7 @@ function ready(cwd) {
     fs.writeFileSync(path.join(dir, 'info', 'exclude'), EXCLUDE.join('\n') + '\n');
     fs.writeFileSync(path.join(dir, 'orbitry-folder.txt'), cwd);
   }
+  if (!listed.has(dir)) { listed.add(dir); try { const f = path.join(dir, 'info', 'exclude'), want = EXCLUDE.join('\n') + '\n'; if (fs.readFileSync(f, 'utf8') !== want) fs.writeFileSync(f, want); } catch {} } // Folders from before get new names to leave out.
   try { fs.rmSync(path.join(dir, 'index.lock'), { force: true }); } catch {}
   return true;
 }
@@ -80,7 +85,18 @@ async function commit(cwd, label) {
 }
 
 // Snapshot the folder now. Resolves to the commit hash, or '' when checkpoints are off for this folder.
-export const snapshot = (cwd, label = 'turn') => queued(cwd, () => commit(cwd, label).catch(() => ''));
+// Big creative files are copied next to it (bigsafe.mjs). `told` hears the hash before that copying.
+export const snapshot = (cwd, label = 'turn', told) => queued(cwd, async () => { const h = await commit(cwd, label).catch(() => ''); told?.(h); if (h) await big.keep(idOf(cwd), path.resolve(cwd), h).catch(() => {}); return h; });
+// Before a model starts: 5 seconds at most for the project files, and up to a minute more while big files are still being copied.
+export async function before(cwd, label) {
+  let h = '', t; const wait = ms => new Promise(r => { t = setTimeout(() => r(undefined), ms); }), p = snapshot(cwd, label, x => h = x).catch(() => '');
+  let r = await Promise.race([p, wait(5000)]); clearTimeout(t);
+  if (r === undefined && h) { r = await Promise.race([p, wait(60000)]); clearTimeout(t); }
+  return r ?? (h || undefined);
+}
+export const copies = cwd => big.list(idOf(cwd));
+export const putBack = (cwd, id) => queued(cwd, async () => { await big.keep(idOf(cwd), path.resolve(cwd), '').catch(() => {}); return big.put(idOf(cwd), path.resolve(cwd), String(id)); });
+export const keepNow = cwd => queued(cwd, () => ready(cwd) ? big.keep(idOf(cwd), path.resolve(cwd), '') : { error: 'Choose a project folder, not a whole drive.' });
 
 // Put every file back as it was at `hash`. Files created after it are deleted; excluded folders are left alone.
 // Resolves to {ok, undo, error}; undo is a snapshot taken just before, so the rewind itself can be undone.
@@ -89,10 +105,13 @@ export const restore = (cwd, hash) => queued(cwd, async () => {
   if (!ready(cwd)) return { ok: false, error: 'Checkpoints are off for this folder (' + (skip.get(cwd) || 'missing') + ').' };
   if ((await git(cwd, ['cat-file', '-e', hash + '^{commit}'])).code !== 0) return { ok: false, error: 'That checkpoint no longer exists.' };
   const undo = await commit(cwd, 'before rewind');
+  await big.keep(idOf(cwd), path.resolve(cwd), undo).catch(() => {});
   if (!undo) return { ok: false, error: 'Could not save the current files first, so nothing was changed.' };
   const r = await git(cwd, ['reset', '-q', '--hard', hash], 120000);
   if (r.code !== 0) return { ok: false, undo, error: 'Some files could not be restored (in use?): ' + r.err.split('\n').slice(-2).join(' ') };
-  return { ok: true, undo };
+  const b = await big.back(idOf(cwd), path.resolve(cwd), hash).catch(() => ({ back: [], failed: [] }));
+  if (b.failed.length) return { ok: false, undo, error: 'These files are open in another program or their copy is gone: ' + b.failed.slice(0, 4).join(', ') + '. The rest is back.' };
+  return { ok: true, undo, big: b.back };
 });
 
 // Diff from a checkpoint to the files as they are now: {files:[{path,add,del}], patch}.
@@ -117,7 +136,8 @@ export async function changes(cwd, before, after, cap = 60000) {
   if (!HASH.test(String(before || '')) || !HASH.test(String(after || ''))) return { error: 'Invalid checkpoint.' };
   const args = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
   const [n, p] = await Promise.all([git(cwd, [...args, '--numstat', before, after]), git(cwd, [...args, before, after])]);
-  return n.code || p.code ? { error: 'Checkpoint unavailable.' } : parse(n.out, p.out, cap);
+  if (n.code || p.code) return { error: 'Checkpoint unavailable.' };
+  const r = parse(n.out, p.out, cap); r.files.push(...big.between(idOf(cwd), before, after)); return r;
 }
 
 // The files as they were at a checkpoint, copied into an empty folder.

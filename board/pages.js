@@ -1,5 +1,5 @@
 'use strict';
-// Full pages over the chat (Flow, Arena, App builder, Project map, Bug Hunter).
+// Full pages over the chat (Flow, Arena, App builder, Project map, Bug Hunter, Video tools, Blender).
 (()=>{
   const {el,btn}=window.orbitryPlus;
   let now=null;

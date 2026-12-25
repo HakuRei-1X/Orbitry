@@ -1397,7 +1397,7 @@
     const d=await teamApi({action:'undo',cwd:m.cwd,before:m.before}).catch(()=>({}));
     if(!d.ok)return toast(d.error||'Could not undo.');
     for(const x of t.msgs)if(x.before&&x.cwd===m.cwd&&(x.time>=m.time||x.before===m.before))x.undone=true;
-    persist(t);paintPage();toast('Files are back to how they were.');
+    persist(t);paintPage();toast('Files are back to how they were.'+(d.big?.length?' Also '+d.big.slice(0,3).map(p=>p.split('/').pop()).join(', ')+(d.big.length>3?' and '+(d.big.length-3)+' more':'')+'.':''));
   }
   const ddlg=document.createElement('dialog');ddlg.id='cxDiffDlg';ddlg.innerHTML='<header><b></b><span class="sp"></span><button type="button" aria-label="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header><pre></pre>';document.body.append(ddlg);
   $('button',ddlg).onclick=()=>ddlg.close();
@@ -1501,7 +1501,7 @@
   // For the shared memory: what you asked, so the notes that fit go along. Work handed out by a planner fits its own task, and does not look back.
   const recalls=(t,m)=>{if(aside(m))return {};const q=t.msgs.find(x=>x.id===m.ask)||t.msgs.slice(0,t.msgs.indexOf(m)+1||undefined).findLast(x=>x.who==='you');return {said:(m.role==='builder'?m.prompt:q?.text||m.prompt).slice(0,8000),chat:t.id,msg:m.id,back:m.role!=='builder'&&m.role!=='auditor'||undefined}};
   // Rules pinned in this chat go with every message, so a fresh start never loses them.
-  const pins=(t,m)=>(aside(m)?'':(window.orbitryPlus?.map?.(t,m)||'')+(window.orbitryPlus?.brain?.(t)||'')+(window.orbitryPlus?.folders?.(t)||''))+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
+  const pins=(t,m)=>(aside(m)?'':(window.orbitryPlus?.map?.(t,m)||'')+(window.orbitryPlus?.brain?.(t)||'')+(window.orbitryPlus?.folders?.(t)||'')+(window.orbitryPlus?.studio?.(t,m)||''))+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
   // Past this many tokens a model writes itself a short note and goes on with that. 0: never.
   const freshAt=mem=>mem?.max>0?mem.max:+(localStorage.orbitryFresh??100000)||0;
   // One memory per model and role: the auditor should not remember being the planner.
