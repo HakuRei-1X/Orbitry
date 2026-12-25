@@ -88,8 +88,8 @@
   }
   async function choose(){
     const known=[...new Set([S.agents?.codex?.cwd,S.agents?.claude?.cwd].filter(p=>p&&!/[\\/]no-folder$/i.test(p)))].map(p=>({path:p}));
-    const to=await window.orbitryFolder.pick({anchor:$('.wlDir button',dlg),title:'Project folder',value:folder,known,none:'No folder'});if(to===null)return;
-    if(!to){folder='';const t=orbitryTabs.find(orbitryTabs.active);if(t&&!t.msgs.length){t.cwd='';t.sessions={};orbitryTabs.persist(t);orbitryTabs.paint()}return paint()}
+    const to=await window.orbitryFolder.pick({anchor:$('.wlDir button',dlg),title:'Project folder',value:folder,known,none:'No project'});if(to===null)return;
+    if(!to){folder='';const t=orbitryTabs.find(orbitryTabs.active);if(t&&!t.msgs.length){t.cwd=orbitryTabs.kit.home();t.sessions={};orbitryTabs.persist(t);orbitryTabs.paint()}return paint()}
     const d=await(await post('/newin',{agents:['codex','claude'],cwd:to})).json();if(!d.ok)throw Error(d.error||'Could not use that folder.');
     folder=to;const t=orbitryTabs.find(orbitryTabs.active);
     if(t&&!t.msgs.length){t.cwd=folder;t.sessions={};orbitryTabs.persist(t);orbitryTabs.paint()}

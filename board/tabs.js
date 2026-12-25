@@ -201,13 +201,15 @@
 
   function create(t){
     if(T.tabs.length>=MAXCHATS){toast('Delete some chats first ('+MAXCHATS+' at most).');return null}
-    Object.assign(t,{id:uid('t'),msgs:[],rounds:2,mode:t.mode||'together',sessions:{},work:{},tools:localStorage.orbitryTools||undefined,cwd:t.cwd??placeNow(),created:Date.now(),updated:Date.now()});
+    Object.assign(t,{id:uid('t'),msgs:[],rounds:2,mode:t.mode||'together',sessions:{},work:{},tools:localStorage.orbitryTools||undefined,cwd:t.cwd||(t.cwd===undefined?placeNow():home()),created:Date.now(),updated:Date.now()});
     T.tabs.push(t);persist(t);open(t.id);return t;
   }
   // Chats without a project folder run in an empty folder of Orbitry's own, which is not a project.
   const realFolder=p=>/[\\/](Orbitry|Tandem)[\\/]no-folder[\\/]?$/i.test(p||'')?'':p||'';
   const agentFolder=()=>realFolder(S.agents?.claude?.cwd)||realFolder(S.agents?.codex?.cwd);
-  const placeNow=()=>cur()?cur().cwd||'':agentFolder();
+  const placeNow=()=>(cur()?cur().cwd:agentFolder())||home();
+  // Chats without a project share one folder, so every model can always make files.
+  const home=()=>kit.home||localStorage.orbitryHome||'';
   // A new chat starts without any model. You pick who answers, every time.
   function newChat(space,cwd=placeNow()){
     if(space==='local')return newLocal(cwd);
@@ -283,7 +285,7 @@
   const age=x=>{const m=Math.floor((Date.now()-x)/60000);return m<1?'now':m<60?m+'m':m<1440?Math.floor(m/60)+'h':m<10080?Math.floor(m/1440)+'d':m<525600?Math.floor(m/10080)+'w':Math.floor(m/525600)+'y'};
   setInterval(()=>{for(const el of $$('.cxItem time',side)){const t=tab(el.closest('.cxItem').dataset.id);if(t)el.textContent=age(t.updated)}},60000);
   async function addProject(anchor){
-    const p=await window.orbitryFolder.pick({anchor,title:'Add a project',known:knownFolders(),none:'No folder'});if(p===null)return;
+    const p=await window.orbitryFolder.pick({anchor,title:'Add a project',known:knownFolders(),none:'No project'});if(p===null)return;
     if(!p)return newChat(undefined,'');
     if(!projects.some(x=>placeOf(x.cwd)===placeOf(p)))projects.unshift({cwd:p});
     saveProjects();folded.delete('w:'+placeOf(p));newChat(undefined,p);paintSide();
@@ -611,9 +613,9 @@
   }
   // ---------- project folder ----------
   const folderName=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||'Add folder';
-  // A folder is optional: '' takes it off again, and the chat only talks.
+  // '' takes the project off again: the chat goes back to the shared folder.
   function setFolder(t,p){
-    p=String(p||'').trim().replace(/^"|"$/g,'');if(p===(t.cwd||''))return;
+    p=String(p||'').trim().replace(/^"|"$/g,'')||home();if(p===(t.cwd||''))return;
     if(t.msgs.length&&window.orbitryPlus?.nda?.(t.cwd))return toast('This chat belongs to a project under NDA, so it stays there. Start a new chat for another folder.');
     if(p&&!/^(?:[a-z]:[\\/]|\\\\)/i.test(p))return toast('Enter a full folder path.');
     t.cwd=p;t.sessions={};t.work={};persist(t);paintPage();paintSide(); // Codex and Claude sessions belong to a folder, so they start fresh with the transcript.
@@ -621,7 +623,7 @@
   const knownFolders=()=>{const seen=new Set();return [cur()?.cwd,...projects.map(x=>x.cwd),...sorted().map(x=>x.cwd),realFolder(S.agents?.claude?.cwd),realFolder(S.agents?.codex?.cwd)].filter(p=>p&&!seen.has(placeOf(p))&&seen.add(placeOf(p))).slice(0,8).map(p=>({path:p,name:projectName(p)}))};
   async function askFolder(anchor,title='Project folder'){
     const t=cur();if(!t||busyChat(t))return false;
-    const p=await window.orbitryFolder.pick({anchor,title,value:t.cwd||'',known:knownFolders(),none:t.cwd?'No folder':''});if(p===null||!tab(t.id)||runs.has(t.id))return false;
+    const p=await window.orbitryFolder.pick({anchor,title,value:t.cwd||'',known:knownFolders(),none:t.cwd&&t.cwd!==home()?'No project':''});if(p===null||!tab(t.id)||runs.has(t.id))return false;
     setFolder(t,p);return !!p;
   }
   $('.cxFolder',page).onclick=e=>askFolder(e.currentTarget);
@@ -900,6 +902,7 @@
   }
   // targets: a pane's own composer passes its member; otherwise @mentions, else the chosen chips.
   function send(t,text,force,targets,pics,job){
+    if(!t.cwd&&!runs.has(t.id)&&home())setFolder(t,home()); // Chats from before the shared folder.
     const r=runs.get(t.id);
     // While a plan waits, a message is about the plan unless it @mentions somebody besides the planner. That one is queued.
     let other;
@@ -1574,7 +1577,7 @@
   // ---------- real tools for local and connected models (harness.mjs) ----------
   const TOOL_MODES={off:['Chat only','No files and no commands'],read:['Look only','Reads files in the project folder'],edit:['Can work','Edits files in the project folder. Asks before commands that do more than look'],ask:['Asks first','Asks before every edit, and before commands that do more than look']};
   let kit={ready:false,sizes:{}};
-  const loadKit=async()=>{try{const d=await(await post('/harness',{action:'status'})).json();if(d.sizes){kit=d;if(showing())paintPage()}}catch{}};
+  const loadKit=async()=>{try{const d=await(await post('/harness',{action:'status'})).json();if(d.sizes){kit=d;if(d.home)localStorage.orbitryHome=d.home;if(showing())paintPage()}}catch{}};
   // A picked Claude or GPT model runs on its own program, which brings the tools.
   const own=m=>m.kind!=='agent'&&(m.provider==='claude'||m.provider==='codex');
   const toolable=m=>m.kind!=='agent'&&(m.provider==='cloud'||m.provider==='local'||own(m));
@@ -2511,7 +2514,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const e=els.get('log|'+m.id);if(!e?.isConnected)return;feed.stick=false;e.scrollIntoView({block:'center'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
   const recalled=d=>{const t=tab(d.chat),m=t?.msgs.find(x=>x.id===d.msg);if(!m)return;m.recall=d.from.join(', ').slice(0,200);draw(m)};
-  window.orbitryTabs={recalled,kit:{room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,drop,redraw:()=>{els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  window.orbitryTabs={recalled,kit:{home,room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,drop,redraw:()=>{els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};

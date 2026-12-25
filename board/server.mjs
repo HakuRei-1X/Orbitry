@@ -95,6 +95,8 @@ function readCfg() {
   return cfg;
 }
 // A chat without a project folder works in an empty folder of its own, never in whichever project was used last.
+// One folder for every chat without a project of its own, so its models can always make files. It comes back when somebody deletes it.
+const sharedFolder=()=>{const d=place(path.join(HOME,'Documents'),'Orbitry files');try{fs.mkdirSync(d,{recursive:true});return d}catch{return ''}};
 const noFolder = () => { const d = path.join(place(process.env.LOCALAPPDATA || HOME, 'Orbitry'), 'no-folder'); fs.mkdirSync(d, { recursive: true }); return d; };
 const splitArgs = s => (s.match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/^"|"$/g, ''));
 const readText = f => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, ''); } catch { return ''; } };
@@ -2046,6 +2048,7 @@ const server = http.createServer(async (req, res) => {
   const fromLauncher = req.headers['x-launcher'] === '1' && url.pathname === '/quit';
   if (url.pathname !== '/open' && !fromLauncher && req.headers['x-board'] !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
   const b = await body(req);
+  if(typeof b?.cwd==='string'&&/[\\/]Orbitry files[\\/]?$/.test(b.cwd))sharedFolder();
   const pick = k => k==='codex'||k==='claude' ? agents[k] : null;
   const local=!phone && req.headers['x-orbitry-desktop']===DESKTOP;
   const source=local?'desktop':'phone';
@@ -2245,7 +2248,7 @@ const server = http.createServer(async (req, res) => {
     // Local and connected models with real tools. Every action passes harness.mjs first.
     case '/harness': {
       if(!local)return json({error:'Desktop only'},403);
-      if(b.action==='status')return json({ready:harness.ready(),sizes:Object.fromEntries(installedModels().filter(m=>m.ctx).map(m=>[m.id,m.ctx]))});
+      if(b.action==='status')return json({ready:harness.ready(),home:sharedFolder(),sizes:Object.fromEntries(installedModels().filter(m=>m.ctx).map(m=>[m.id,m.ctx]))});
       if(b.action==='allowed')return json({commands:harness.allowed(b.cwd?chatFolder(b.cwd,''):'',b.remove)});
       if(b.action==='limit')return json(harness.limit(b.limit));
       if(b.action==='answer'){const r=harness.answer(b);return json(r,r.error?409:200)}
