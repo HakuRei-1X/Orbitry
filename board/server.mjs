@@ -2116,11 +2116,6 @@ const server = http.createServer(async (req, res) => {
     }
     case '/shell': {if(!local)return json({error:'Desktop only'},403);return json(await shells.handle(b))}
     case '/connectors': {if(!local)return json({error:'Desktop only'},403);const r=await mcp.handle(b);if(mcp.names().length)await harness.share.up().catch(()=>{});return json(r)}
-    // Windows' own voice typing (Win+H) types into the box that has the focus.
-    case '/dictate': {
-      if(!local)return json({error:'Desktop only'},403);
-      const p=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Add-Type -Name K -Namespace T -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte a,byte b,uint c,System.IntPtr d);';$z=[IntPtr]::Zero;[T.K]::keybd_event(0x5B,0,1,$z);[T.K]::keybd_event(0x48,0,0,$z);[T.K]::keybd_event(0x48,0,2,$z);[T.K]::keybd_event(0x5B,0,3,$z)"],{windowsHide:true,stdio:'ignore'});p.on('error',()=>{});return json({ok:true});
-    }
     case '/desk': {
       if(!local)return json({error:'Desktop only'},403);
       return json(await desk.handle(b));

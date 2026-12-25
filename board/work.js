@@ -1,6 +1,6 @@
 'use strict';
 // Bigger tools around a project: comments on changes, editing files, branching, reviews, extra folders, instructions, terminal,
-// separate copies, pull requests, connectors, reading aloud and pictures. Nothing here runs until it is opened.
+// separate copies, pull requests, connectors and pictures. Nothing here runs until it is opened.
 (()=>{
   const P=window.tandemPlus,{el,btn,dialog,oneLine}=P,T=()=>window.tandemTabs,K=()=>T().kit,cur=()=>T().find(T().active),Pg=window.tandemPage,Q=(s,r=document)=>r.querySelector(s),page=Q('#tabPage');
   const ask=async(url,b)=>{try{const r=await post(url,b);return await r.json()}catch{return {error:'Tandem did not answer.'}}},work=(kind,action,b={})=>ask('/work',{kind,action,cwd:cur()?.cwd||'',...b}),desk=b=>ask('/desk',b),base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||p;
@@ -55,21 +55,13 @@
   }
   window.tandemDesk={edit};
 
-  // ---------- branch and read aloud ----------
+  // ---------- branch ----------
   function branch(t,m){
     if(K().runs.has(t.id))return toast('Wait for this turn, or press Stop.');const at=t.msgs.indexOf(m);if(at<0)return;const l=structuredClone(t.msgs.slice(0,at+1).map(({ask,...x})=>({...x,asks:undefined,note:undefined}))),mem=structuredClone(K().members(t));
     const n=T().create({name:(t.name+' (branch)').slice(0,60),cwd:t.cwd,...(t.type==='group'?{type:'group',members:mem}:{type:'model',member:mem[0]}),mode:t.mode,team:structuredClone(t.team)});if(!n)return;
     n.msgs=l.map(x=>({...x,id:'b'+Math.random().toString(36).slice(2,11),ext:undefined}));for(const k of ['rules','folders'])if(t[k])n[k]=structuredClone(t[k]);T().persist(n);T().open(n.id);toast('A new chat with everything up to that message.');
   }
-  let voice=null;const quietText=s=>s.replace(/```[\s\S]*?(```|$)/g,'. Code left out. ').replace(/`([^`]*)`/g,'$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/https?:\/\/\S+/g,'a link').replace(/^\s*[#>|*-]+\s*/gm,'').replace(/[*_|]{1,3}/g,'').trim();
-  function read(m,b){
-    speechSynthesis.cancel();if(voice===m.id){voice=null;return}const parts=(quietText(m.text).match(/[^.!?\n]+[.!?\n]*|\S+/g)||[]).reduce((l,s)=>{if(l.length&&(l.at(-1)+s).length<220)l[l.length-1]+=s;else l.push(s);return l},[]).filter(s=>/[\p{L}\p{N}]/u.test(s));if(!parts.length)return toast('There is nothing to read.');
-    if(!speechSynthesis.getVoices().length)return toast('Windows has no voice installed. Add one in Windows Settings, Speech.');voice=m.id;const pick=speechSynthesis.getVoices().find(v=>v.name===localStorage.tandemVoice);
-    parts.forEach((s,i)=>{const u=new SpeechSynthesisUtterance(s);if(pick)u.voice=pick;u.rate=+localStorage.tandemVoiceRate||1;if(i===parts.length-1)u.onend=()=>{if(voice===m.id)voice=null};speechSynthesis.speak(u)});toast('Reading aloud. Press More, Stop reading to end it.');
-  }
-  const wasButtons=P.buttons;P.buttons=(t,m,add)=>{wasButtons(t,m,add);if(m.streaming||m.event||!m.text)return;add('More',e=>K().openMenu(e.currentTarget,{items:[{id:'b',label:'Branch from here',hint:'a new chat up to this message'},{id:'r',label:voice===m.id?'Stop reading':'Read aloud'}],done:x=>x.id==='b'?branch(t,m):read(m)}))};
-  function dictate(){T().box.focus();ask('/dictate',{}).then(d=>{if(d.error)toast(d.error)})}
-  {const mic=el('button','cxPill wkMic');mic.type='button';mic.title='Speak instead of typing (Windows voice typing)';mic.setAttribute('aria-label','Speak instead of typing');mic.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.800" y="1.800" width="4.400" height="7.600" rx="2.200"/><path d="M3.500 7.500a4.500 4.500 0 0 0 9 0M8 12v2.400"/></svg>';mic.onmousedown=e=>e.preventDefault();mic.onclick=dictate;Q('.cxComposer .cxSend',page).before(mic)}
+  const wasButtons=P.buttons;P.buttons=(t,m,add)=>{wasButtons(t,m,add);if(m.streaming||m.event||!m.text)return;add('Branch',()=>branch(t,m),'A new chat up to this message')};
 
   // ---------- code review ----------
   const LEVEL={bug:'Bug',risk:'Risk',small:'Small'};
@@ -221,6 +213,6 @@
 
   P.items0.push(['pop','Small window','this chat, on top of other apps',t=>popout(t),'This chat'],['term','Terminal','PowerShell in this project',t=>terminal(t),'This project'],['files','Files','look at and change files',()=>edit(),'This project'],['review','Review my changes','findings with a Fix button',review,'This project'],['copies','Separate copies','try something without risk',copies,'This project'],['pr','Pull request','make one, see its checks',pr,'This project'],
     ['picture','Make a picture','with a connected AI',picture,'Write and send'],['control','Control this PC','a model uses your mouse and keyboard',control,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings']);
-  window.tandemKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()],['talk','Speak instead of typing','Ctrl+Shift+H',dictate]);
-  window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,read,term};
+  window.tandemKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()]);
+  window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,term};
 })();
