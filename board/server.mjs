@@ -41,7 +41,7 @@ import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
 import {createProject} from './project.mjs';
 import {createLab} from './lab.mjs';
-import {createDesk} from './desk.mjs';import {createWork,createShells} from './work.mjs';import {createMcp} from './mcp.mjs';
+import {createDesk} from './desk.mjs';import {createWork,createShells} from './work.mjs';import {createMcp} from './mcp.mjs';import {createPc,PC_NOTE} from './pc.mjs';
 import {nda} from './nda.mjs';
 import {capOf} from './think.mjs';
 import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestReply, DISCORD_MODELS } from './runtime.mjs';
@@ -129,6 +129,7 @@ const lab=createLab({spawn,run:(...x)=>run(...x),folder:project.folder,browser:p
 const desk=createDesk({spawn,run:(...x)=>run(...x),folder:project.folder});
 const endTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
 const shells=createShells({spawn,kill:endTree,env:cliEnv,emit:e=>emitLocal(e),folder:project.folder});
+const pcControl=createPc({here:HERE,spawn});
 const mcp=createMcp({file:path.join(HERE,'connectors.json'),dpapi,spawn,kill:endTree,env:cliEnv});
 if(mcp.names().length)harness.share.up().catch(()=>{}); // So that Codex can use them from its first turn.
 const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),folder:project.folder});
@@ -338,6 +339,12 @@ function quotaFallback(a,job,progress=''){
   const context='[Continuing after '+a.name+' reached its limit. Check existing work and avoid repeating completed actions. Prior output for context only: '+progress.slice(-2400)+']\n\n';
   note('Usage limit reached. Passing this request to '+to.name+'.');
   send(to,preface(to,false)+context+job.typed,job.typed,{unified:true,retried:true,sharedId:job.sharedId,images:job.images,thumbs:m?.thumbs,fullPaths:m?.fullPaths});
+}
+// PC control for one message, after the user said yes to it in the window. list: names go along, for models that may not see pictures.
+function usePc(b,res,list){
+  b.pcUse=null;if(b.pc!==true)return '';if(b.confirmed!==true)return 'PC control is allowed for one message at a time. Choose it again and send.';
+  if(pcControl.busy()||Object.values(agents).some(a=>a.computerUse))return 'Another model is using the PC. Wait until it is done.';
+  b.pcUse=pcControl.begin(b.name||b.model,list);res.once('close',b.pcUse.done);b.text=PC_NOTE+b.text;return '';
 }
 const pub = a => ({ computerUse:!!a.computerUse, parentId:hmeta.parents?.[a.sessionId||a.draft]||null, blockedUntil:blockedUntil(a), chatId:a.sessionId||a.draft,title:hmeta.names[a.sessionId||a.draft]||'',permission:a.permission, source:a.proc ? a.run.policy.source : null, waiting:a.run?.approvals?.size || 0, ram: a.proc ? a.ram || 0 : 0, cwd: agentCwd(a), key: a.key, name: a.name, sessionId: a.sessionId, model: a.model, effort: a.effort, liveModel: a.liveModel, usage: a.usage, state: a.state, stateText: a.stateText, started: a.started, tokens: a.tokens, busy: !!a.proc, chatOnly: !!a.chatOnly, queued: !!a.queue, queuedCount: (a.queue ? 1 : 0) + (a.later?.length || 0), paused: !!a.paused, hasReply: !!a.lastReply, handTokens: a.lastReply ? Math.ceil(trimReply(a.lastReply).length / 4) : 0, activity: a.activity, ctx: a.ctx, autoCompact: a.autoCompact, compacting: !!a.proc && a.kind !== 'chat', carry: !!a.carry, sessionEvery:chatEvery(a) });
 // "Allow all for this chat" belongs to the chat that was open, until Tandem restarts.
@@ -710,7 +717,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   if (pcOnce && kind==='chat' && !policy.chat && source==='desktop') {
     try { fs.rmSync(pcStopFile(a), { force: true }); } catch {}
     policy.pc = { mcp: path.join(HERE, 'pc-mcp.mjs'), agent: a.key, stop: pcStopFile(a) };
-    prompt = '[Full computer use is ON: tools tandem-pc screenshot/click/move/drag/scroll/type/key control this PC. Screenshot first and after each step. The user can press Esc to stop you instantly.]\n\n' + prompt;
+    prompt = PC_NOTE + prompt;
   }
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
@@ -825,6 +832,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   }
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
+  if(a.run.policy.pc&&/^mcp__tandem-pc__/.test(title))return answer(true); // The user confirmed this one task.
   const link=/^mcp__(.+?)__/.exec(title)?.[1];if(link&&mcp.names().includes(link)&&(mcp.free(link)||harness.every()==='all')&&a.run.policy.source!=='discord'&&!nda.find(agentCwd(a)))return answer(true); // A connector you said need not ask.
   const rule=ruleFor(title,cmd,details,agentCwd(a));
   if (a.run.policy.source!=='discord' && (cmd&&harness.every()==='all' || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
@@ -2155,6 +2163,7 @@ const server = http.createServer(async (req, res) => {
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
       b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.mcp=!b.aside&&!nda.find(folder)?()=>mcp.claude():null;
       b.link=b.provider==='codex'&&!b.aside&&b.cwd&&(b.role?b.look!==true:['edit','ask','check'].includes(b.tools)||b.links===true)?await harness.share.bridge(folder):null;if(b.link)res.once('close',b.link.done);
+      {const no=usePc(b,res,!!ls);if(no)return json({error:no},409)}
       b.notes=b.aside===true?'':learned.note(folder);
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
       if(b.role||!b.cwd||b.aside===true)b.tools=undefined;
@@ -2219,10 +2228,11 @@ const server = http.createServer(async (req, res) => {
       if(b.action==='limit')return json(harness.limit(b.limit));
       if(b.action==='answer'){const r=harness.answer(b);return json(r,r.error?409:200)}
       if(typeof b.text!=='string'||!b.text.trim())return json({error:'Empty message.'},400);
-      const cwd=chatFolder(b.cwd,'');if(!b.cwd||!cwd)return json({error:'Choose a project folder first, then this model can work in it.'},400);
+      const cwd=b.cwd?chatFolder(b.cwd,''):b.pc===true?noFolder():'';if(!cwd)return json({error:'Choose a project folder first, then this model can work in it.'},400);
       const onPc=b.provider==='local',spec=onPc?localSpec(LOCAL_PREFIX+String(b.model||'')):null;
       if(onPc&&!spec)return json({error:String(b.model)+' is not installed.'},400);
-      b.more=moreFolders(b.folders,cwd);b.notes=learned.note(cwd,onPc?1000:1600);b.can='You have tools for the project folder.';b.role=undefined;
+      b.more=moreFolders(b.folders,cwd);b.notes=learned.note(cwd,onPc?1000:1600);b.can='You have tools for the project folder.';b.role=undefined;if(!b.cwd)b.mode='read';
+      {const no=usePc(b,res,true);if(no)return json({error:no},409)}
       const prompt=nameHint()+extraPrompt({...b,transcript:b.all},b.model),again=extraPrompt({...b,transcript:b.transcript},b.model);
       if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
       // A checkpoint first, so Versions can bring the folder back.
@@ -2605,7 +2615,7 @@ case '/turn-changes': {
         return json({error:'Wait for updates and choose an idle agent in work mode with its queue running.'},409);
       if(a.key==='claude' && a.sessionId && (a.ctx?.used>=250000 || (a.autoCompact && a.ctx?.used>=a.autoCompact)))
         return json({error:'Compact this chat first, then confirm the task again.'},409);
-      if(Object.values(agents).some(x=>x.computerUse))return json({error:'Another agent is using the computer.'},409);
+      if(pcControl.busy()||Object.values(agents).some(x=>x.computerUse))return json({error:'Another model is using the PC.'},409);
       send(a,preface(a,false)+task,task,{source:'desktop',pc:true,note:'You · Computer use'});
       return a.computerUse?json({ok:true,started:true}):json({error:'Computer use could not start.'},409);
     }
@@ -2809,7 +2819,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','draw.js','daily.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','site.mjs','hunt.mjs','project.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

@@ -5,6 +5,7 @@ import {qwenThink} from './local-chat.mjs';
 import {editDiff,stuckWatch,STUCK,failWatch,FAILED,ENOUGH} from './extras.mjs';
 import {closed,closedCommand,closedCall} from './private.mjs';
 import {trimOld,sweep} from './trim.mjs';
+import {PC,isPc,pcStep,pictures} from './pc.mjs';
 import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {nda,SENDS} from './nda.mjs';import {capOf,capThinking} from './think.mjs';import {pipeline} from 'node:stream/promises';
 export const MODES=['read','check','edit','ask']; // look only · look and run commands · change files, ask before commands · ask before every change
 const TOOLS={read:'read',grep:'read',glob:'read',edit:'edit',write:'edit',bash:'run'};
@@ -47,7 +48,7 @@ export function targets(tool,input,root){
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
 export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
-  const runs=new Map(),bridges=new Map(),sessionEvery=new Set(),sessionLinks=new Set();let server=null,origin='';
+  const leaving=new Map(),runs=new Map(),bridges=new Map(),sessionEvery=new Set(),sessionLinks=new Set();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
     if(server)return origin;
@@ -66,7 +67,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
         const b=JSON.parse(await text(req)||'{}');
         if(req.url==='/hello'){run.hello();return send(200,{tools:run.links||[]})}
         // Only right after the gate said yes to this very call.
-        if(req.url==='/connector'){const id=String(b.id||''),t=run.links?.find(t=>t.id===b.tool);if(!t||!run.linked?.delete(id+t.id))return send(200,{text:'This was not allowed.'});try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{text:'Error: '+e.message})}}
+        if(req.url==='/connector'){const id=String(b.id||''),t=run.links?.find(t=>t.id===b.tool);if(!t||!run.linked?.delete(id+t.id))return send(200,{text:'This was not allowed.'});if(t.link===PC)try{return send(200,{content:await run.pc.call(t.tool,b.input)})}catch(e){return send(200,{text:'Error: '+e.message})}try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{text:'Error: '+e.message})}}
         if(req.url==='/gate')return send(200,await gate(run,b));
         if(/^\/v1\/(chat\/completions|responses)$/.test(req.url))return await model(run,req.url.slice(3),b,res);
         send(404,{error:{message:'Unknown.'}});
@@ -118,6 +119,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
   };
   async function model(run,route,b,res){
     const stop=new AbortController();res.once('close',()=>stop.abort());recall(run,b);
+    if(run.pc)pictures(b,run.blind?0:2);
     if(trim()){const x=trimOld(b,run.keep);if(x)run.send({trim:x})}
     // Asks once. quiet: the thinking limit was reached, so with as little thinking as possible.
     async function once(b,quiet){
@@ -130,17 +132,20 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       if(x.error)run.problem=x.error;return x.response||null;
     }
     let r=await once({...b},!!run.muse?.hit);
+    // A model that cannot see refuses the picture. It goes on with the names of what is on the screen.
+    if(!r&&run.pc&&!run.blind&&!stop.signal.aborted){const c=structuredClone(b);if(pictures(c,0)){r=await once({...c},!!run.muse?.hit);if(r){run.blind=true;b=c;run.send({note:'This model cannot see pictures, so it reads the names on the screen…'})}}}
     if(r&&route==='/chat/completions')r=capThinking(r,run.muse,text=>once({...b,messages:[...b.messages,{role:'user',content:text}]},true),(n,t)=>{run.use.in+=Math.ceil(JSON.stringify(b).length/4);run.use.out+=Math.ceil(t.length/4);run.send({capped:n});run.send({note:'Answering now…'})});
     // 400 is final for omp, so a refused key or an empty account is not tried again and again.
     if(!r){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({error:{message:run.problem}}))}
     run.problem='';res.writeHead(200,{'content-type':r.headers.get('content-type')||'text/event-stream','cache-control':'no-store'});
-    try{await pipeline(Readable.fromWeb(r.body),listen(run,JSON.stringify(b).length),res)}catch{if(!res.destroyed)res.destroy()}
+    try{await pipeline(Readable.fromWeb(r.body),listen(run,JSON.stringify(b,(k,v)=>k==='url'||k==='image_url'&&typeof v==='string'?'x'.repeat(4000):v).length),res)}catch{if(!res.destroyed)res.destroy()}
   }
   // Extra folders of a chat: {path,edit}. Looking is fine in all of them, changing only where the user said so.
   const place=(run,p)=>inside(run.cwd,p)?{root:run.cwd,edit:true}:(run.more||[]).map(f=>({root:f.path,edit:f.edit})).find(f=>inside(f.root,p));
   // ---- may it?
   function judge(run,tool,input){
     // A connector the user added. Its calls leave the project, so they are asked for like a command.
+    if(isPc(tool))return run.pc?{ok:true}:{no:'PC control is off.'}; // The user said yes to it for this message. pc-mcp.mjs has its own limits.
     const link=/^mcp__(.+?)__(.+)$/i.exec(tool);
     if(link&&run.mcp?.has(link[1])){
       if(nda.find(run.cwd))return {no:'This project is under NDA, so connectors are off here.'};const no=closedCall('mcp__'+link[1],input||{},{cwd:run.cwd});if(no)return {no};
@@ -227,7 +232,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     const url=await up(),token=randomBytes(24).toString('hex'),home=path.join(dir,createHash('sha256').update((localSpec?'local:':'')+name).digest('hex').slice(0,12)),size=Math.min(ctx||32768,Number.isFinite(b.max)&&b.max>=12000?b.max:+b.fresh>=12000?+b.fresh:Infinity);
     if(size<12000)return json({error:'This model reads '+size+' tokens at most, and tools need 12,000. Raise its context size, or switch Tools off for this chat.'},409);
     fs.mkdirSync(home,{recursive:true});
-    fs.writeFileSync(path.join(home,'models.yml'),'providers:\n  tandem:\n    baseUrl: '+url+'/v1\n    api: '+api+'\n    apiKey: HARNESS_KEY\n    compat:\n      supportsDeveloperRole: false\n      supportsStore: false\n      supportsReasoningEffort: false\n      maxTokensField: max_tokens\n    models:\n      - id: chat\n        name: '+JSON.stringify(name.slice(0,120))+'\n        contextWindow: '+size+'\n        maxTokens: '+Math.min(8192,Math.floor(size/4))+'\n        reasoning: false\n        input: [text]\n');
+    fs.writeFileSync(path.join(home,'models.yml'),'providers:\n  tandem:\n    baseUrl: '+url+'/v1\n    api: '+api+'\n    apiKey: HARNESS_KEY\n    compat:\n      supportsDeveloperRole: false\n      supportsStore: false\n      supportsReasoningEffort: false\n      maxTokensField: max_tokens\n    models:\n      - id: chat\n        name: '+JSON.stringify(name.slice(0,120))+'\n        contextWindow: '+size+'\n        maxTokens: '+Math.min(8192,Math.floor(size/4))+'\n        reasoning: false\n        input: '+(b.pcUse?'[text, image]':'[text]')+'\n');
     fs.writeFileSync(path.join(home,'config.yml'),'startup:\n  checkUpdate: false\nedit:\n  mode: replace\nextensionHandlers:\n  toolCallTimeoutMs: 3600000\ntools:\n  approvalMode: write\n');
     // A character is part of the run's identity, so it goes in the system prompt; the file is per run, so runs never share one.
     const sysFile=typeof b.character==='string'&&b.character.trim()?'system-'+token+'.md':'system.md';
@@ -237,16 +242,19 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       (sysFile==='system.md'?'':'\n\n'+String(b.character).slice(0,12000)));
     const e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|PI_|OMP_|ANTHROPIC_|OPENAI_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
     Object.assign(e,{PI_CODING_AGENT_DIR:home,HARNESS_URL:url,HARNESS_KEY:token,OMP_SKIP_SETUP:'1',PI_NO_TITLE:'1',PI_NO_PTY:'1',PI_NOTIFICATIONS:'off',OMP_LOG_LEVEL:'error'});
-    const links=mode==='read'||nda.find(cwd)?[]:connectors.tools?.()||[],add=links.map(x=>','+x.id).join('');
+    let links=mode==='read'||nda.find(cwd)?[]:connectors.tools?.()||[];if(b.pcUse)try{links=[...links,...(await b.pcUse.open()).tools]}catch{return json({error:'PC control could not start.'},500)}const add=links.map(x=>','+x.id).join('');
+    // The last omp of this model may still be closing its database. Starting on top of it makes the new one stop with an error.
+    if(leaving.has(home)){let t;await Promise.race([leaving.get(home),new Promise(r=>t=setTimeout(r,5000))]);clearTimeout(t);if(res.destroyed)return}
     let p;try{p=spawn(program,['acp','--model','tandem/chat','--no-title','--offline','--no-lsp','--no-skills','--no-rules','--no-context-files','--no-extensions','-e',guard,'--tools',(mode==='read'?'read,grep,glob':mode==='check'?'read,grep,glob,bash':'read,grep,glob,edit,write,bash')+add,'--approval-mode','write','--system-prompt',path.join(home,sysFile)],{cwd,env:e,windowsHide:true})}catch{return json({error:'Could not start omp.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     let ready;const hello=new Promise(r=>ready=r);
     sweep(path.join(dir,'output'));
-    const run={more:b.more,links,linked:new Set(),mcp:new Set(links.map(x=>x.link)),id:randomBytes(8).toString('hex'),chat:String(b.chat||''),keep:path.join(dir,'output',createHash('sha256').update(String(b.chat||token)).digest('hex').slice(0,16)),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,muse:{cap:capOf(b.think),spent:0,hit:false},hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
+    const run={pc:b.pcUse,more:b.more,links,linked:new Set(),mcp:new Set(links.map(x=>x.link)),id:randomBytes(8).toString('hex'),chat:String(b.chat||''),keep:path.join(dir,'output',createHash('sha256').update(String(b.chat||token)).digest('hex').slice(0,16)),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,muse:{cap:capOf(b.think),spent:0,hit:false},hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
+    if(run.pc){run.pc.onShot=shot=>run.send({shot});run.pc.onStop=()=>end({error:'You stopped PC control.'})}
     runs.set(token,run);run.send({run:run.id,...(b.before?{before:b.before}:{})});
     let n=0,said='',lastMsg='',err='',sid='';const waits=new Map(),put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')};
     const call=(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})});
-    const end=o=>{if(run.over)return;run.over=true;clearTimeout(timer);for(const g of run.gates.values())g.done('no');runs.delete(token);if(o)run.send(o);if(sysFile!=='system.md')try{fs.unlinkSync(path.join(home,sysFile))}catch{};res.end();if(p.exitCode===null)kill(p)};
+    const end=o=>{if(run.over)return;run.pc?.flush();run.over=true;clearTimeout(timer);for(const g of run.gates.values())g.done('no');runs.delete(token);if(o)run.send(o);if(sysFile!=='system.md')try{fs.unlinkSync(path.join(home,sysFile))}catch{};res.end();if(p.exitCode===null){const g=new Promise(r=>p.once('close',r)).then(()=>{if(leaving.get(home)===g)leaving.delete(home)});leaving.set(home,g);kill(p)}};
     const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),3600000);timer.unref();
     res.once('close',()=>end());p.stdin.on('error',()=>{});p.on('error',()=>end({error:'Could not start omp.'}));p.stderr.on('data',d=>{err=(err+d).slice(-600)});
     p.on('close',()=>{const e=Error('omp stopped early.');for(const [,no] of waits.values())no(e);waits.clear();end({error:run.problem||e.message})});
@@ -256,7 +264,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       if(u.sessionUpdate==='agent_message_chunk'&&typeof u.content?.text==='string'){const gap=said&&lastMsg&&u.messageId!==lastMsg?'\n\n':'';lastMsg=u.messageId||lastMsg;said+=gap+u.content.text;run.send({delta:gap+u.content.text})}
       else if(u.sessionUpdate==='agent_thought_chunk')run.send(typeof u.content?.text==='string'&&u.content.text?{think:u.content.text}:{note:'Thinking…'});
       else if(u.sessionUpdate==='tool_call'){
-        const i=u.rawInput||{},k=u.name||'';if(stuck(k,i))return end({error:STUCK});run.send({step:{id:String(u.toolCallId),tool:({bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob'})[k]||one(k).slice(0,30),text:one(k==='bash'?i.command:k==='grep'?i.pattern:i.path),...(k==='edit'?{add:lines(i.new_string),del:lines(i.old_string)}:k==='write'?{add:lines(i.content)}:{})}});
+        const i=u.rawInput||{},k=u.name||'';if(isPc(k))return run.send({step:{id:String(u.toolCallId),...pcStep(k,i)}});if(stuck(k,i))return end({error:STUCK});run.send({step:{id:String(u.toolCallId),tool:({bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob'})[k]||one(k).slice(0,30),text:one(k==='bash'?i.command:k==='grep'?i.pattern:i.path),...(k==='edit'?{add:lines(i.new_string),del:lines(i.old_string)}:k==='write'?{add:lines(i.content)}:{})}});
       }else if(u.sessionUpdate==='tool_call_update'&&['completed','failed'].includes(u.status)){const k=String(u.toolCallId);run.send({stepDone:{id:k,ok:u.status==='completed',...run.diffs.get(k)}});run.diffs.delete(k);if(failing(u.status==='completed'))end({error:FAILED})}
       else if(u.sessionUpdate==='usage_update'&&u.used>0)run.send({ctx:{used:u.used,size:ctx||0}});
     }

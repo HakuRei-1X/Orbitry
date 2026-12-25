@@ -1458,7 +1458,7 @@ window.pcPermissions=(()=>{
     if(!window.tandemTabs.computer(k,task,go)){p.sent=false;toast('Wait for this turn, or press Stop.');return false}
     return true;
   }
-  return {open,close,send,applies:ta=>pending?.ta===ta,reset(){close();clear()},
+  return {open,close,send,full(k){close();panel={k,root:document.createElement('div'),chat:chat(k)};const p=panel;stage(p,false);if(panel===p)close()},applies:ta=>pending?.ta===ta,reset(){close();clear()},
     clearShared(){clear()},
     check(k){
       if(panel?.k===k&&panel.chat!==chat(k))closeCtx();

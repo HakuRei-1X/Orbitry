@@ -31,3 +31,6 @@ scene/target/
 board/safety.json
 board/nda.json
 board/rooms/
+board/pc-*.txt
+board/pc-*.jsonl
+board/pc-*.flag

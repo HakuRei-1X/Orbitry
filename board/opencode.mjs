@@ -1,6 +1,6 @@
 // OpenCode (opencode.ai): its models work in Tandem when it is installed. Tandem starts it with its own rules:
 // everything it wants to change or run comes here first, and you say yes or no. Anything not listed is refused.
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import readline from 'node:readline';import {nda,SENDS} from './nda.mjs';import {randomBytes} from 'node:crypto';
+import {PC,isPc,pcStep} from './pc.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import readline from 'node:readline';import {nda,SENDS} from './nda.mjs';import {randomBytes} from 'node:crypto';
 import {closedCall,closed} from './private.mjs';
 export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,spawn,kill,about,home,share,file='',dpapi=()=>'',tmp=path.join(os.tmpdir(),'tandem-opencode')}){
   const {runs,allow,inside,hidden}=share;let known={at:0,models:[]},asking=null;
@@ -45,10 +45,10 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     }else if(b.action!=='refresh')return {error:'Unknown action.'};
     known.at=0;if(asking)await asking;known.at=0;await look();return {ok:true};
   }
-  const rules=(mode,more=[])=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:more.length?Object.fromEntries([['*','deny'],...more.map(f=>[f.path.replace(/\\/g,'/')+'/**','allow'])]):'deny',webfetch:'ask','connectors_*':'allow',...(mode==='read'?{}:mode==='check'?{bash:'ask'}:{edit:'ask',bash:'ask'})};
-  function open(cwd,mode,more){
+  const rules=(mode,more=[],pc)=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:more.length?Object.fromEntries([['*','deny'],...more.map(f=>[f.path.replace(/\\/g,'/')+'/**','allow'])]):'deny',webfetch:'ask','connectors_*':'allow',...(pc?{[PC+'_*']:'allow'}:{}),...(mode==='read'?{}:mode==='check'?{bash:'ask'}:{edit:'ask',bash:'ask'})};
+  function open(cwd,mode,more,pc){
     if(mode!=='chat'&&closed(cwd,{search:true,strict:true}))throw Error('This folder also holds private files. Choose a smaller project folder.');
-    const permission=rules(mode,more),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
+    const permission=rules(mode,more,pc),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
     // The project's own OpenCode settings are left out: a folder must not be able to loosen the rules.
     Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,...(trim()?{compaction:{prune:true}}:{}),permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Tandem',permission}}})});
     const keys=keyFile();if(keys)e.OPENCODE_CONFIG=keys.f;
@@ -78,9 +78,10 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
   async function turn(b,res,json,{cwd,prompt,again,mode}){
     if(!exe())return json({error:'OpenCode is not installed. Get it at opencode.ai.'},409);
     if(runs.size>=4)return json({error:'Too many models are working at once.'},429);
-    const talk=mode==='chat',model=String(b.model||'').replace(/^opencode:/,'');let c;try{c=open(cwd,mode,b.more)}catch{return json({error:'Could not start OpenCode.'},500)}
+    const talk=mode==='chat',model=String(b.model||'').replace(/^opencode:/,'');let c;try{c=open(cwd,mode,b.more,!!b.pcUse)}catch{return json({error:'Could not start OpenCode.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     const link=['edit','ask','check'].includes(mode)?await share.bridge?.(cwd):null,servers=link?[{name:'connectors',command:link.command,args:link.args,env:Object.entries(link.env).map(([name,value])=>({name,value}))}]:[];
+    if(b.pcUse)servers.push({name:PC,command:b.pcUse.server.command,args:b.pcUse.server.args,env:Object.entries(b.pcUse.server.env).map(([name,value])=>({name,value}))});
     const key=randomBytes(24).toString('hex'),raw=o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+(typeof o==='string'?o:JSON.stringify(o))+'\n\n')};
     // Plain chat uses the same form as every connected service.
     const send=o=>{if(!talk)return raw(o);if(o.delta)raw({choices:[{delta:{content:o.delta}}]});else if(o.think)raw({choices:[{delta:{reasoning_content:o.think}}]});else if(o.error)raw({error:{message:o.error}});else if(o.done)raw('[DONE]')};
@@ -88,8 +89,9 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     let heard=Date.now();const slow=setInterval(()=>{if(Date.now()-heard>40000&&![...run.gates.values()].some(g=>!g.value)){heard=Date.now();send({note:'Still waiting for OpenCode. If this is a free model, its limit may be used up for now.'})}},5000);slow.unref();
     const run={id:randomBytes(8).toString('hex'),chat:String(b.chat||''),mode,cwd,gates:new Map(),over:false,send};link?.gated(run);runs.set(key,run);send({run:run.id,...(b.before?{before:b.before}:{})});
     let said='',last='';const shown=new Set();
-    const end=o=>{if(run.over)return;run.over=true;link?.done();clearTimeout(timer);clearInterval(slow);for(const g of run.gates.values())g.done('no');runs.delete(key);if(o)send(o);res.end();kill(c.p)};
+    const end=o=>{if(run.over)return;b.pcUse?.flush();run.over=true;link?.done();clearTimeout(timer);clearInterval(slow);for(const g of run.gates.values())g.done('no');runs.delete(key);if(o)send(o);res.end();kill(c.p)};
     const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),36e5);timer.unref();res.once('close',()=>end());
+    if(b.pcUse){b.pcUse.onShot=shot=>send({shot});b.pcUse.onStop=()=>end({error:'You stopped PC control.'})}
     c.on.end=m=>end({error:m});
     c.on.ask=async({toolCall:t={}})=>{
       const i=t.rawInput||{};let ask;if(run.over||closedCall(String(t.kind||''),{...i,path:i.filePath??i.path},{cwd:run.cwd||''}))return false;
@@ -118,7 +120,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       else if(u.sessionUpdate==='tool_call')names.set(id,String(u.title||'').replace(/^connectors_/,''));
       if(/^tool_call/.test(u.sessionUpdate||'')){
         const i=u.rawInput||{},k=names.get(id)||'';
-        if(!shown.has(id)&&(Object.keys(i).some(x=>!['cwd','workdir'].includes(x))||['completed','failed'].includes(u.status))){shown.add(id);const f=i.filePath?path.relative(cwd,i.filePath)||i.filePath:'';send({step:{id,tool:NAME[k]||one(k).slice(0,30)||'Tool',text:one(i.command||i.pattern||i.url||f||i.path||''),...(k==='write'?{add:lines(i.content)}:k==='edit'?{add:lines(i.newString),del:lines(i.oldString)}:{})}})}
+        if(!shown.has(id)&&(Object.keys(i).some(x=>!['cwd','workdir'].includes(x))||['completed','failed'].includes(u.status))){shown.add(id);if(isPc(k)){send({step:{id,...pcStep(k,i)}});if(['completed','failed'].includes(u.status))send({stepDone:{id,ok:u.status==='completed'}});return}const f=i.filePath?path.relative(cwd,i.filePath)||i.filePath:'';send({step:{id,tool:NAME[k]||one(k).slice(0,30)||'Tool',text:one(i.command||i.pattern||i.url||f||i.path||''),...(k==='write'?{add:lines(i.content)}:k==='edit'?{add:lines(i.newString),del:lines(i.oldString)}:{})}})}
         if(['completed','failed'].includes(u.status))send({stepDone:{id,ok:u.status==='completed'}});
       }else if(u.sessionUpdate==='usage_update'&&u.used>0)send({ctx:{used:u.used,size:u.size||0}});
     };

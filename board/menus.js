@@ -130,7 +130,7 @@
       const modes=Object.fromEntries(Object.entries(window.tandemTabs.permits.modes).filter(([k])=>(k!=='off'||!x.local)&&(k!=='ask'||!x.sandbox)).map(([k,v])=>[k,v[0]]));
       h.append(pickMode(modes,x.mode,'What '+m.label+' may do',v=>window.tandemTabs.permits.set(m.id,v)));note=(x.sandbox&&x.mode==='edit'?'Edits files and runs commands inside a sandbox for the project folder':x.peeks&&x.mode==='edit'?'Edits files in the project folder. Asks before every command that can change something':window.tandemTabs.permits.modes[x.mode][1])+'. Never leaves the project folder on its own.';
     }
-    r.append(el('p','',note));return r;
+    r.append(el('p','',note));if(x.can){const c=el('button','btn pmPc','Control this PC…');c.type='button';c.onclick=()=>window.tandemTabs.permits.pc(m);r.append(c)}return r;
   }
   function kept(text,hint,off){
     const li=el('li'),b=el('button','','Remove');b.type='button';b.setAttribute('aria-label','Stop always allowing: '+text);b.onclick=async()=>{b.disabled=true;try{const d=await(await off()).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')}load()};

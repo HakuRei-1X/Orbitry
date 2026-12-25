@@ -32,6 +32,7 @@ export function stuckWatch(limit=6,window=30){
 }
 
 import {claudeLock} from './private.mjs';
+import {PC,isPc,pcStep} from './pc.mjs';
 // Local agents (model local:<id>) run Claude Code on the llama.cpp model with read-only file tools.
 const LOCAL_TOOLS='Read,Grep,Glob';
 // A team builder may also edit files, and every role may run commands. Tandem's gate decides about each of them.
@@ -123,6 +124,7 @@ export function extraSteps(provider,o){
     const parts=Array.isArray(o.message?.content)?o.message.content:[];
     if(o.type==='assistant')for(const c of parts)if(c.type==='tool_use'){
       const i=c.input||{},step={id:String(c.id),tool:String(c.name).slice(0,30),text:cut(i.file_path||i.pattern||i.path||i.command||'')};
+      if(isPc(c.name))Object.assign(step,pcStep(c.name,i));
       if(c.name==='Edit'){step.add=count(i.new_string);step.del=count(i.old_string)}
       if(c.name==='Write')step.add=count(i.content);
       out.push({step});
@@ -132,7 +134,8 @@ export function extraSteps(provider,o){
   }
   const i=o.item;if(!i||!['item.started','item.completed'].includes(o.type))return out;
   const id=String(i.id);
-  if(i.type==='mcp_tool_call')out.push({step:{id,tool:cut(String(i.tool||'Tool')).slice(0,30),text:cut(JSON.stringify(i.arguments||{}))}});
+  if(i.type==='mcp_tool_call'&&i.server===PC)out.push({step:{id,...pcStep(i.tool,i.arguments||{})}});
+  else if(i.type==='mcp_tool_call')out.push({step:{id,tool:cut(String(i.tool||'Tool')).slice(0,30),text:cut(JSON.stringify(i.arguments||{}))}});
   else if(i.type==='command_execution')out.push({step:{id,tool:'Run',text:cut(i.command)}});
   else if(i.type==='file_change')out.push({step:{id,tool:'Edit',text:cut((i.changes||[]).map(c=>c.path).join(', '))}});
   else return out;
@@ -188,10 +191,12 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const scratch=gated(b,local)&&share?scratchFor(b.chat):'';
   const links=gated(b,local)&&share&&b.mcp?b.mcp():null;
   // Codex gets connectors through a bridge. Only the names of the two variables are on its command line.
-  const link=b.provider==='codex'&&share?b.link:null;if(link)Object.assign(env,link.env);
+  const link=b.provider==='codex'&&share?b.link:null;if(link)Object.assign(env,link.env);const pc=b.pcUse;if(pc&&b.provider==='codex')Object.assign(env,pc.server.env);
   const session=resume=>keeps?{id:resume?old:randomUUID(),resume,live:!!limit||!!cap}:null;
   let keep=session(!!old),p;const args=()=>{const l=extraArgs(b.provider,b.model,local,b.role,pictures,may,capped?'low':b.effort,keep);const add=[];if(helps){const i=l.indexOf('--tools');l[i+1]+=',Agent';l.splice(i,0,...tellArgs())}if(b.provider==='claude'&&may){const i=l.indexOf('--strict-mcp-config');l.splice(i,0,...(b.more||[]).flatMap(f=>['--add-dir',f.path]),...(links?['--mcp-config',links.file]:[]))}
-    if(b.provider==='codex'){const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000');if(link)add.push('-c','mcp_servers.connectors='+toml({command:link.command,args:link.args,env_vars:Object.keys(link.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:3600}))}l.splice(l.lastIndexOf('-m'),0,...add);return l};
+    // The user said yes to PC control for this message, so its steps do not ask one by one.
+    if(pc&&b.provider==='claude'){const c=JSON.stringify({mcpServers:{[PC]:pc.server}}),i=l.indexOf('--mcp-config');if(i<0)l.splice(l.indexOf('--strict-mcp-config'),0,'--mcp-config',c);else l.splice(i+2,0,c);const w=l.indexOf('--allowedTools');if(w<0)l.splice(l.indexOf('--strict-mcp-config'),0,'--allowedTools','mcp__'+PC);else l.splice(w+1,1,l[w+1]+',mcp__'+PC)}
+    if(b.provider==='codex'){const w=(b.more||[]).filter(f=>f.edit).map(f=>f.path);if(w.length)add.push('-c','sandbox_workspace_write.writable_roots='+JSON.stringify(w));if(+b.fresh>=1000)add.push('-c','model_auto_compact_token_limit='+Math.round(+b.fresh));if(b.trim)add.push('-c','tool_output_token_limit=5000');if(link)add.push('-c','mcp_servers.connectors='+toml({command:link.command,args:link.args,env_vars:Object.keys(link.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:3600}));if(pc)add.push('-c','mcp_servers.'+PC+'='+toml({command:pc.server.command,args:pc.server.args,env_vars:Object.keys(pc.server.env),default_tools_approval_mode:'approve',startup_timeout_sec:30,tool_timeout_sec:300}))}l.splice(l.lastIndexOf('-m'),0,...add);return l};
   // Subagents run on the model you picked, never on a costlier one it chooses by itself.
   const begin=()=>spawn(exe,args(),{cwd,env:{...env,...shellEnv,...(scratch?{TEMP:scratch,TMP:scratch,TMPDIR:scratch,CLAUDE_CODE_TMPDIR:scratch}:{}),...(capped?{MAX_THINKING_TOKENS:'0'}:{}),...(helps?{CLAUDE_CODE_SUBAGENT_MODEL:b.model}:{})},windowsHide:true});
   try{p=begin()}catch{return json({error:'Could not start '+b.provider+'.'},500)}
@@ -206,7 +211,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const stopSub=id=>{const t=tasks.get(id);if(!t||!p.stdin.writable)return false;p.stdin.write(JSON.stringify({type:'control_request',request_id:'sub'+(++asked),request:{subtype:'stop_task',task_id:t.id}})+'\n');return true};
   const subs=helps?createSubs(run.name,v=>{share.helper(v,()=>stopSub(v.id.slice(4)));send({sub:v})}):null;
   const over=()=>{run.over=true;links?.done();link?.done();subs?.endAll('stopped');for(const g of run.gates.values())g.done('no');share?.runs.delete(token)};
-  const finish=o=>{if(done)return;done=true;over();send(o);res.end()};
+  const finish=o=>{if(done)return;pc?.flush();done=true;over();send(o);res.end()};
   async function permit(o){
     const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);
     const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Tandem.'};
@@ -225,7 +230,8 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   }
   const stop=()=>{if(p.exitCode===null)kill(p)},stuck=stuckWatch(),failing=failWatch();
   res.once('close',()=>{over();if(!done)stop()});
-  const mins=asks||link?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
+  if(pc){pc.onShot=shot=>send({shot});pc.onStop=()=>{stop();finish({error:'You stopped PC control.'})}}
+  const mins=asks||link||pc?60:mayOf(b,local)==='edit'||b.role?20:local?10:5;
   const timer=setTimeout(()=>{stop();finish({error:'No answer within '+mins+' minutes.'})},mins*60000);
   const listen=()=>{
   const live=asks||!!meter||!!cap&&!!keep;let steps=0,making='',beat=0;const q=p;hold=holdOpen(()=>q.stdin.end());

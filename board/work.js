@@ -200,6 +200,12 @@
 
   localStorage.removeItem('tandemPet');
 
+  // ---------- PC control, for any model in this chat ----------
+  function control(t){
+    const l=K().members(t),go=m=>T().permits.pc(m);if(!l.length)return toast('Choose a model first.');if(l.length===1)return go(l[0]);
+    const s=dialog('Control this PC');s.append(el('p','plNote','Choose who may use your mouse and keyboard for your next message.'));const b=el('div','plBar');b.style.flexWrap='wrap';for(const m of l)b.append(btn(m.label,()=>{shut(s);go(m)}));s.append(b);
+  }
+
   // ---------- a chat in its own small window ----------
   const pop={id:'',on:false,at:0,sig:''};let line=null;
   const popSay=o=>line?.postMessage({from:'main',...o}),popSend=()=>{
@@ -214,7 +220,7 @@
   }
 
   P.items0.push(['pop','Small window','this chat, on top of other apps',t=>popout(t),'This chat'],['term','Terminal','PowerShell in this project',t=>terminal(t),'This project'],['files','Files','look at and change files',()=>edit(),'This project'],['review','Review my changes','findings with a Fix button',review,'This project'],['copies','Separate copies','try something without risk',copies,'This project'],['pr','Pull request','make one, see its checks',pr,'This project'],
-    ['picture','Make a picture','with a connected AI',picture,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings']);
+    ['picture','Make a picture','with a connected AI',picture,'Write and send'],['control','Control this PC','a model uses your mouse and keyboard',control,'Write and send'],['folders','More folders','models here may use them too',folders,'This project'],['agentsmd','Instructions','CLAUDE.md and AGENTS.md',rules,'This project'],['mcp','Connectors','MCP tools for every model',connectors,'Settings']);
   window.tandemKeys?.add(['term','Open or hide the terminal','Ctrl+`',()=>terminal()],['files','Files of this project','Ctrl+Shift+P',()=>edit()],['pop','This chat in a small window','Ctrl+Alt+O',()=>popout()],['talk','Speak instead of typing','Ctrl+Shift+H',dictate]);
   window.tandemWork={popout,terminal,edit,branch,review,folders,rules,copies,pr,connectors,picture,read,term};
 })();

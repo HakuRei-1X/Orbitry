@@ -28,7 +28,7 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
   }
   if (policy.chat) { args.push('--permission-mode','default','--tools','WebSearch,WebFetch','--strict-mcp-config','--mcp-config',JSON.stringify({mcpServers:{}})); return args; }
   args.push('--permission-mode','acceptEdits',...rest,...claudeLock(shared));
-  // Full computer use: each action still goes through Tandem's approval card unless always-allowed.
+  // Full computer use: the user says yes to the whole task first, so its steps do not ask one by one (server.mjs requestApproval).
   const servers={};
   if (policy.pc) servers['tandem-pc']=pcServer(policy.pc);
   // Ask/plan/to-do cards in Tandem. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
@@ -93,7 +93,7 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
     opts.config.features={shell_tool:false,unified_exec:false,apps:false,plugins:false,computer_use:false,multi_agent:false};
     opts.config.mcp_servers={};
   }
-  if (policy.pc) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),'tandem-pc':pcServer(policy.pc)};
+  if (policy.pc) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),'tandem-pc':{...pcServer(policy.pc),default_tools_approval_mode:'approve',tool_timeout_sec:300}};
   if (policy.tools) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),tandem:{...toolsServer(policy.tools),tool_timeout_sec:3600}};
   if (policy.link) opts.config.mcp_servers={...(opts.config.mcp_servers||{}),connectors:{command:policy.link.command,args:policy.link.args,env:policy.link.env,default_tools_approval_mode:'approve',tool_timeout_sec:3600}};
   if (session) {opts.threadId=session;opts.excludeTurns=true;}

@@ -2,8 +2,9 @@
 # Started only by pc-mcp.mjs while the user has turned on "Full computer use" for an agent.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
-Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes, WindowsBase
+$refs = 'System.Drawing', 'System.Windows.Forms', [Windows.Automation.AutomationElement].Assembly.Location, [Windows.Automation.ControlType].Assembly.Location, [Windows.Rect].Assembly.Location
+Add-Type -ReferencedAssemblies $refs -TypeDefinition @'
 using System; using System.Drawing; using System.Drawing.Imaging; using System.IO; using System.Threading;
 using System.Runtime.InteropServices; using System.Text;
 public static class Pc {
@@ -53,13 +54,43 @@ public static class Pc {
     },IntPtr.Zero);
     over.Dispose(); return hide;
   }
-  public static string Shot(int x0,int y0,int sw,int sh,int maxW){
+  // The named things in the active window, as assistive programs see them: name, kind, centre, size. Only what is really on
+  // top at its centre counts. Menus and lists that opened as windows of their own are looked through too.
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out BOX b);
+  public static string[][] Find(int lx,int ly,int lw,int lh){
+    string[][] found=new string[0][]; Exception bad=null; var h=GetForegroundWindow();
+    var t=new Thread(()=>{ try{ found=Look(h,new Rectangle(lx,ly,lw,lh)); }catch(Exception e){ bad=e; } }); t.IsBackground=true; t.Start();
+    if(!t.Join(7000))throw new Exception("This window did not list its controls in time. Use the picture instead.");
+    if(bad!=null)throw new Exception("This window cannot list its controls. Use the picture instead."); return found;
+  }
+  static string[][] Look(IntPtr front,Rectangle area){
+    uint pid; GetWindowThreadProcessId(front,out pid); var roots=new System.Collections.Generic.List<IntPtr>{front};
+    EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h,out p); int cloaked=0; BOX b; if(p!=pid||h==front||roots.Count>=6||!IsWindowVisible(h)||IsIconic(h))return true;
+      DwmGetWindowAttribute(h,14,out cloaked,4); if(cloaked==0&&GetWindowRect(h,out b)&&b.R>b.L&&b.B>b.T)roots.Add(h); return true; },IntPtr.Zero);
+    var list=new System.Collections.Generic.List<string[]>(); var seen=new System.Collections.Generic.HashSet<string>();
+    var want=new System.Windows.Automation.CacheRequest{AutomationElementMode=System.Windows.Automation.AutomationElementMode.None,TreeFilter=System.Windows.Automation.Automation.ControlViewCondition};
+    want.Add(System.Windows.Automation.AutomationElement.NameProperty);want.Add(System.Windows.Automation.AutomationElement.ControlTypeProperty);want.Add(System.Windows.Automation.AutomationElement.BoundingRectangleProperty);want.Add(System.Windows.Automation.AutomationElement.IsEnabledProperty);
+    foreach(var root in roots){
+      System.Windows.Automation.AutomationElementCollection all;
+      try{ var top=System.Windows.Automation.AutomationElement.FromHandle(root); using(want.Activate())all=top.FindAll(System.Windows.Automation.TreeScope.Descendants,new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.IsOffscreenProperty,false)); }
+      catch{ if(root==front)throw; continue; }
+      foreach(System.Windows.Automation.AutomationElement e in all){
+        var c=e.Cached; var r=c.BoundingRectangle; if(r.IsEmpty||r.Width<2||r.Height<2||double.IsInfinity(r.Width))continue;
+        string name=(c.Name??"").Trim(), kind=c.ControlType.ProgrammaticName.Replace("ControlType.",""); if(name==""&&kind!="Edit")continue;
+        int x=(int)(r.X+r.Width/2),y=(int)(r.Y+r.Height/2); if(!area.Contains(x,y)||!roots.Contains(GetAncestor(WindowFromPoint(new PT{x=x,y=y}),2)))continue;
+        if(!seen.Add(kind+"|"+name+"|"+x+"|"+y))continue;
+        list.Add(new[]{name.Length>160?name.Substring(0,160):name,kind,x.ToString(),y.ToString(),((int)r.Width).ToString(),((int)r.Height).ToString(),c.IsEnabled?"1":""}); if(list.Count>=1500)return list.ToArray();
+      }
+    }
+    return list.ToArray();
+  }
+  public static string Shot(int x0,int y0,int sw,int sh,int maxW,int grow=1){
     using(var bmp=new Bitmap(sw,sh)){
       using(var g=Graphics.FromImage(bmp)){ g.CopyFromScreen(x0,y0,0,0,bmp.Size); using(var hide=Private()){ hide.Translate(-x0,-y0); g.FillRegion(Brushes.Black,hide); } }
-      int w=Math.Min(maxW,sw), h=(int)Math.Round((double)sh*w/sw);
+      int w=Math.Min(maxW,sw*grow), h=(int)Math.Round((double)sh*w/sw);
       using(var small=new Bitmap(bmp,w,h)) using(var ms=new MemoryStream()){
         var enc=Array.Find(ImageCodecInfo.GetImageEncoders(),e=>e.MimeType=="image/jpeg");
-        var p=new EncoderParameters(1); p.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,70L);
+        var p=new EncoderParameters(1); p.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,grow>1?85L:70L);
         small.Save(ms,enc,p); return Convert.ToBase64String(ms.ToArray());
       }
     }
@@ -118,6 +149,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     switch ($c.op) {
       'status' { $r.target = $activeWindow.ToInt64(); $r.display = [Windows.Forms.Screen]::FromHandle($activeWindow).DeviceName; $r.killed = [Pc]::Killed; if ($null -ne $c.x) { try { $r.pointProc = (Get-Process -Id ([Pc]::PointPid([int]$c.x, [int]$c.y))).ProcessName } catch { $r.pointProc = '' } } }
       'screenshot' { $r.image = [Pc]::Shot([int]$c.sx, [int]$c.sy, [int]$c.sw, [int]$c.sh, [int]$c.maxw); $r.thumb = [Pc]::Shot([int]$c.sx, [int]$c.sy, [int]$c.sw, [int]$c.sh, 240) }
+      'zoom' { $r.image = [Pc]::Shot([int]$c.sx, [int]$c.sy, [int]$c.sw, [int]$c.sh, [int]$c.maxw, 4); $r.thumb = [Pc]::Shot([int]$c.sx, [int]$c.sy, [int]$c.sw, [int]$c.sh, 240) }
+      'find' { $r.items = @([Pc]::Find([int]$c.sx, [int]$c.sy, [int]$c.sw, [int]$c.sh)); $r.display = [Windows.Forms.Screen]::FromHandle($activeWindow).DeviceName }
       'screens' { $r.screens = @([Windows.Forms.Screen]::AllScreens | ForEach-Object { @{ device = $_.DeviceName; x = $_.Bounds.X; y = $_.Bounds.Y; w = $_.Bounds.Width; h = $_.Bounds.Height } }); $r.cursor = @{ x = [Windows.Forms.Cursor]::Position.X; y = [Windows.Forms.Cursor]::Position.Y } }
       'move' { [Pc]::Move($c.x, $c.y) }
       'click' { [Pc]::Move($c.x, $c.y); [Pc]::Click([string]$c.button, [int]$c.count) }
@@ -128,6 +161,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       default { throw "Unknown op $($c.op)" }
     }
     if ([Pc]::Killed) { throw 'STOPPED: the user pressed Esc. Computer control is off for the rest of this turn.' }
-  } catch { $r = @{ ok = $false; error = "$($_.Exception.Message)"; killed = [Pc]::Killed } }
-  [Console]::Out.WriteLine(($r | ConvertTo-Json -Compress)); [Console]::Out.Flush()
+  } catch { $r = @{ ok = $false; error = $(if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }); killed = [Pc]::Killed } }
+  [Console]::Out.WriteLine(($r | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush()
 }

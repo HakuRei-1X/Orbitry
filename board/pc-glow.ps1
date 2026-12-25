@@ -1,5 +1,5 @@
 # The four thin edge windows and pointer pass input through. Only the command bar accepts clicks.
-param([string]$Rgb='161,180,203',[int]$ParentPid=0,[string]$Agent='agent',[string]$StopFile='',[string]$AllowFile='')
+param([string]$Rgb='161,180,203',[int]$ParentPid=0,[string]$Agent='agent',[string]$StopFile='',[string]$AllowFile='',[string]$Name='')
 $ErrorActionPreference='Stop'
 if (!$AllowFile) { $AllowFile=Join-Path $PSScriptRoot "pc-screens-$Agent.txt" }
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Xaml,System.Windows.Forms,System.Drawing
@@ -41,9 +41,9 @@ public class ComputerGlow {
   Border tag;
   int lastX,lastY;
 
-  public ComputerGlow(string id,string rgb,string stop,string allow){
+  public ComputerGlow(string id,string rgb,string stop,string allow,string shown){
     agent=id; stopFile=stop; allowFile=allow;
-    name=id=="claude"?"Claude":id=="codex"?"Codex":"Agent";
+    name=shown!=""?shown:id=="claude"?"Claude":id=="codex"?"Codex":"Agent";
     SetAccent(rgb);
     try{allowed=File.ReadAllText(allow).Trim();}catch{allowed="all";}
     if(allowed=="")allowed="all";
@@ -316,6 +316,6 @@ public class ComputerGlow {
   }
 }
 '@
-$glow=[ComputerGlow]::new($Agent,$Rgb,$StopFile,$AllowFile)
+$glow=[ComputerGlow]::new($Agent,$Rgb,$StopFile,$AllowFile,$Name)
 $glow.Run($ParentPid)
 
