@@ -7,9 +7,9 @@
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const btn=(text,fn,cls)=>{const b=el('button',cls,text);b.type='button';b.onclick=async()=>{if(dlg.dataset.busy)return;dlg.dataset.busy='1';try{await fn()}finally{delete dlg.dataset.busy}};return b};
   const when=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':new Date(t).toLocaleDateString()};
-  // The header button: "Versions", or how much is not saved yet.
+  // The header button: "Versions", with how much is not saved yet.
   function label(b,cwd){
-    const s=known.get(cwd);b.hidden=!cwd;b.textContent=!s?.repo?'Versions':s.dirty?s.dirty+' unsaved':'Saved';
+    const s=known.get(cwd);b.hidden=!cwd;b.textContent=!s?.repo?'Versions':'Versions · '+(s.dirty?s.dirty+' unsaved':'saved');
     b.title=!s?.repo?'Save versions of this project, go back to one, or fork it':s.dirty?s.dirty+(s.dirty===1?' file':' files')+' changed since the last version':'Everything is saved in versions';b.classList.toggle('open',!!s?.dirty);
   }
   async function refresh(b,cwd,force){

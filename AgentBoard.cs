@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Orbitry")]
 [assembly:System.Reflection.AssemblyProduct("Orbitry")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.1.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -487,7 +487,7 @@ static class Program {
       var psi = new ProcessStartInfo(File.Exists(Path.Combine(root,"node.exe"))?Path.Combine(root,"node.exe"):"node.exe", "\"" + Path.Combine(root, "board", "server.mjs") + "\" --x " + b.X + " --y " + b.Y + " --w " + b.Width + " --h " + b.Height + " --host") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
       psi.EnvironmentVariables["ORBITRY_SESSION"]=Api.Session; psi.EnvironmentVariables.Remove("NODE_OPTIONS"); psi.EnvironmentVariables.Remove("CLAUDECODE");
       psi.EnvironmentVariables.Remove("ORBITRY_PORT");
-      try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start the board server with Node.js:\n" + ex.Message); return; }
+      try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start Orbitry with Node.js:\n" + ex.Message); return; }
       for (int i = 0; i < 40 && Api.Get("/ping", 500) == null; i++) Thread.Sleep(250);
       if(Api.Get("/mini",4000)==null){Notice.Tell("Orbitry could not confirm its private server session. Reopen Orbitry.");return;}
       psi.Arguments += " --no-window"; backend = psi;

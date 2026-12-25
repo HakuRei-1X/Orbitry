@@ -298,7 +298,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
       const missing=[];
       if(!installedEngines().length)missing.push('an inference engine');
       if(!existsSync(weightsPath(spec)))missing.push(spec.id);
-      if(missing.length)return json({error:'Open Local > Hardware & downloads and install '+missing.join(' and ')+'.'},409);
+      if(missing.length)return json({error:'Open Local models, Hardware & downloads, and install '+missing.join(' and ')+'.'},409);
       if(!starting.has(spec.id))starting.set(spec.id,startModel(spec).finally(()=>starting.delete(spec.id)));
       try{await starting.get(spec.id)}
       catch(e){return json({error:spec.id+' failed to start. '+e.message+' Check the engine in Hardware & downloads or try CPU only.'},502)}

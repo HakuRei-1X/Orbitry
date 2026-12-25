@@ -850,7 +850,7 @@
   };
   const panel=document.createElement('dialog');
   panel.id='localChat';panel.setAttribute('aria-label','Local models');
-  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context budget (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div></details><div class="lcRow"><label>Model ID · Auto-filled by Find models. Enter it only if discovery fails.<input data-id placeholder="Choose or type the exact model ID"></label><select aria-label="Detected models" data-list><option>Detected models</option></select></div><div data-state role="status"></div>';
+  panel.innerHTML='<header><strong>Local models</strong><button data-close>Close</button></header><details open><summary>Connection</summary><p>Choose Qwen or Hermes to run it on this PC. For other models, enter your local OpenAI-compatible server address.</p><div class="lcRow"><label>Server address<input type="url" data-base placeholder="localhost:port"></label><label>API key (optional)<input data-key type="password" autocomplete="off"></label><button data-find>Connect</button></div><div class="lcOptions"><label>Context budget (match server)<select data-context><option value="4096">4K</option><option value="8192" selected>8K</option><option value="16384">16K</option><option value="32768">32K</option></select></label><label>Local tools<select data-tools><option value="off">Off</option><option value="on">On - math, units, time, text, CPU, RAM</option></select></label></div></details><div class="lcRow"><label>Model ID · Filled in when you press Connect. Type it yourself only if nothing is found.<input data-id placeholder="Choose or type the exact model ID"></label><select aria-label="Detected models" data-list><option>Detected models</option></select></div><div data-state role="status"></div>';
   document.body.append(panel);
   const get=s=>panel.querySelector(s),base=get('[data-base]'),model=get('[data-id]'),list=get('[data-list]'),status=get('[data-state]'),find=get('[data-find]');
   base.value=localStorage.lcBase??'http://127.0.0.1:1234/v1';model.value=localStorage.lcModel||'';
@@ -1174,7 +1174,7 @@
     if(what==='setup'&&!setup.hidden){get('details').open=false;setup.open=true;setup.querySelector('summary').focus()}
   };
   panel.classList.add('connectionOnly');
-  $('header strong',panel).textContent='Local settings';
+  $('header strong',panel).textContent='Local models';
   budget.addEventListener('change',changed);
   const agent=document.createElement('dialog');
   agent.id='localAgent';agent.setAttribute('aria-label','Local agent');

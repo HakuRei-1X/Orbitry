@@ -180,6 +180,40 @@
     async function play(b,reel){if(reel.firstChild){clearInterval(reel.t);return reel.replaceChildren()}const r=await call({action:'film',id:film,bug:b.id});if(r.error)return toast(r.error);const im=el('img'),cap=el('p','plNote');im.alt='Recording of the bug';let n=0;const next=()=>{const x=r.frames[n%r.frames.length];im.src='data:image/jpeg;base64,'+x.src;cap.textContent=(n%r.frames.length+1)+' of '+r.frames.length+': '+x.say;n++};next();reel.replaceChildren(im,cap);reel.t=setInterval(()=>{if(!reel.isConnected)return clearInterval(reel.t);next()},900)}
   }
 
+  // ---------- the Commands, Diff and Checks tabs show the open chat, whichever model works in it ----------
+  // Codex and Claude as agents keep their commands and notes with their own session, so those are added when one is in the chat.
+  const pane=k=>{const p=document.getElementById('pane-'+k);return p?.classList.contains('on')&&p.getClientRects().length?p:null},agents=t=>new Set(K().members(t).filter(m=>m.kind==='agent').map(m=>m.provider)),opened=new Set();let only='',seen={},asked=0;
+  const stepState=(m,s)=>s.ok===undefined?(m.streaming?'running':'ended'):s.ok===false?'error':'ok';
+  function cmds(t){
+    const box=document.getElementById('cmdlist'),bar=document.querySelector('#pane-cmds .filters'),has=agents(t),from=t.msgs[0]?.time||0,list=[];
+    for(const m of t.msgs)if(m.steps?.length&&m.who!=='you')list.push({by:m.label||'Model',time:m.time,m,steps:m.steps});
+    if(has.size)for(const c of S.hist.commands){if(!has.has(c.agent)||!from||c.start<from)continue;const g=list.find(g=>g.key===c.agent+c.turn);if(g)g.calls.push(c);else list.push({key:c.agent+c.turn,by:c.agent==='codex'?'Codex':'Claude',time:c.start,calls:[c]})}
+    list.sort((a,b)=>a.time-b.time);const names=[...new Set(list.map(g=>g.by))];if(!names.includes(only))only='';
+    const show=list.filter(g=>!only||g.by===only).slice(-60),sig=t.id+'|'+only+'|'+names.join()+'|'+show.map(g=>g.time+':'+(g.steps?g.steps.map(s=>s.text+stepState(g.m,s)+(s.diff||'').length).join():g.calls.map(c=>c.id+c.status).join())).join(';');if(seen.cmds===sig)return;seen.cmds=sig;
+    const stick=nearBottom(box.parentNode);
+    bar.replaceChildren(...['',...names].map(n=>{const b=btn(n||'All',()=>{only=n;cmds(t)},'chipf'+(n===only?' on':''));return b}));
+    const open=new Set([...box.querySelectorAll('details[open][data-cmd]')].map(n=>n.dataset.cmd));
+    box.innerHTML=show.length?show.map(g=>{const l=g.steps||g.calls,st=g.steps?l.map(s=>stepState(g.m,s)):l.map(c=>c.status),run=st.filter(s=>s==='running').length,fail=st.filter(s=>s==='error').length;
+      return '<div class="group"><div class="ghead"><b>'+esc(g.by)+'</b>· '+hhmm(g.time)+' · '+l.length+(l.length===1?' step':' steps')+(run?' · <span style="color:var(--amber)">'+run+' running</span>':'')+(fail?'<span class="fail">'+fail+' failed</span>':'')+'</div>'+(g.steps?l.map((s,i)=>{const id=g.m.id+'|'+(s.id||i),text=String(s.text||''),more=(s.add||s.del)?'+'+(s.add||0)+' −'+(s.del||0):'';
+        return '<details class="activity asideCall '+st[i]+'" data-step="'+esc(id)+'"'+(opened.has(id)?' open':'')+'><summary title="'+esc(text)+'">'+statusIcon(st[i])+'<span class="brief">'+esc((s.tool||'Tool')+' '+oneLine(text,300))+'</span><span class="elapsed">'+more+'</span><span class="arrow">›</span></summary><div class="callDetail"><pre class="rawCall">'+esc(text)+'</pre>'+(s.diff?'<pre class="callOutput">'+esc(String(s.diff).slice(0,20000))+'</pre>':'')+'</div></details>'}).join(''):l.map(c=>toolHtml(c,true,open.has(String(c.id)))).join(''))+'</div>'}).join(''):'<div class="empty">Nothing yet. What the models in this chat run, read and change shows up here.</div>';
+    box.querySelectorAll('[data-step]').forEach(d=>d.ontoggle=()=>d.open?opened.add(d.dataset.step):opened.delete(d.dataset.step));if(stick)box.parentNode.scrollTop=box.parentNode.scrollHeight;
+  }
+  // From before the first edit in this chat until after the last one.
+  async function diffs(t){
+    const l=t.msgs.filter(m=>m.before&&m.files?.length&&!m.undone&&!m.streaming),last=l.at(-1),mine=last?l.filter(m=>m.cwd===last.cwd):[],old=!last&&agents(t).size?S.files.diff||'':'',sig=t.id+'|'+(last?mine[0].before+last.after:old.length);if(seen.diff===sig)return;seen.diff=sig;
+    if(!last){drawFiles('diff',old);if(!old)document.getElementById('diff').innerHTML='<div class="empty">No file changes in this chat yet.</div>';return}
+    const me=++asked,ask=before=>call({action:'changes',cwd:last.cwd,before,...(last.after?{after:last.after}:{})},'/team');let d=await ask(mine[0].before);if((d.error||typeof d.patch!=='string')&&mine.length>1)d=await ask(last.before);if(me!==asked)return;
+    if(typeof d.patch==='string'&&d.patch)drawFiles('diff',d.patch+(d.trimmed?'\n(The rest is left out.)':''));else{if(d.error)seen.diff='';document.getElementById('diff').innerHTML='<div class="empty">'+esc(d.error||'The files are back to how they were before this chat.')+'</div>'}
+  }
+  function checks(t){
+    const box=document.getElementById('checks'),l=t.msgs.filter(m=>m.proof&&!m.streaming).slice(-20).reverse(),busy=K().runs.has(t.id),old=agents(t).size?S.files.checks||'':'',sig=t.id+'|'+busy+'|'+old.length+'|'+l.map(m=>m.id+m.proof.at).join();if(seen.checks===sig)return;seen.checks=sig;box.replaceChildren();
+    for(const m of l){const g=el('div','group');g.append(el('div','ghead',(m.label||'Model')+' · '+hhmm(m.proof.at||m.time)),proofCard(t,m,busy));box.append(g)}
+    if(old)box.append(el('div','',old));if(!l.length&&!old)box.append(el('div','empty','No checks in this chat yet. When a model finishes a page or runs the tests, the result shows here.'));
+    if(t.cwd)box.append(btn('Test before done',()=>window.orbitryDaily?.places().find(x=>x.n==='Test before done')?.f(),'btn'));
+  }
+  const paintTab=()=>{const t=cur();if(!t||document.hidden)return;if(pane('cmds'))cmds(t);else if(pane('diff'))diffs(t);else if(pane('checks'))checks(t)};
+  window.orbitrySide=()=>paintTab();setInterval(paintTab,800);document.getElementById('logDock').addEventListener('click',e=>{if(e.target.closest('.tab')){seen={};setTimeout(paintTab)}});
+
   Object.assign(P,{map:mapFor,lab:{arena,show,saver,savedBy,builder,map,hunter}});
   P.top.push(['arena','Arena','several models, same job, you pick',arena],['build','App builder','click a part and change it',t=>builder(t)],['hunt','Bug Hunter','tries to break your page',hunter],['map','Project map','what is where and what uses it',map],['saver2','Saver','local model first, stronger one when stuck',saver]);
 })();

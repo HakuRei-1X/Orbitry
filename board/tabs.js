@@ -139,7 +139,7 @@
           const items=all.filter(c=>c.group===g),n=SHOW[g]&&!M.more.has(g)?SHOW[g]:items.length;
           list.push(...items.slice(0,n));
           if(items.length>n)list.push({more:g,group:g,label:'More '+g+' models ('+(items.length-n)+')'});
-          if(g==='Local chat'&&!items.length)list.push({wait:true,group:g,label:M.finding?'Finding local models…':'No local models found. Turn on the engine in Local models.'});
+          if(g==='Local chat'&&!items.length)list.push({wait:true,group:g,label:M.finding?'Finding local models…':'No local models found. Install or connect one in Local models, at the bottom left.'});
         }
       }
     }
