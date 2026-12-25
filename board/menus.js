@@ -103,7 +103,7 @@
 (()=>{
   const box=$('#pane-perms');if(!box)return;
   let rules={},commands=[],every=false,trim=true,inChat=false,last='',chat='',view='chat';const more=new Set();
-  const AG={ask:'Asks first',auto:'Works by itself',full:'Full access, one message',chat:'Chat only'},
+  const AG={chat:'Chat only',ask:'Asks first',auto:'Can work',full:'Full access, one message'},
     WHAT={ask:'Edits the project. Asks before commands and web search.',auto:'Edits the project and uses the web. Asks when it needs more.',full:'Files, programs and the internet, also outside the project. Goes back after one message.',chat:'Only talks. No files and no commands.'};
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
   const say=id=>id==='all-commands'?['Every command','Risky ones, such as deleting or pushing, still ask']:id.startsWith('tool:')?['The '+id.slice(5)+' tool','']:id.startsWith('dir:edit|')?['Edit files in '+id.slice(9),'Outside the project']:id.startsWith('exact:')?[id.slice(6),'Only exactly this']:[id,''];
@@ -117,24 +117,28 @@
     for(const [v,l] of Object.entries(modes)){const o=el('option','',l);o.value=v;o.selected=v===now;s.append(o)}
     s.onchange=()=>set(s.value);return s;
   }
+  // One line in a model's box: what it is about on the left, the control on the right.
+  function part(name,control,note){const r=el('div','pmPart'),h=el('div','pmLine');h.append(el('span','',name),control);r.append(h);if(note)r.append(el('p','',note));return r}
+  const pcPart=go=>{const c=el('button','btn pmPc','Allow once…');c.type='button';c.setAttribute('aria-label','Control this PC: allow once');c.title='Its screen, mouse and keyboard, for your next message only';c.onclick=e=>{e.stopPropagation();go(c)};return part('Control this PC',c)};
   function row(x){
     const {m}=x,r=el('div','pmRow'),h=el('div','pmHead'),b=el('span','pmWho');b.innerHTML=x.badge;b.append(el('b','',m.label));if(x.role)b.append(el('small','',x.role));h.append(b);r.append(h);r.dataset.id=m.id;
     let note='';
     if(m.kind==='agent'&&S.agents[m.provider]){
       const a=S.agents[m.provider],now=a.chatOnly?'chat':a.permission||'auto';
-      h.append(pickMode(AG,now,'What '+m.label+' may do',async v=>{if(!await setPermission(m.provider,v))last='';paint(true)}));
-      note=WHAT[now]+(a.busy?' A change counts from the next message.':'')+' Same in every chat.';
-      const c=el('button','btn pmPc','Computer use…');c.type='button';c.onclick=e=>{e.stopPropagation();permissionMenu(m.provider,c,true)};
-      const f=el('div','pmFoot');f.append(el('p','',note),c);r.append(f);return r;
+      const s=pickMode(AG,now,'What '+m.label+' may do',async v=>{if(!await setPermission(m.provider,v))last='';paint(true)});
+      note=WHAT[now]+(a.busy?' A change counts from the next message.':'')+' Same in every chat.';if(!window.tandemTabs.cwd&&now!=='chat')note='Works in an empty folder, because this chat has none. Same in every chat.';
+      r.append(part('Files and commands',s,note),pcPart(c=>permissionMenu(m.provider,c,true)));return r;
     }
-    if(window.tandemTabs.permits.team&&x.role){note=x.looks?'Only reads files in the project folder, whatever its role is.':'Its role decides: workers and roles that may change files edit the project, the others read and run commands with your OK.';h.append(pickMode({role:'By its role',read:'Look only'},x.looks?'read':'role','What '+m.label+' may do in this team',v=>window.tandemTabs.permits.set(m.id,v==='read'?'read':'')))}
+    let c=el('span','pmOff','Chat only');
+    if(x.can&&x.ready&&!window.tandemTabs.cwd)note='Needs a project folder first.';
+    else if(window.tandemTabs.permits.team&&x.role){note=x.looks?'Only reads files in the project folder, whatever its role is.':'Its role decides: workers and roles that may change files edit the project, the others read and run commands with your OK.';c=(pickMode({role:'By its role',read:'Look only'},x.looks?'read':'role','What '+m.label+' may do in this team',v=>window.tandemTabs.permits.set(m.id,v==='read'?'read':'')))}
     else if(!x.can)note='Only talks here. In a team it can work on files.';
-    else if(!x.ready){note='Needs the tools add-on before it can use files or commands.';const c=el('button','btn','Set it up');c.type='button';c.onclick=()=>window.showWelcome();h.append(c)}
+    else if(!x.ready){note='Needs the tools add-on before it can use files or commands.';c=el('button','btn','Set it up');c.type='button';c.onclick=()=>window.showWelcome()}
     else{
       const modes=Object.fromEntries(Object.entries(window.tandemTabs.permits.modes).filter(([k])=>(k!=='off'||!x.local)&&(k!=='ask'||!x.sandbox)).map(([k,v])=>[k,v[0]]));
-      h.append(pickMode(modes,x.mode,'What '+m.label+' may do',v=>window.tandemTabs.permits.set(m.id,v)));note=(x.sandbox&&x.mode==='edit'?'Edits files and runs commands inside a sandbox for the project folder':x.peeks&&x.mode==='edit'?'Edits files in the project folder. Asks before every command that can change something':window.tandemTabs.permits.modes[x.mode][1])+'.';
+      c=(pickMode(modes,x.mode,'What '+m.label+' may do',v=>window.tandemTabs.permits.set(m.id,v)));note=(x.sandbox&&x.mode==='edit'?'Edits files and runs commands inside a sandbox for the project folder':x.peeks&&x.mode==='edit'?'Edits files in the project folder. Asks before every command that can change something':window.tandemTabs.permits.modes[x.mode][1])+'.';
     }
-    const f=el('div','pmFoot');f.append(el('p','',note));if(x.can){const c=el('button','btn pmPc','Control this PC…');c.type='button';c.onclick=()=>window.tandemTabs.permits.pc(m);f.append(c)}r.append(f);return r;
+    r.append(part('Files and commands',c,note));if(x.can)r.append(pcPart(()=>window.tandemTabs.permits.pc(m)));return r;
   }
   // One setting: its name and a short line on the left, the control on the right. "More" opens the rest.
   function setting(name,short,full,control){
@@ -151,26 +155,27 @@
   function paint(force){
     if(tab!=='perms'||!window.tandemTabs)return;const P=window.tandemTabs.permits;
     if(P.chat!==chat){load();return}
-    const list=P.list(),sig=JSON.stringify([view,trim,localStorage.tandemSubagents,list.map(x=>[x.m.id,x.m.label,x.role,x.mode]),P.team,P.ready,rules,commands,every,inChat,['codex','claude'].map(k=>[S.agents[k]?.permission,S.agents[k]?.chatOnly,S.agents[k]?.busy,S.agents[k]?.sessionEvery])]);
+    const list=P.list(),sig=JSON.stringify([view,window.tandemTabs.cwd||'',localStorage.tandemFresh,localStorage.tandemLimit,localStorage.tandemThink,trim,localStorage.tandemSubagents,list.map(x=>[x.m.id,x.m.label,x.role,x.mode]),P.team,P.ready,rules,commands,every,inChat,['codex','claude'].map(k=>[S.agents[k]?.permission,S.agents[k]?.chatOnly,S.agents[k]?.busy,S.agents[k]?.sessionEvery])]);
     if(sig===last&&box.firstChild)return;if(!force&&box.contains(document.activeElement)&&document.activeElement.matches('select[aria-expanded=true]'))return;last=sig;
     const same=box.dataset.view===view,top=box.scrollTop,total=commands.length+Object.values(rules).reduce((n,l)=>n+(l?.length||0),0),out=[];
     const nav=el('div','pmNav');nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Permissions');
-    for(const [k,l] of [['chat','This chat'],['all','All models'],['kept','Always allowed'+(total?' '+total:'')]]){const b=el('button','',l);b.type='button';b.dataset.view=k;b.setAttribute('role','tab');b.setAttribute('aria-selected',k===view);b.tabIndex=k===view?0:-1;b.onclick=()=>show(k,true);out.length||nav.append(b)}
-    nav.onkeydown=e=>{const l=['chat','all','kept'],d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();show(l[(l.indexOf(view)+d+3)%3],true)}};out.push(nav);
+    for(const [k,l] of [['chat','This chat'],['all','All models'],['tokens','Tokens'],['kept','Allowed'+(total?' '+total:'')]]){const b=el('button','',l);b.type='button';b.dataset.view=k;b.setAttribute('role','tab');b.setAttribute('aria-selected',k===view);b.tabIndex=k===view?0:-1;b.onclick=()=>show(k,true);out.length||nav.append(b)}
+    nav.onkeydown=e=>{const l=['chat','all','tokens','kept'],d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();show(l[(l.indexOf(view)+d+4)%4],true)}};out.push(nav);
     if(view==='chat'){
+      if(list.length&&!window.tandemTabs.cwd){const c=el('section','pmCard pmRow pmNeed'),b=el('button','btn go','Choose a folder');b.type='button';b.onclick=e=>{e.stopPropagation();P.folder(b)};c.append(el('b','','This chat has no project folder'),el('p','','Most models can only talk without one: no files and no commands.'),b);out.push(c)}
       out.push(...(list.length?card('',...list.map(row)):[el('p','pmNone','Open a chat to see what its models may do.')]));
       const now=el('p','pmNone',every==='all'?'Commands never ask, in every project. ':every?'Only risky commands ask, in every project. ':inChat?'In some chats, commands run without asking. ':'Models ask before commands. '),go=el('button','pmMore','Change');go.type='button';go.setAttribute('aria-label','Change when commands ask');go.onclick=()=>show('all',true);if(every==='all')now.classList.add('warn');now.append(go);out.push(now);
-      if(list.length)out.push(el('p','pmNone','Models stay inside the project folder on their own. Only full access, more folders or a command you allow reaches further.'));
-    }else if(view==='all'){
+      if(list.length)out.push(el('p','pmNone','Models stay inside the project folder. Only full access, more folders or a command you allow reaches further.'));
+    }else if(view==='all'||view==='tokens'){
       const cmd=[setting('Every command',every==='all'?'Never asks, also for deleting and pushing.':every?'Runs by itself. Risky ones still ask.':'Models ask, except for what you always allowed.',every==='all'?'Every model runs every command in every project without asking, also deleting, pushing and changing Windows. Private files stay closed.':every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'',pickMode({ask:'Ask first',run:'Ask only for risky ones',all:'Never ask'},every==='all'?'all':every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run'||v==='all'&&v)){last='';paint(true)}}))];
       if(inChat){const b=el('button','btn','Ask again');b.type='button';b.onclick=async()=>{b.disabled=true;try{const d=await(await post('/allowrules',{sessionOff:true})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Orbitry.')};b.disabled=false;load()};cmd.push(setting('Allowed in a chat','Some chats run commands without asking.','In the chats where you chose "Allow all in this chat", commands run without asking until Orbitry restarts. Risky ones still ask.',b))}
       const subs=localStorage.tandemSubagents==='on',lim=+(localStorage.tandemLimit??0),at=+(localStorage.tandemFresh??100000),cap=+localStorage.tandemThink||0;
-      out.push(...card('What they may do',...cmd,setting('Subagents',subs?'Models may start helpers for big jobs. Uses more tokens.':'Models do everything themselves.',subs?'Any model may start helpers for parts of a big job, when it works in a project folder. Each one reads things for itself, so this uses more tokens. They run on the same model, follow the same rules and ask you the same questions. A local model runs them one after another. The full Claude and Codex agents can always start subagents.':'Models do everything themselves. The full Claude and Codex agents can always start subagents.',onOff(subs,'Subagents for every model',v=>{localStorage.tandemSubagents=v?'on':'off';last='';paint(true)}))),
-        ...card('Tokens',
+      if(view==='all')out.push(...card('',...cmd,setting('Subagents',subs?'Models may start helpers for big jobs. Uses more tokens.':'Models do everything themselves.',subs?'Any model may start helpers for parts of a big job, when it works in a project folder. Each one reads things for itself, so this uses more tokens. They run on the same model, follow the same rules and ask you the same questions. A local model runs them one after another. The full Claude and Codex agents can always start subagents.':'Models do everything themselves. The full Claude and Codex agents can always start subagents.',onOff(subs,'Subagents for every model',v=>{localStorage.tandemSubagents=v?'on':'off';last='';paint(true)}))),el('p','pmNone','For every model, in every chat.'));
+      else out.push(...card('',
           setting('Fresh start',at?'Long chats go on with a short note.':'Models re-read the whole chat at every step.',at?'When a model has this much to re-read, it writes itself a short note and carries on with that. You still see the whole chat. Lower saves more tokens, higher remembers more details.':'Models re-read the whole chat at every step until it no longer fits. That uses the most tokens.',pickMode({' 0':'Off',' 70000':'At 70K',' 100000':'At 100K',' 150000':'At 150K',' 200000':'At 200K'},' '+at,'Fresh start for long chats',v=>window.tandemPermits.setFresh(v.trim()))),
           setting('Trim long results',trim?'Models read the start, errors and end.':'Models read every result in full.',trim?'Long output from commands and older files becomes the start, the errors and the end, so models do not read all of it again at every step.':'Models read every result in full again at every step.',onOff(trim,'Trim long results',v=>window.tandemPermits.setTrim(v))),
           setting('Limit for one reply',lim?'Past this, the model asks whether to go on.':'Models never stop to ask about tokens.',lim?'Past this, the model waits and asks whether to go on. For Claude models you pick and connected models. Codex models cannot be paused, and local ones are free.':'',pickMode({' 0':'No limit',' 50000':'50K',' 150000':'150K',' 300000':'300K',' 500000':'500K',' 1000000':'1M'},' '+lim,'Token limit for one reply',v=>window.tandemPermits.setLimit(v.trim()))),
-          setting('Limit for thinking',cap?'Past this, the model stops thinking and answers.':'Models think as long as they want.',cap?'When a model has thought this much in one reply, it stops thinking and goes on or answers right away. The work itself is not cut off. For Claude models you pick, connected and local ones. Codex, OpenCode and the full Claude agent cannot be stopped this way.':'',pickMode({' 0':'No limit',' 1000':'1K',' 2000':'2K',' 4000':'4K',' 8000':'8K',' 16000':'16K'},' '+cap,'Limit for thinking in one reply',v=>{localStorage.tandemThink=v.trim();last='';paint(true)}))));
+          setting('Limit for thinking',cap?'Past this, the model stops thinking and answers.':'Models think as long as they want.',cap?'When a model has thought this much in one reply, it stops thinking and goes on or answers right away. The work itself is not cut off. For Claude models you pick, connected and local ones. Codex, OpenCode and the full Claude agent cannot be stopped this way.':'',pickMode({' 0':'No limit',' 1000':'1K',' 2000':'2K',' 4000':'4K',' 8000':'8K',' 16000':'16K'},' '+cap,'Limit for thinking in one reply',v=>{localStorage.tandemThink=v.trim();last='';paint(true)}))),el('p','pmNone','For every model, in every chat.'));
     }else{
       const group=(name,items)=>{const ul=el('ul');ul.append(...items);const c=el('section','pmCard');c.append(ul);out.push(el('h4','',name),c)};
       if(commands.length)group('Local and connected models in this project',commands.map(c=>kept(c.program?'Any '+c.text+' command':c.text,c.where?'In '+c.where:'',()=>post('/harness',{action:'allowed',cwd:window.tandemTabs?.cwd||'',remove:c.id}))));
@@ -181,7 +186,7 @@
     box.dataset.view=view;
     box.replaceChildren(...out);Picks.sync(box);box.scrollTop=same?top:0;
   }
-  // chat: what each model here may do. all: settings for every model. kept: what you always allowed.
+  // chat: what each model here may do. all: settings for every model. tokens: what they may use. kept: what you always allowed.
   function show(v,focus){view=v;last='';paint(true);if(focus)box.querySelector('.pmNav [aria-selected=true]')?.focus()}
   addEventListener('tandem',e=>{if(e.detail.t==='agent')paint();if(e.detail.t==='dismiss'&&tab==='perms')load()});
   async function setEvery(on){

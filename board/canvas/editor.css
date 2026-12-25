@@ -4,8 +4,8 @@
 #codeCanvas.wide{width:100%}
 #codeCanvas header,#codeCanvas footer{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px}
 #codeCanvas strong{margin-right:auto;padding:0 8px}
-#codeCanvas :is(header,footer) :is(button,select),.openCanvas{font:13px var(--sans);color:#e5e7ed;background:#24262c;border:1px solid #34363c;padding:6px 10px;border-radius:7px;cursor:pointer}
-#codeCanvas :is(header,footer) button:hover,#codeCanvas button[aria-pressed=true],.openCanvas:hover{background:rgba(var(--acc),.16);color:rgb(var(--acc))}
+#codeCanvas :is(header,footer) :is(button,select),:is(.openCanvas,.runShell){font:13px var(--sans);color:#e5e7ed;background:#24262c;border:1px solid #34363c;padding:6px 10px;border-radius:7px;cursor:pointer}
+#codeCanvas :is(header,footer) button:hover,#codeCanvas button[aria-pressed=true],:is(.openCanvas,.runShell):hover{background:rgba(var(--acc),.16);color:rgb(var(--acc))}
 #codeCanvas output{padding:0 14px 12px;overflow-wrap:anywhere;color:#b5bec9;font:12px/1.5 var(--sans)}
 .canvasEditor{min-height:0;min-width:0;overflow:hidden}
 
@@ -54,7 +54,7 @@ html.dragPane iframe{pointer-events:none}
 #codeCanvas [data-do=run]{display:inline-flex;align-items:center;gap:6px;color:rgb(var(--acc));font-weight:650;border-color:rgba(var(--acc),.45)}#codeCanvas [data-do=run][hidden]{display:none}
 #codeCanvas [data-do=run] svg{width:11px;height:11px;fill:currentColor}#codeCanvas [data-do=run].on svg{display:none}#codeCanvas [data-do=run].on{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
 #codeCanvas>output{background:var(--canvas-bar);color:var(--dim)}
-.canvasBar,.md .canvasBar+pre{border-radius:0}.canvasBar{border-radius:var(--r,4px) var(--r,4px) 0 0}.openCanvas{border-radius:2px!important;background:none!important}.openCanvas:hover{background:rgba(var(--acc),.14)!important;color:var(--fg)!important}
+.canvasBar,.md .canvasBar+pre{border-radius:0}.canvasBar{border-radius:var(--r,4px) var(--r,4px) 0 0}:is(.openCanvas,.runShell){border-radius:2px!important;background:none!important}:is(.openCanvas,.runShell):hover{background:rgba(var(--acc),.14)!important;color:var(--fg)!important}
 .canvasBody{display:flex;flex-direction:column;min-height:0;min-width:0}.canvasBody>.canvasEditor{flex:1 1 0}
 .canvasRun{flex:0 0 var(--run,55%);min-height:0;display:flex;flex-direction:column;background:var(--canvas-bg)}.canvasRun[hidden],.runPage[hidden],.runIn[hidden],.runGrip[hidden],.runZoom[hidden]{display:none}
 #codeCanvas .canvasRun>header{padding:2px 8px 2px 14px;border-bottom:1px solid var(--line);flex-wrap:nowrap}.runState{color:var(--dim);font-size:12px;margin:0 auto 0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -67,3 +67,5 @@ html.dragRow *{cursor:row-resize!important}
 .runFull>.canvasEditor,.runFull>[data-grip=code]{display:none}.runFull>.canvasRun{flex:1 1 0}
 .runZoom{display:flex;align-items:center}#codeCanvas .runZoom button{padding:0 8px;color:var(--dim)}#codeCanvas .canvasRun>header button{height:28px}
 @media(prefers-reduced-motion:no-preference){.runGrip:after{transition:width .1s steps(3)}}
+
+.canvasBar .openCanvas{margin-left:auto}.canvasBar .runShell{margin-left:6px}

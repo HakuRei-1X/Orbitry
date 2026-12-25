@@ -183,7 +183,7 @@
   }
   function sendChat(t){
     const s=dialog('Send a chat');s.append(btn('Open a chat file',()=>pick('.json',d=>{shut(s);unpack(d)})));if(!t?.msgs.length)return note(s,'This chat is empty.');if(nda(t.cwd))return note(s,'This project is under NDA, so its chats are not shared.');
-    note(s,'Makes a file of this chat that opens in another Orbitry. Thinking, commands and pictures are left out, and keys, emails and your user folder are taken out where Orbitry finds them. Read the text first:');const a=el('textarea','plWide');a.rows=12;a.readOnly=true;const d=JSON.parse(packed(t));a.value=d.msgs.map(m=>m.label+': '+m.text).join('\n\n');s.append(a);
+    note(s,'Makes a file of this chat that opens in another Orbitry. Thinking, commands and pictures are left out, and keys, emails and your user folder are taken out where Orbitry finds them. Read the text first:');const a=el('textarea','plWide');a.setAttribute('aria-label','What the file will hold');a.rows=12;a.readOnly=true;const d=JSON.parse(packed(t));a.value=d.msgs.map(m=>m.label+': '+m.text).join('\n\n');s.append(a);
     const bar=el('div','plBar');bar.append(btn('Save as a file',()=>{save(t.name+' chat.json',packed(t));shut(s)},'btn go'));if(t.cwd)bar.append(btn('Put in the project room',async e=>{e.target.disabled=true;if(!await sureRoom(t))return void(e.target.disabled=false);const r=await call({action:'room',cwd:t.cwd,post:{by:window.meName?.()||'Someone',text:'Shared a chat: '+t.name,chat:packed(t),name:t.name}});toast(r.error||'It is in the room.');if(r.error)e.target.disabled=false;else shut(s)}));s.append(bar);
   }
 

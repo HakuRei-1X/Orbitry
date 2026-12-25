@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Orbitry · Codex + Claude</title>
+<title>Orbitry</title>
 <link rel="icon" id="favicon">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <style>
@@ -577,7 +577,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
       <div class="pane" id="pane-checks"><div class="checks" id="checks"></div></div>
       <div class="pane" id="pane-perms" aria-label="What each model may do"></div>
       <div class="pane mem" id="pane-memory"><section id="learned" aria-label="What your AIs remember"></section><div class="memhead"><div><b>Shared memory</b><div class="mempath" id="memPath"></div></div><span class="sp"></span><span class="memst" id="memSt"></span><button class="btn primary" id="memSave" disabled>Save</button></div>
-        <div class="acnote">Both agents get this at the start of each session and update it as they learn things. Edit it yourself any time.</div><textarea writingsuggestions="false" data-gramm="false" id="memText" spellcheck="true"></textarea></div>
+        <div class="acnote">Both agents get this at the start of each session and update it as they learn things. Edit it yourself any time.</div><textarea writingsuggestions="false" data-gramm="false" id="memText" aria-label="Shared memory" spellcheck="true"></textarea></div>
       <div class="pane skills" id="pane-skills" aria-label="Your skills"><div class="memhead"><div><b>Skills</b><div class="mempath">board/skills</div></div><span class="sp"></span><button class="btn" id="skOpen" title="Open the board/skills folder in Explorer">Open folder</button><span class="memst" id="skSt"></span></div><div id="skList" class="skList"></div></div>
     </aside>
 </div>
@@ -635,7 +635,7 @@ function md(text,format=inline) {
   const lines = String(text || '').replace(/\r/g, '').split('\n'); let out = '', i = 0;
   while (i < lines.length) {
     let l = lines[i];
-    if (/^\s*```/.test(l)) { let code = []; const end = new RegExp('^\\s*`{' + /`{3,}/.exec(l)[0].length + ',}'); i++; while (i < lines.length && !end.test(lines[i])) code.push(lines[i++]); i++; const lang=l.trim().replace(/^`+/,'').trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,'').toLowerCase(); const pic = lang === 'mermaid' && window.tandemDraw?.diagram(code.join('\n')); const rev = lang === 'review' && window.tandemReview?.(code.join('\n')); if (rev) { out += rev; continue; } if (pic) { out += `<div class="tdPic">${pic}<details><summary>Code</summary><pre><code>${esc(code.join('\n'))}</code></pre></details></div>`; continue; } out += `<div class="canvasBar"><span>${esc(l.trim().slice(3).trim().split(/\s/)[0]||"code")}</span><button type="button" class="openCanvas" data-lang="${esc(l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,""))}">Open in Canvas</button></div><pre><code class="chatSyntax">${chatSyntax(code,lang)}</code></pre>`; continue; }
+    if (/^\s*```/.test(l)) { let code = []; const end = new RegExp('^\\s*`{' + /`{3,}/.exec(l)[0].length + ',}'); i++; while (i < lines.length && !end.test(lines[i])) code.push(lines[i++]); i++; const lang=l.trim().replace(/^`+/,'').trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,'').toLowerCase(); const pic = lang === 'mermaid' && window.tandemDraw?.diagram(code.join('\n')); const rev = lang === 'review' && window.tandemReview?.(code.join('\n')); if (rev) { out += rev; continue; } if (pic) { out += `<div class="tdPic">${pic}<details><summary>Code</summary><pre><code>${esc(code.join('\n'))}</code></pre></details></div>`; continue; } out += `<div class="canvasBar"><span>${esc(l.trim().slice(3).trim().split(/\s/)[0]||"code")}</span><button type="button" class="openCanvas" data-lang="${esc(l.trim().slice(3).trim().split(/\s/)[0].replace(/[^a-zA-Z0-9#+-]/g,""))}">Open in Canvas</button>${window.tandemRunnable?.(code.join('\n'),lang)?'<button type="button" class="runShell" title="Runs in the terminal of this chat">Run in PowerShell</button>':''}</div><pre><code class="chatSyntax">${chatSyntax(code,lang)}</code></pre>`; continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       const row = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
       let h = row(l); i += 2; let body = '';

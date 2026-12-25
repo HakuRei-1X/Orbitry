@@ -2318,6 +2318,10 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   const chev='<svg viewBox="0 0 12 12" class="chev"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
   // One card per agent: state, limits, model, thinking, permissions and context.
   const uses=new Set(),shield='<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2 3 5v5q0 5 7 8 7-3 7-8V5Z"/><path d="m7 10 2 2 4-4"/></svg>';
+  // What the user calls the full Codex or Claude agent in this chat.
+  const agentName=k=>{const t=cur();return t&&members(t).find(m=>m.kind==='agent'&&m.provider===k)?.label||NAMES[k]};
+  // Limits are per account: the first picked model of an account shows them when its full agent is not here.
+  const limitsOf=(t,mem)=>{const l=members(t);return own(mem)&&S.agents?.[mem.provider]&&!l.some(m=>m.kind==='agent'&&m.provider===mem.provider)&&l.find(m=>own(m)&&m.provider===mem.provider)===mem?agentView(mem.provider).meters:''};
   function useCard(k,full){
     const c=document.createElement('section');c.className='cxUse '+k;c.k=k;c.full=full;c.setAttribute('aria-label',NAMES[k]+' status and limits');
     c.innerHTML=(full?'<div class="cxUseTop"><b class="cxUseName">'+icon(k)+'<span>'+NAMES[k]+'</span></b><span class="cxUseState" role="status"></span><span class="sp"></span>'+
@@ -2337,6 +2341,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const st=$('.cxUseState',c);if(st.textContent!==v.state)st.textContent=v.state;st.style.color=v.color;c.classList.toggle('now',!!a.busy);c.classList.toggle('idle',v.state==='Idle');
     for(const f of ['model','effort']){const to=$('.'+f,c),[html,value]=v[f];same(to,html);to.hidden=!html;if(to.value!==value)to.value=value}
     Picks.sync(c);
+    const called=agentName(c.k),nm=$('.cxUseName>span:last-child',c);if(nm.textContent!==called)nm.textContent=called;
     const permit=$('.cxUsePermit',c);permit.dataset.mode=v.mode;permit.title=v.permit;permit.setAttribute('aria-label',v.permit);
     // The agent's context belongs to the chat it last worked in, so other chats do not show it.
     const ctx=$('.cxUseCtx',c),mine=a.sessionId&&Object.values(cur()?.sessions||{}).includes(a.sessionId);ctx.hidden=!mine;if(mine){same(ctx,v.ctx);ctx.title=v.ctxTitle}
@@ -2347,6 +2352,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const c=document.createElement('section');c.className='cxUse endpoint mini';c.k='end|'+mem.id+'|'+mem.model;c.full=true;c.mem=mem;c.setAttribute('aria-label',mem.label+' settings');
     c.innerHTML='<div class="cxUseTop"><b class="cxUseName">'+badge(mem)+'<span></span></b><span class="cxUseState" role="status"></span><span class="sp"></span>'+effortBtn+'<span class="cxUseRing"></span></div><div class="meters"></div>';
     $('.cxUseName',c).lastElementChild.textContent=mem.label;$('.cxEffort',c).onclick=e=>{e.stopPropagation();openEffort(mem,e.currentTarget)};
+    c.onclick=e=>{const mc=e.target.closest('.mcheck');if(mc){mc.classList.add('spin');post('/usagecheck');setTimeout(()=>mc.classList.remove('spin'),8000)}};
     uses.add(c);return c;
   }
   function endCard(mem){
@@ -2364,7 +2370,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   }
   function paintEnd(c){
     const t=cur(),mem=c.mem,mini=c.classList.contains('mini'),e=mini?null:window.tandemConnect.endpoint(mem.model);c.hidden=!t||!mini&&!e;if(c.hidden)return;
-    const st=$('.cxUseState',c),now=t.msgs.findLast(m=>m.who===mem.id&&m.streaming),say=now?doing(now).replace(/^is /,'').replace(/^./,x=>x.toUpperCase()):'Idle';if(st.textContent!==say){st.textContent=say;st.title=say}c.classList.toggle('now',!!now);c.classList.toggle('idle',!now);const mt=$('.meters',c),use=useMeters(t,mem);if(mt.was!==use){mt.was=use;mt.innerHTML=use}paintEffortBtn($('.cxEffort',c),mem);const ai=window.tandemAI?.of(mem);if(ai)c.style.setProperty('--ai',ai.rgb);c.classList.toggle('ask',!!now?.asks?.length);
+    const st=$('.cxUseState',c),now=t.msgs.findLast(m=>m.who===mem.id&&m.streaming),say=now?doing(now).replace(/^is /,'').replace(/^./,x=>x.toUpperCase()):'Idle';if(st.textContent!==say){st.textContent=say;st.title=say}c.classList.toggle('now',!!now);c.classList.toggle('idle',!now);const mt=$('.meters',c),use=limitsOf(t,mem)+useMeters(t,mem);if(mt.was!==use){mt.was=use;mt.innerHTML=use}paintEffortBtn($('.cxEffort',c),mem);const ai=window.tandemAI?.of(mem);if(ai)c.style.setProperty('--ai',ai.rgb);c.classList.toggle('ask',!!now?.asks?.length);
     if(mini){const r=$('.cxUseRing',c),h=ring(mem);if(r.was!==h){r.was=h;r.innerHTML=h}Picks.sync(c);return}
     const inUse=members(t).filter(m=>m.id!==mem.id&&m.model!==mem.model).map(m=>m.model),sel=$('.model',c),sig=JSON.stringify([e,inUse]);
     // Rebuilt only when something changed, so an open menu stays open.
@@ -2384,7 +2390,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     for(const m of ends)if(![...bar.children].some(c=>c.mem===m&&c.k===keyOf(m)))bar.append(endCard(m));
     // Only who is in this chat. Limits wait until there is something to say.
     bar.classList.toggle('fresh',!t?.msgs.length);
-    for(const c of uses){if(!c.isConnected){uses.delete(c);continue}if(c.mem){paintEnd(c);continue}c.hidden=c.k==='claude'&&claudeOff()||c.parentElement===bar&&!here.some(m=>m.provider===c.k);if(!c.hidden)paintUse(c)}
+    for(const c of uses){if(!c.isConnected){uses.delete(c);continue}if(c.mem){paintEnd(c);continue}c.hidden=c.k==='claude'&&claudeOff()||c.parentElement===bar&&!here.some(m=>m.kind==='agent'&&m.provider===c.k);if(!c.hidden)paintUse(c)}
     bar.hidden=![...bar.children].some(c=>!c.hidden);
   }
   function paintPane(t,mem){
@@ -2498,7 +2504,7 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
   },true);
   new ResizeObserver(()=>window.redockAsks?.()).observe($('.cxComposer',page));
   // What the Permissions tab needs to know about this chat.
-  const permits={modes:TOOL_MODES,list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),looks:looksOnly(m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},pc:pcPick,
+  const permits={modes:TOOL_MODES,list(){const t=cur();return t?members(t).map(m=>({m,badge:badge(m),can:toolable(m),ready:kitFor(m),local:isLocalAgent(m)||oc(m),sandbox:own(m)&&m.provider==='codex',peeks:own(m)&&m.provider==='claude',mode:toolMode(t,m),looks:looksOnly(m),role:t.mode==='team'?ROLE(t,m.id):''})):[]},get team(){return cur()?.mode==='team'},get chat(){return cur()?.id||''},get ready(){return kit.ready},pc:pcPick,folder:askFolder,agentName,
     set(id,mode){const t=cur(),m=t&&members(t).find(x=>x.id===id);if(!m)return;m.tools=mode;persist(t);paintPage()}};
   const jumpTo=(t,m)=>{
     const i=t.msgs.indexOf(m);if(T.active!==t.id||i<0)return;feed.stick=false;feed.win={from:Math.max(0,i-10),to:Math.min(t.msgs.length,i+11),tail:false};paintPage();

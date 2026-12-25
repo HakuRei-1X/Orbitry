@@ -133,8 +133,23 @@
     }
     if(!term.id)await begin(t);paintTerm();if(run)go(run);Q('input',term.box)?.focus();
   }
+  // Commands in a reply: one click runs them in the terminal of this chat. Unix-only lines get no button, they would only fail here.
+  window.tandemRunnable=(code,lang)=>!!code.trim()&&(/^(powershell|ps1|pwsh|ps)$/.test(lang)||/^(bash|sh|shell|cmd|bat|console|terminal)$/.test(lang)&&code.trim().split('\n').length===1&&!/&&|\|\||<<|\$\(|\\$|%\w+%|^\s*(export|sudo|apt|brew|chmod|source|set)\b/.test(code));
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest?.('.runShell');if(!b||!e.isTrusted||b.disabled)return;const t=cur();if(!t)return;
+    if(b.closest('.cxMsg.live'))return toast('Wait until the reply is finished.');
+    const code=b.parentElement.nextElementSibling.querySelector('code').textContent.replace(/^(PS [^>\n]*> ?|\$ |> )/gm,'').trim();if(!code)return;
+    if(term.busy)return toast('The terminal is still running something. Wait for it or press Stop there.');
+    b.disabled=true;try{
+      const d=await ask('/shell',{action:'check',text:code});if(d.error)return toast(d.error);
+      if(d.risky&&!await askUser('This can delete, change or send things on your PC. Read it first.\n\n'+code.slice(0,1500),'Run it in PowerShell?','Run it'))return;
+      // A terminal left open in another project would run it in the wrong folder.
+      if(term.id&&term.home!==(t.cwd||'')){await ask('/shell',{action:'close',id:term.id});term.id='';term.last=null;term.out?.replaceChildren()}
+      await terminal(t,code);
+    }finally{b.disabled=false}
+  });
   const room=()=>{const f=K().feed;f.style.paddingBottom=term.box?term.box.offsetHeight+12+'px':'';f.scrollTop=f.scrollHeight};
-  async function begin(t){const d=await ask('/shell',{action:'open',id:term.id,cwd:t?.cwd||undefined});if(d.error)return toast(d.error);Object.assign(term,{id:d.id,cwd:d.cwd,busy:d.busy});if(d.log)put(d.log);paintTerm()}
+  async function begin(t){const d=await ask('/shell',{action:'open',id:term.id,cwd:t?.cwd||undefined});if(d.error)return toast(d.error);Object.assign(term,{id:d.id,cwd:d.cwd,busy:d.busy,home:t?.cwd||''});if(d.log)put(d.log);paintTerm()}
   function hideTerm(){term.box?.remove();term.box=null;term.out=null;term.line=null;room();T().box.focus();term.id&&!term.busy&&ask('/shell',{action:'close',id:term.id}).then(()=>{});if(!term.busy)term.id=''}
   async function go(v){if(!term.busy){term.hist.push(v);term.hist=term.hist.slice(-100);term.at=term.hist.length;const l=term.last={cmd:v,out:'',code:0};put('\n> '+v+'\n');term.busy=true;paintTerm();void l}else put(v+'\n');const d=await ask('/shell',{action:'run',id:term.id,text:v});if(d.error){term.busy=false;paintTerm();if(/closed/.test(d.error)){term.id='';await begin(cur());toast('The terminal was restarted. Send the command again.')}else toast(d.error)}}
 

@@ -53,7 +53,7 @@ export function toolsServer(t) {
   return {command:process.execPath,args:[t.mcp],env:{TANDEM_TOOLS_URL:t.url,TANDEM_TOOLS_KEY:t.key,TANDEM_TOOLS_AGENT:t.agent}};
 }
 export function pcServer(pc) {
-  return {command:process.execPath,args:[pc.mcp],env:{TANDEM_PC_AGENT:pc.agent,TANDEM_PC_STOP:pc.stop}};
+  return {command:process.execPath,args:[pc.mcp],env:{TANDEM_PC_AGENT:pc.agent,TANDEM_PC_STOP:pc.stop,...(pc.name?{TANDEM_PC_NAME:pc.name}:{})}};
 }
 function send(p, data) {
   if (!p.killed && p.stdin.writable) p.stdin.write(JSON.stringify(data)+'\n');

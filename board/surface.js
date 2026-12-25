@@ -1301,7 +1301,7 @@
 
 // Computer permissions are scoped to one draft. Only Windows can execute a proposed action.
 window.pcPermissions=(()=>{
-  let panel,pending;
+  let panel,pending;const called=k=>window.tandemTabs?.permits.agentName(k)||NAMES[k];
   const tell=(agent,op,extra={})=>window.chrome.webview.postMessage('pc:'+JSON.stringify({agent,op,...extra}));
   const chat=()=>window.tandemTabs?.active||'';
   function unavailable(k){
@@ -1341,7 +1341,7 @@ window.pcPermissions=(()=>{
     chip.className='pcDraft';
     chip.innerHTML='<span role="status"></span><button hidden>Review action</button><button aria-label="Remove computer request"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>';
     const [review,remove]=$$('button',chip),label=$('span',chip);
-    label.title=label.textContent=NAMES[k]+' · '+(one?'One action in '+p.title:'Full computer use')+' · Review on send';
+    label.title=label.textContent=called(k)+' · '+(one?'One action in '+p.title:'Full computer use')+' · Review on send';
     pending={k,ta,chip,review,label,chat:chat(k),title:one?p.title:'',ticket:one?p.ticket:'',controls:one?p.controls:[]};
     if(one)p.listed=false; // Keep the native ticket until review or cancellation.
     remove.onclick=()=>{clear();ta.focus()};
@@ -1363,7 +1363,7 @@ window.pcPermissions=(()=>{
     root.innerHTML='<button class="option" data-window aria-expanded="false"><strong>One window action</strong><small>Choose a window. Windows asks before a button is pressed or a setting is changed.</small></button>'+
       '<div class="pcWindows" hidden><div class="pcList" role="group" aria-label="Open windows"></div><div class="pcInfo"><small role="status"></small><button data-refresh>Refresh</button></div><button class="btn" data-use disabled>Use this window once</button></div>'+
       '<button class="option" data-full><strong>Full computer use</strong><small>See your screens and use the mouse and keyboard across apps for one task. Screenshots appear in chat.</small></button>'+
-      '<div class="acnote">Off by default. Choose access for your next message to '+NAMES[k]+'. You’ll review it before sending.</div>';
+      '<div class="acnote">Off by default. Choose access for your next message to '+called(k)+'. You’ll review it before sending.</div>';
     if(k==='local'){$('[data-full]',root).remove();$('.acnote',root).textContent='One action only. You review the control names before sending.'}
     const windows=$('.pcWindows',root),list=$('.pcList',root),status=$('[role=status]',root),choose=$('[data-window]',root),use=$('[data-use]',root),refresh=$('[data-refresh]',root);
     function request(op,w){
@@ -1416,7 +1416,7 @@ window.pcPermissions=(()=>{
   });
   function watch(p,tag){
     const {k,review,label}=p,start=Date.now();
-    label.textContent='Waiting for '+NAMES[k]+' to suggest one action…';
+    label.textContent='Waiting for '+called(k)+' to suggest one action…';
     p.wait=setInterval(()=>{
       const a=S.agents[k],arr=S.hist[k],idx=arr.findLastIndex(m=>m.role==='user'&&m.text?.includes(tag));
       const reply=idx<0?null:arr.slice(idx+1).find(m=>m.role==='agent'||m.role==='user');
@@ -1441,8 +1441,8 @@ window.pcPermissions=(()=>{
     if(!task||task.length>500)return toast('Enter a computer task of up to 500 characters.');
     const reason=unavailable(k);if(reason)return toast(reason);
     const yes=p.ticket?
-      await askUser('Your task and these control names from '+p.title+' will appear in chat with '+NAMES[k]+'. Check for private information. Windows will ask before the action runs.\n\nTask: '+task+'\n\n'+p.controls.join('\n'),'Ask for one action?','Ask for action'):
-      await askUser(NAMES[k]+' can see your screens and use your mouse and keyboard across apps for this turn. Screenshots are saved in chat. Close private windows first. Use Stop to end the turn.\n\nTask: '+task,'Allow full computer use?','Allow this task');
+      await askUser('Your task and these control names from '+p.title+' will appear in chat with '+called(k)+'. Check for private information. Windows will ask before the action runs.\n\nTask: '+task+'\n\n'+p.controls.join('\n'),'Ask for one action?','Ask for action'):
+      await askUser(called(k)+' can see your screens and use your mouse and keyboard across apps for this turn. Screenshots are saved in chat. Close private windows first. Use Stop to end the turn.\n\nTask: '+task,'Allow full computer use?','Allow this task');
     if(!yes||pending!==p||task!==ta.value.trim()||p.chat!==chat(k))return false;
     const blocked=unavailable(k);if(blocked)return toast(blocked);
     const tag='ACTION-'+crypto.randomUUID();
@@ -1450,7 +1450,7 @@ window.pcPermissions=(()=>{
     p.sent=true;
     // Sandbox opens this chat's session first, then starts the turn, so the reply and screenshots land in this chat.
     const go=async()=>{
-      const r=await(await (p.ticket?post('/send',{target:k,text}):post('/pcmode',{agent:k,task,confirmed:true}))).json().catch(()=>({}));
+      const r=await(await (p.ticket?post('/send',{target:k,text}):post('/pcmode',{agent:k,task,name:called(k),confirmed:true}))).json().catch(()=>({}));
       const ok=r.ok&&(p.ticket||r.started);
       if(pending===p){if(ok&&p.ticket)watch(p,tag);else clear()}
       return ok?r:{error:r.error||'Could not start computer use.'};

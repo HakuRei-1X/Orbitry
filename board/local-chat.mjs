@@ -266,7 +266,7 @@ export async function localChat(b,res,json,notes='',nameHint=''){
         b.windowChoice?'Only suggest one control number from the supplied list. Windows requires separate approval. You cannot execute it yourself.':
         enabled?'Use the supplied tools for live facts and calculations. No file, shell or browser access.':
           'Text only. No access to files, live system data, or external services.',
-        'You can read attachments supplied with this message. For one Windows control suggestion, direct users to Permissions > Computer. You cannot see the desktop or control it freely.',
+        'You can read attachments supplied with this message. For one Windows control suggestion, direct users to the model menu in the message box, Use one window. You cannot see the desktop or control it freely.',
         'Distinguish facts from guesses. Never claim to have performed an action without a tool result. The user manages persistent notes and recurring prompts in Agent.',
         notes?'User-saved memory for this model:\n'+notes:''].filter(Boolean).join('\n')});
       if(builtIn)body.cache_prompt=true;

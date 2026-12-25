@@ -733,7 +733,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   // Permission belongs to this immediate desktop request, never a saved job or retry.
   if (pcOnce && kind==='chat' && !policy.chat && source==='desktop') {
     try { fs.rmSync(pcStopFile(a), { force: true }); } catch {}
-    policy.pc = { mcp: path.join(HERE, 'pc-mcp.mjs'), agent: a.key, stop: pcStopFile(a) };
+    policy.pc = { mcp: path.join(HERE, 'pc-mcp.mjs'), agent: a.key, stop: pcStopFile(a), name: a.pcName || '' };
     prompt = PC_NOTE + prompt;
   }
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
@@ -2638,6 +2638,7 @@ case '/turn-changes': {
       if(a.key==='claude' && a.sessionId && (a.ctx?.used>=250000 || (a.autoCompact && a.ctx?.used>=a.autoCompact)))
         return json({error:'Compact this chat first, then confirm the task again.'},409);
       if(pcControl.busy()||Object.values(agents).some(x=>x.computerUse))return json({error:'Another model is using the PC.'},409);
+      a.pcName=String(b.name||'').replace(/[\r\n]/g,' ').trim().slice(0,30);
       send(a,preface(a,false)+task,task,{source:'desktop',pc:true,note:'You · Computer use'});
       return a.computerUse?json({ok:true,started:true}):json({error:'Computer use could not start.'},409);
     }

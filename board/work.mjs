@@ -1,6 +1,6 @@
 // The user's own work around a project: a terminal, separate copies (Git worktrees), pull requests and the instruction files.
 // Everything here starts from a click in the desktop app. Models have no way to call it.
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomBytes} from 'node:crypto';import {nda} from './nda.mjs';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomBytes} from 'node:crypto';import {nda} from './nda.mjs';import {RISKY} from './allow.mjs';
 const line=(s,n=300)=>String(s||'').replace(/[\r\n\t]+/g,' ').trim().slice(0,n),same=(a,b)=>path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase(),slug=s=>line(s,50).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
 const HASH=/^[0-9a-f]{7,40}$/,SECRETS=/(^|\/)(\.env(\..*)?|[^/]*\.(pem|key|pfx|p12)|id_(rsa|ed25519|ecdsa))$/i;
 
@@ -34,6 +34,8 @@ export function createShells({spawn,kill,env,emit,folder}){
       if(!text.trim())return {ok:true};if(!x.p)start(x);x.busy=true;x.since=Date.now();x.log=(x.log+'\n> '+text+'\n').slice(-KEEP);const code=Buffer.from(text+'\n$global:tdOk=$?','utf8').toString('base64');
       x.p.stdin.write("$global:LASTEXITCODE=0;$global:tdOk=$true;try{. ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+code+"'))))}catch{$global:tdOk=$false;[Console]::Error.WriteLine($_.Exception.Message)};[Console]::Out.WriteLine([string][char]1+'"+x.key+"|'+$(if($LASTEXITCODE){$LASTEXITCODE}elseif($tdOk){0}else{1})+'|'+(Get-Location).ProviderPath)\n");return {ok:true};
     },
+    // Asked before a block from a reply runs, so the user confirms the ones that can do harm.
+    check:b=>({risky:String(b.text||'').split('\n').some(l=>RISKY.test(l))}),
     stop(b){const x=get(b.id);if(!x.busy)return {ok:true};const p=x.p;x.p=null;if(p)kill(p);x.busy=false;emit({t:'shell',id:x.id,done:true,stopped:true,code:1,cwd:x.cwd});return {ok:true}},
     close(b){const x=get(b.id),p=x.p;x.p=null;if(p)kill(p);live.delete(x.id);return {ok:true}}
   };

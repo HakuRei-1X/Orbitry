@@ -157,7 +157,7 @@
     const s=dialog('Send later'),draw=()=>{
       s.replaceChildren(el('p','plNote','Orbitry sends it at that time if it is open. Good for work at night or after a limit resets.'));
       for(const x of t.later||[]){const row=el('div','plRow');row.append(el('b','',day(x.at)+' '+hhmm(x.at)),el('span','plText',oneLine(x.text)),btn('Remove',()=>{t.later=t.later.filter(y=>y!==x);T().persist(t);T().paint();draw()}));s.append(row)}
-      const f=el('form','plAdd col'),w=el('input'),a=el('textarea'),d=new Date(Date.now()+3600000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());w.type='datetime-local';w.value=d.toISOString().slice(0,16);a.rows=4;a.placeholder='What to send';a.value=T().box.value.trim();const go=el('button','btn','Add');go.type='submit';f.append(w,a,go);
+      const f=el('form','plAdd col'),w=el('input'),a=el('textarea'),d=new Date(Date.now()+3600000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());w.type='datetime-local';w.setAttribute('aria-label','When to send');w.value=d.toISOString().slice(0,16);a.rows=4;a.placeholder='What to send';a.value=T().box.value.trim();const go=el('button','btn','Add');go.type='submit';f.append(w,a,go);
       f.onsubmit=e=>{e.preventDefault();const at=new Date(w.value).getTime(),text=a.value.trim();if(!text)return a.focus();if(!(at>Date.now()))return toast('Choose a time that is still to come.');if(!K().members(t).length)return toast('Choose a model for this chat first.');if(T().box.value.trim()===text){T().box.value='';T().box.dispatchEvent(new Event('input',{bubbles:true}))}later(t,at,text);draw()};s.append(f);
     };draw();
   }
