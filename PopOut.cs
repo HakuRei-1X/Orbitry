@@ -29,7 +29,7 @@ class PopOut : Form {
   void Ready(CoreWebView2 core) {
     string page=Api.Base+"/pop.html";
     core.AddWebResourceRequestedFilter(Api.Base+"/*",CoreWebView2WebResourceContext.All);
-    core.WebResourceRequested+=(o,e)=>{ if(e.Request.Uri.StartsWith(Api.Base+"/",StringComparison.Ordinal))e.Request.Headers.SetHeader("X-Orbitry-Session",Api.Session); };
+    core.WebResourceRequested+=(o,e)=>{ if(e.Request.Uri.StartsWith(Api.Base+"/",StringComparison.Ordinal))e.Request.Headers.SetHeader("X-Tandem-Session",Api.Session); };
     var st=core.Settings; st.AreDefaultContextMenusEnabled=false; st.AreDevToolsEnabled=false; st.IsStatusBarEnabled=false; st.IsZoomControlEnabled=false; st.AreDefaultScriptDialogsEnabled=false;
     st.AreBrowserAcceleratorKeysEnabled=false; st.IsGeneralAutofillEnabled=false; st.IsPasswordAutosaveEnabled=false;
     Quiet.Apply(core,Api.Base);

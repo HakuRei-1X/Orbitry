@@ -1,4 +1,4 @@
-// Orbitry desktop host and usage panel. Rebuild from the install folder with Build-Orbitry.ps1.
+// Orbitry desktop host and usage panel. Rebuild from the install folder with Build-Tandem.ps1.
 using System;
 using System.IO;
 using System.Net;
@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Orbitry")]
 [assembly:System.Reflection.AssemblyProduct("Orbitry")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.4.2.0")]
+[assembly:System.Reflection.AssemblyVersion("1.4.3.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -25,12 +25,12 @@ static class Api {
   static JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
   public static string Get(string path, int timeout) {
     try {
-      var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false; if(path!="/ping") req.Headers["X-Orbitry-Session"]=Session; req.Timeout = timeout; req.ReadWriteTimeout = timeout; req.Proxy = null;
+      var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false; if(path!="/ping") req.Headers["X-Tandem-Session"]=Session; req.Timeout = timeout; req.ReadWriteTimeout = timeout; req.Proxy = null;
       using (var res = req.GetResponse()) using (var r = new StreamReader(res.GetResponseStream(), Encoding.UTF8)) return r.ReadToEnd();
     } catch { return null; }
   }
   public static void Post(string path, string json = "{}") {
-    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Orbitry-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
+    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Tandem-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
   }
   // True while anything answers on the server's port, also when it is too busy to reply.
   public static bool Listening() {
@@ -165,7 +165,7 @@ class Host : Form {
         core.WebResourceRequested += (sender,ev)=>{
           var uri=ev.Request.Uri;
           if(uri.StartsWith(Api.Base+"/",StringComparison.Ordinal)||uri.StartsWith("http://127.0.0.1:47822/",StringComparison.Ordinal))
-            ev.Request.Headers.SetHeader("X-Orbitry-Session",Api.Session);
+            ev.Request.Headers.SetHeader("X-Tandem-Session",Api.Session);
         };
         var st = wv.CoreWebView2.Settings;
         st.AreDefaultContextMenusEnabled = false; st.AreDevToolsEnabled = false; st.IsStatusBarEnabled = false; st.IsZoomControlEnabled = false;
