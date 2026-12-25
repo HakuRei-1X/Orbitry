@@ -1,0 +1,21 @@
+// Subagents: cards in the reply, own chat, cancel one, popup on the right. node subs1.mjs <port> claude|codex
+import {start} from './launch.mjs';import {open} from './page.mjs';
+let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+JSON.stringify(x)?.slice(0,900)))},sl=ms=>new Promise(r=>setTimeout(r,ms));
+const who=process.argv[3]||'claude',t=await start({port:+process.argv[2]}),p=await open(t,{});const txt=s=>p.eval(`[...document.querySelectorAll(${JSON.stringify(s)})].map(x=>x.innerText).join('|')`);
+try{
+ await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&window.S?.agents?.claude||typeof S!=='undefined'&&S.agents?.claude");await sl(600);
+ if(who==='model')await p.eval("localStorage.tandemSubagents='on'");await p.eval(`(()=>{tandemTabs.showPanel();tandemTabs.newChat();const t=tandemTabs.find(tandemTabs.active);tandemTabs.setMembers(t,[${who==='model'?"{id:'claude|claude-haiku-5-5',kind:'model',provider:'claude',model:'claude-haiku-5-5',label:'Haiku'}":`{id:'${who}',kind:'agent',provider:'${who}',model:'',label:'${who}'}`}]);t.cwd=${JSON.stringify(t.project)};tandemTabs.persist(t);tandemTabs.kit.send(t,'please SPAWNSUBS now')})()`);
+ await p.waitFor("document.querySelectorAll('.cxMsg .hlpCard').length===2",20000);await sl(700);
+ let x=await txt('.cxMsg .hlpCard');ok(/Working/.test(x)&&/Cancel/.test(x)&&/Read|dir/.test(x),'two cards inside the reply, live',x);
+ let r=await p.eval("(()=>{const r=document.querySelector('#helperBox').getBoundingClientRect();return [innerWidth-r.right,r.width,r.top]})()");ok(r[0]<30&&r[1]>200,'popup is on the right',r);await p.screenshot('shots/subs-'+who+'.png');
+ await p.eval("document.querySelectorAll('.cxMsg .hlpCard .hlpOpen')[1].click()");await sl(300);x=await txt('#helperBox');ok(/← All/.test(x)&&/(tests carefully|Codex job 1)/.test(x)&&/(I start with|Kid says hi 1)/.test(x),'its own chat opens',x);await p.screenshot('shots/subs-chat-'+who+'.png');
+ await p.eval("document.querySelector('#helperBox .hlpStop').click()");await p.waitFor("/Cancelled/.test(document.querySelectorAll('.cxMsg .hlpCard')[1]?.innerText)",4000);x=await txt('.cxMsg .hlpCard');ok(/Cancelled/.test(x)&&/Working|Done/.test(x.split('|')[0]),'only that one is cancelled',x);
+ await p.waitFor("/Done/.test(document.querySelectorAll('.cxMsg .hlpCard')[0]?.innerText)&&/says:|(Created|Edited) built/.test(document.querySelector('#cxLog')?.innerText||document.body.innerText)",9000);ok(true,'the other finishes and the reply goes on');
+ await sl(800);x=await p.eval("[...document.querySelectorAll('.cxMsg:not(.you)>.md')].map(x=>x.innerText).join('|')");ok(!/SECRETREPORT|LEAK|Kid says/.test(x)&&/says:|(Created|Edited) built/.test(x),'their words stay out of the answer',x);
+ x=await txt('.cxMsg .cxWork');ok(!/Agent/.test(x),'no double lines',x);
+ await p.eval("document.querySelector('#helperBox .hlpBack').click()");await sl(200);await p.eval("document.querySelector('#helperBox .hlpClear')?.click()");await sl(200);ok(await p.eval("document.querySelector('#helperBox').hidden"),'Clear hides the finished ones');
+ await sl(1200);await p.reload?.();if(!p.reload)await p.eval("location.reload()");await sl(2500);await p.eval("[...document.querySelectorAll('aside *,nav *,.cxSide *')].filter(x=>x.children.length===0&&x.textContent.trim()==='please SPAWNSUBS now')[0]?.click()");await p.waitFor("document.querySelectorAll('.cxMsg .hlpCard').length===2",10000);ok(true,'cards kept after a reload');
+ if(who==='model'){const c=t.calls().filter(c=>c.who==='claude'&&c.args.includes('--tools')).at(-1),a=c.args[c.args.indexOf('--tools')+1];ok(/,Agent/.test(a),'may start subagents',a);await p.eval("localStorage.tandemSubagents='off';tandemTabs.kit.send(tandemTabs.find(tandemTabs.active),'plain one')");await sl(3500);const c2=t.calls().filter(c=>c.who==='claude'&&/plain one/.test(c.prompt||'')).at(-1);ok(c2&&!/Agent/.test(c2.args[c2.args.indexOf('--tools')+1])&&!c2.args.includes('--forward-subagent-text'),'switched off: not',c2?.args)}
+ const errs=(p.errors||[]).filter(e=>!/sandboxed|versions/.test(e));ok(!errs.length,'no page errors',errs);
+}catch(e){ok(false,'stopped: '+e.message,await txt('#cxLog').catch(()=>''));await p.screenshot('shots/subs-err-'+who+'.png').catch(()=>{})}
+await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit()

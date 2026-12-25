@@ -7,7 +7,7 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
   const git=(cwd,...a)=>run('git',['-c','core.quotepath=false',...a],cwd);
   const page=(cwd,p)=>{const f=inside(cwd,p);if(!f||!/\.html?$/i.test(f))throw Error('Choose a page of this project.');return f};
   async function files(cwd){
-    const g=await git(cwd,'ls-files','-co','--exclude-standard','-z','--','.');let l=g.code===0?g.out.split('\0').filter(Boolean).map(slash):null;
+    const g=await git(cwd,'ls-files','-co','--exclude-standard','-z','--','.');let l=g.code===0?g.out.split('\0').filter(Boolean).map(slash):null;if(!l?.length)l=null;
     if(!l){l=[];const go=(d,rel,deep)=>{if(l.length>=6000||deep>12)return;for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.isSymbolicLink()||LEAVE.test(e.name)||e.name.startsWith('.'))continue;const r=rel?rel+'/'+e.name:e.name;if(e.isDirectory())go(path.join(d,e.name),r,deep+1);else if(e.isFile())l.push(r)}};go(cwd,'',0)}
     return l.filter(f=>!f.split('/').some(p=>LEAVE.test(p)||SECRET.test(p))).slice(0,6000);
   }

@@ -4,6 +4,7 @@ import fs from 'node:fs';import path from 'node:path';import {words} from './lea
 const BACK=/\b(last (time|chat|week|night|session)|yesterday|earlier|before|previous(ly)?|remember (when|how|that|the|what)|other chat|old(er)? chats?|we (did|made|built|said|talked|discussed|decided|used|fixed|tried|had)|you (said|made|did|told|built|fixed)|again|dati|kanina|kahapon|nung)\b/i;
 const SECRET=/\b(sk|pk|ghp|gho|xai|AIza|hf)[-_A-Za-z0-9]{12,}|pass(word|code|phrase)\s*[:=]|api[ _-]?key\s*[:=]|\b(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{32,}\b/i;
 export function createRecall(dir,{secret=()=>false}={}){
+  // Somebody who only asked the same thing before is no answer, so those messages are left out below.
   const seen=new Map();
   async function load(){
     let names=[];try{names=(await fs.promises.readdir(dir)).filter(f=>f.endsWith('.json'))}catch{return []}
@@ -25,7 +26,7 @@ export function createRecall(dir,{secret=()=>false}={}){
     const q=[...new Set(words(text.replace(new RegExp(BACK.source,'gi'),' ')))].slice(0,24);if(q.length<2)return {text:'',from:[]};
     const here=String(cwd).toLowerCase(),chats=(await load()).filter(c=>c.id!==chat&&!secret(c.cwd)&&(service==='local'||c.used.has(service)));
     const all=chats.flatMap(c=>c.said.map(m=>({c,m}))),df=new Map(q.map(w=>[w,0]));for(const {m} of all)for(const w of q)if(m.set.has(w))df.set(w,df.get(w)+1);
-    const hits=[];for(const {c,m} of all){let s=0,k=0;for(const w of q)if(m.set.has(w)){k++;s+=Math.log(1+all.length/df.get(w))}if(k<2)continue;s/=1+Math.log(1+m.set.size/80);if(here&&c.cwd.toLowerCase()===here)s*=1.4;hits.push({c,m,s})}
+    const hits=[];for(const {c,m} of all){let s=0,k=0;for(const w of q)if(m.set.has(w)){k++;s+=Math.log(1+all.length/df.get(w))}if(k<2||m.set.size<k+2||m.who==='User'&&m.text.length<400&&BACK.test(m.text))continue;s/=1+Math.log(1+m.set.size/80);if(here&&c.cwd.toLowerCase()===here)s*=1.4;hits.push({c,m,s})}
     hits.sort((a,b)=>b.s-a.s||b.m.time-a.m.time);const out=[],per=new Map();
     for(const h of hits){if(out.length>=most||h.s<hits[0].s*.55)break;if((per.get(h.c.id)||0)>1)continue;const t=piece(h.m.text,q);if(SECRET.test(t)||out.some(o=>o.t===t))continue;per.set(h.c.id,(per.get(h.c.id)||0)+1);out.push({...h,t})}
     if(!out.length)return {text:'',from:[]};

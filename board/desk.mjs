@@ -5,7 +5,7 @@ export function createDesk({spawn,run,folder}){
   const kept=new Map();
   async function files(cwd){
     const h=kept.get(cwd);if(h&&Date.now()-h.at<8000)return h.l;
-    const g=await run('git',['-c','core.quotepath=false','ls-files','-co','--exclude-standard','-z','--','.'],cwd);let l=g.code===0?g.out.split('\0').filter(Boolean).map(slash):null;
+    const g=await run('git',['-c','core.quotepath=false','ls-files','-co','--exclude-standard','-z','--','.'],cwd);let l=g.code===0?g.out.split('\0').filter(Boolean).map(slash):null;if(!l?.length)l=null;
     if(!l){l=[];const go=(d,rel,deep)=>{if(l.length>=8000||deep>12)return;let e=[];try{e=fs.readdirSync(d,{withFileTypes:true})}catch{return}for(const x of e){if(x.isSymbolicLink()||LEAVE.test(x.name)||x.name.startsWith('.'))continue;const r=rel?rel+'/'+x.name:x.name;if(x.isDirectory())go(path.join(d,x.name),r,deep+1);else l.push(r)}};go(cwd,'',0)}
     l=[...new Set(l)].filter(f=>!f.split('/').some(p=>LEAVE.test(p)||SECRET.test(p))).slice(0,8000);kept.set(cwd,{at:Date.now(),l});if(kept.size>6)kept.delete(kept.keys().next().value);return l;
   }

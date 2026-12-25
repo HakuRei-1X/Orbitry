@@ -1150,7 +1150,7 @@
   }
   // Nothing heard for a long while in a team: that reply is stopped, so the next one can take over. Never while it waits for you.
   setInterval(()=>{const q=window.tandemQuiet||0;for(const [id,r] of runs){const t=tab(id);if(!t||!r.live||!(t.pipe||t.flow))continue;for(const m of t.msgs){if(!m.streaming||!(m.role||m.step)||m.asks?.length)continue;
-    const ctl=r.by.get(m.id),s=m.steps?.at(-1),works=s&&s.ok===undefined||m.subs?.some(h=>h.state==='run'||!h.end)||m.note,min=works?20:m.provider==='local'?10:5;
+    const ctl=r.by.get(m.id),s=m.steps?.at(-1),works=s&&s.ok===undefined||m.subs?.some(h=>h.state==='run'||!h.end)||m.note,min=works?45:m.provider==='local'?10:5;
     if(ctl&&!ctl.signal.aborted&&Date.now()-(m.heard||m.time)>(q||min*60000)){ctl.one=true;ctl.sick='No sign of life for '+min+' minutes, so it was stopped.';ctl.abort()}}}},window.tandemQuiet?300:15000);
   async function teamRun(t,goal,r,pics,own){
     const L=r.live,V=window.teamView,crowd=L.members,by=id=>crowd.find(m=>m.id===id),team=structuredClone(L.setup),lead=by(team.planner),audit=by(team.auditor),crew=team.builders.map(by);

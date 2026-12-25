@@ -34,3 +34,5 @@ board/rooms/
 board/pc-*.txt
 board/pc-*.jsonl
 board/pc-*.flag
+tests/runs/
+tests/shots/
