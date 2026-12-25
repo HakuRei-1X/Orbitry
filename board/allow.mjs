@@ -54,17 +54,26 @@ export function looks(cmd,cwd){
 // "blender run" starts a script the model wrote and --replace writes over a file, so these ask like any command.
 const STUDIO=path.join(path.dirname(fileURLToPath(import.meta.url)),'studio.mjs').toLowerCase();
 const isFile=(a,b)=>{try{return path.isAbsolute(a)&&/^[a-z]:/i.test(a)&&fs.realpathSync.native(a).toLowerCase()===fs.realpathSync.native(b).toLowerCase()}catch{return false}};
+// Models often put several in one command, and the long paths in a short name first: S="…/studio.mjs"; "$N" "$S" video info a.mp4
 export function makes(cmd,cwd){
-  let c=String(cmd||'').trim().replace(/\s+2>&1$/,'');if(/[\r\n]/.test(c))return false;const go=/^cd\s+("([^"]+)"|'([^']+)'|([^\s"']+))\s*&&\s*/.exec(c);
-  const abs=p=>p.replace(/^\/([a-z])\//i,'$1:/');if(go){const to=abs(go[2]||go[3]||go[4]);if(!/^[a-z]:/i.test(to)||path.resolve(to).toLowerCase()!==path.resolve(cwd).toLowerCase())return false;c=c.slice(go[0].length)}
-  c=c.replace(/^&\s*/,'');const w=[];let at=0;const part=/\s*(?:"([^"`$\r\n%!]*)"|'([^'\r\n]*)'|([\w.,:\/\\=+@-]+))(?=\s|$)/y;
-  while(at<c.length){part.lastIndex=at;const m=part.exec(c);if(!m)return false;w.push(m[1]??m[2]??m[3]);at=part.lastIndex}
-  if(w.length<4||!isFile(abs(w[0]),process.execPath)||!isFile(abs(w[1]),STUDIO)||w.includes('--replace'))return false;
-  if(!(w[2]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn)$/.test(w[3])||w[2]==='blender'&&/^(look|render|export)$/.test(w[3])))return false;
+  const parts=[''];for(const m of String(cmd||'').matchAll(/"[^"]*"|'[^']*'|&&|;|\r?\n|[^]/g))/^(&&|;|\r?\n)$/.test(m[0])?parts.push(''):parts[parts.length-1]+=m[0];
+  const names={},abs=p=>p.replace(/^\/([a-z])\//i,'$1:/');let some=false;
   // Every file is in the project or in the model's own temporary folder, also when a link leads there.
   const real=p=>{for(let d=p,rest='';;){try{return path.join(fs.realpathSync.native(d),rest).toLowerCase()}catch{const up=path.dirname(d);if(up===d)return p.toLowerCase();rest=path.join(path.basename(d),rest);d=up}}};
   const ok=[cwd,path.join(os.tmpdir(),'orbitry-work')].map(d=>real(path.resolve(d)));
-  return w.slice(4).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,abs(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
+  return parts.every(one=>{
+    let c=one.trim().replace(/\s+2>&1(?=\s*(\||$))/,'').replace(/\s*\|\s*(head|tail)(\s+(-n\s*)?-?\d+)?$/,'').replace(/^&\s*/,'');if(!c)return true;
+    // Moving to another folder would change what the file names mean.
+    if(/^(cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)\b/i.test(c)){const go=/^cd\s+(?:"([^"]+)"|'([^']+)'|([^\s"']+))$/.exec(c),to=go&&abs(go[1]||go[2]||go[3]);return !!to&&/^[a-z]:/i.test(to)&&path.resolve(to).toLowerCase()===path.resolve(cwd).toLowerCase()}
+    // A name may only stand for Node or these tools.
+    const set=/^\$?([A-Za-z]{1,8})\s*=\s*(?:"([^"$`]+)"|'([^']+)'|([^\s"'$`]+))$/.exec(c);if(set){const v=set[2]||set[3]||set[4];if(!isFile(abs(v),process.execPath)&&!isFile(abs(v),STUDIO))return false;names[set[1]]=v;return true}
+    const w=[];let at=0;const part=/\s*(?:"\$\{?([A-Za-z]{1,8})\}?"|\$([A-Za-z]{1,8})|"([^"`$\r\n%!]*)"|'([^'\r\n]*)'|([\w.,:\/\\=+@-]+))(?=\s|$)/y;
+    while(at<c.length){part.lastIndex=at;const m=part.exec(c);if(!m)return false;const n=m[1]||m[2];if(n&&(!Object.hasOwn(names,n)||m[2]&&/\s/.test(names[n])))return false;w.push(n?names[n]:m[3]??m[4]??m[5]);at=part.lastIndex}
+    if(w.length<2||!isFile(abs(w[0]),process.execPath)||!isFile(abs(w[1]),STUDIO))return looks(c,cwd);
+    if(w.includes('--replace'))return false;some=true;if(w.length===2||w.length===3&&/^(video|blender)$/.test(w[2]))return true;
+    if(!(w[2]==='video'&&/^(info|watch|words|cut|silence|join|shrink|subtitles|burn)$/.test(w[3])||w[2]==='blender'&&/^(look|render|export)$/.test(w[3])))return false;
+    return w.slice(4).every(x=>{if(/^--[a-z]+$/.test(x))return true;if(/^[\\/]{2}/.test(x)||x.startsWith('-'))return false;const p=real(path.resolve(cwd,abs(x)));return ok.some(d=>p===d||p.startsWith(d.endsWith(path.sep)?d:d+path.sep))});
+  })&&some;
 }
 export function createAllow(file){
   let all={};try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v&&typeof v==='object')all=v}catch{}

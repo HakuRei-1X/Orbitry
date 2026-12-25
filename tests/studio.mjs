@@ -24,6 +24,9 @@ await step('copies',async()=>{
 await step('rule',async()=>{
   const c='"'+process.execPath.replace(/\\/g,'/')+'" "'+path.join(B,'studio.mjs').replace(/\\/g,'/')+'" ',y=x=>A.makes(x,P);
   for(const x of [c+'video watch clip.mp4','& '+c+'video cut "my clip (1).mp4" out.mp4 --keep 0:05-0:12,0:30-end','cd "'+P+'" && '+c+'blender look a.blend 2>&1',c+"blender render 'a.blend' r.png --width 640"])ok(y(x),'runs without a question: '+x.slice(c.length-2));
+  const nm='S="'+path.join(B,'studio.mjs').replace(/\\/g,'/')+'"; N="'+process.execPath.replace(/\\/g,'/')+'"; ',v='"$N" "$S" ';fs.mkdirSync(at('sub'),{recursive:true});
+  for(const x of [nm+v+'video; '+v+'video watch a.mp4','ls -la; '+nm+v+'; '+v+'video info a.mp4; '+v+'video watch a.mp4 --from 0:02.5 --frames 4',nm+'\n'+v+'video cut a.mp4 b.mp4 --drop 0:07-0:12 && '+v+'video info b.mp4 2>&1 | tail -20',c+'video info a.mp4\n'+c+'video info "b; c.mp4"'])ok(y(x),'several safe ones together run without a question',x);
+  for(const x of [nm+v+'video info a.mp4; rm a.mp4',nm+v+'video info a.mp4 && curl x',nm+v+'blender run a.blend s.py','S="C:/x/studio.mjs"; '+c+'video info a.mp4',v+'video info a.mp4',nm+'"$X" "$S" video info a.mp4','cd sub && '+c+'video info a.mp4','pushd sub; '+c+'video info a.mp4',nm+v+'video info $S/../../x',nm+v+'video info a.mp4 | sh',nm+v+'video info a.mp4 & whoami',nm+v+'video info "$(whoami)"',nm+'S=evil.mjs; '+v+'video info a.mp4',nm+'printf x > a.srt; '+v+'video info a.mp4','ls -la',nm])ok(!y(x),'a chain with anything else is not covered: '+x.replaceAll(nm,'').replaceAll(c,'').slice(0,60));
   for(const x of [c+'blender run a.blend s.py',c+'video cut a.mp4 b.mp4 --keep 0-1 --replace',c+'video watch a.mp4; rm x',c+'video watch a.mp4 && curl x',c+'video watch $(whoami).mp4',c+'video watch "`id`.mp4"',c+'video watch ../a.mp4',c+'video watch C:/Windows/a.mp4',c+'video cut a.mp4 //host/x.mp4 --keep 0-1',c+'video watch a.mp4 > x',c+'video watch a.mp4\nrm x','node "'+path.join(B,'studio.mjs')+'" video watch a.mp4',c.replace('studio.mjs','other.mjs')+'video watch a.mp4',c+'-e x y'])ok(!y(x),'asks first: '+x.replace(c,'').slice(0,60));
   fs.symlinkSync(os.tmpdir(),at('link'),'junction');ok(!y(c+'video watch link/a.mp4'),'asks first: a link that leads out of the project');fs.rmSync(at('link'));
 });
@@ -69,7 +72,7 @@ await step('pages',async()=>{
 });
 await step('models',async()=>{
   await p.eval("orbitryTabs.box.value='';0");await say('hello there');ok(!/Tools on this PC for/.test(last()),'an ordinary message carries nothing extra');
-  if(has.ff){await say('cut the silence out of my video');const x=last();ok(/Tools on this PC for video/.test(x)&&/studio\.mjs/.test(x)&&!/blender look/.test(x),'a message about video names the video tools',x.slice(0,900));const h=/\[Tools on this PC[\s\S]*?lists every option\.\]/.exec(x)?.[0]||'';ok(h.length<900,'in a short note',h.length);console.log('note: '+h.length+' characters')}
+  if(has.ff){await say('cut the silence out of my video');const x=last();ok(/Tools on this PC for video/.test(x)&&/studio\.mjs/.test(x)&&!/blender look/.test(x),'a message about video names the video tools',x.slice(0,900));const h=/\[Tools on this PC[\s\S]*?lists every option\.[^\]]*\]/.exec(x)?.[0]||'';ok(h.length<900,'in a short note',h.length);console.log('note: '+h.length+' characters')}
   if(has.bl){await say('now make a chair in blender');ok(/blender: look/.test(last()),'a message about 3D names Blender')}
 });
 const errs=p.errors.filter(e=>!/409/.test(e));ok(!errs.length,'no page errors',errs);await p.close();await t.stop();console.log(n+' passed, '+bad+' failed');process.exit()
