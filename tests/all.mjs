@@ -1,6 +1,6 @@
 // node tests/all.mjs            every test, a few at a time
 // node tests/all.mjs learn wk2  only these
-// Each test runs its own throwaway Tandem with pretend models: no real chats, no real accounts, no tokens.
+// Each test runs its own throwaway Orbitry with pretend models: no real chats, no real accounts, no tokens.
 import fs from 'node:fs';import path from 'node:path';import {spawn,spawnSync} from 'node:child_process';
 const HERE=import.meta.dirname,OMP=fs.existsSync((process.env.LOCALAPPDATA||'')+'/omp/omp.exe');
 for(const d of ['shots','runs'])fs.mkdirSync(path.join(HERE,d),{recursive:true});

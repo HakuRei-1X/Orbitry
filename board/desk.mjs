@@ -1,4 +1,4 @@
-// Files of a project for the page: finding them, opening them in an editor, reading and saving them in Tandem.
+// Files of a project for the page: finding them, opening them in an editor, reading and saving them in Orbitry.
 import fs from 'node:fs';import path from 'node:path';import {LEAVE,SECRET} from './site.mjs';
 const slash=p=>p.replace(/\\/g,'/'),RUNS=/\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|jse?|wsf|wsh|msi|msix|appx\w*|scr|pif|cpl|hta|lnk|url|reg|jar|chm|application|gadget|inf|scf|settingcontent-ms)$/i,MOST=2e6,VIEW=/\.(txt|md|log|csv|json|pdf|docx?|xlsx?|pptx?|odt|ods|rtf|html?|png|jpe?g|gif|webp|bmp|ico|mp4|mov|mkv|webm|mp3|wav|ogg|flac|m4a|zip)$/i;
 export function createDesk({spawn,run,folder}){
@@ -26,7 +26,7 @@ export function createDesk({spawn,run,folder}){
     read(b){const f=real(b.path),{s,at}=text(f);return {path:f,text:s.replace(/^\ufeff/,'').replace(/\r\n/g,'\n'),at,crlf:/\r\n/.test(s),runs:RUNS.test(f)}},
     // Only inside this chat's project, and never over a newer version of the file.
     write(b){
-      const cwd=fs.realpathSync(folder(b.cwd)),f=fs.realpathSync(real(b.path)),rel=path.relative(cwd,f);if(!rel||rel.startsWith('..')||path.isAbsolute(rel)||rel.split(path.sep)[0].toLowerCase()==='.git')throw Error('Tandem only edits files in the project folder of this chat.');
+      const cwd=fs.realpathSync(folder(b.cwd)),f=fs.realpathSync(real(b.path)),rel=path.relative(cwd,f);if(!rel||rel.startsWith('..')||path.isAbsolute(rel)||rel.split(path.sep)[0].toLowerCase()==='.git')throw Error('Orbitry only edits files in the project folder of this chat.');
       if(typeof b.text!=='string'||b.text.length>MOST)throw Error('This text is too long to save.');const now=text(f);if(b.at!==now.at&&!b.force)return {error:'This file changed on disk since you opened it.',changed:true};
       let s=b.text.replace(/\r\n/g,'\n');if(/\r\n/.test(now.s))s=s.replace(/\n/g,'\r\n');if(now.s.startsWith('\ufeff'))s='\ufeff'+s;const tmp=f+'.tandem-'+process.pid+'.tmp';
       try{fs.writeFileSync(tmp,s,{flag:'wx'});fs.renameSync(tmp,f)}finally{fs.rmSync(tmp,{force:true})}return {ok:true,at:fs.statSync(f).mtimeMs};

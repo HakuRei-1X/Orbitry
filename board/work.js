@@ -3,7 +3,7 @@
 // separate copies, pull requests, connectors and pictures. Nothing here runs until it is opened.
 (()=>{
   const P=window.tandemPlus,{el,btn,dialog,oneLine}=P,T=()=>window.tandemTabs,K=()=>T().kit,cur=()=>T().find(T().active),Pg=window.tandemPage,Q=(s,r=document)=>r.querySelector(s),page=Q('#tabPage');
-  const ask=async(url,b)=>{try{const r=await post(url,b);return await r.json()}catch{return {error:'Tandem did not answer.'}}},work=(kind,action,b={})=>ask('/work',{kind,action,cwd:cur()?.cwd||'',...b}),desk=b=>ask('/desk',b),base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||p;
+  const ask=async(url,b)=>{try{const r=await post(url,b);return await r.json()}catch{return {error:'Orbitry did not answer.'}}},work=(kind,action,b={})=>ask('/work',{kind,action,cwd:cur()?.cwd||'',...b}),desk=b=>ask('/desk',b),base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||p;
   const needs=t=>{if(!t)return false;if(t.cwd)return true;toast('Choose a project folder for this chat first.');return false},say=(t,text)=>{if(!K().members(t).length){toast('Choose a model for this chat first.');return false}K().send(t,text);return true};
   const fence=s=>'`'.repeat(Math.max(3,...[...String(s).matchAll(/`{3,}/g)].map(m=>m[0].length+1))),shut=s=>s.closest('dialog')?.close(),busy=async(b,fn)=>{b.disabled=true;try{return await fn()}finally{b.disabled=false}};
 
@@ -82,7 +82,7 @@
   function folders(t){
     if(!needs(t))return;const s=dialog('Folders of this chat'),done=()=>{T().persist(t);T().paint();draw()};
     function draw(){
-      s.replaceChildren(el('p','plNote','Models can look in these folders too. Tandem can undo changes only in the project folder, so changing the others is off until you allow it.'));
+      s.replaceChildren(el('p','plNote','Models can look in these folders too. Orbitry can undo changes only in the project folder, so changing the others is off until you allow it.'));
       const m=el('div','plRow');m.append(P.tell?textOf(base(t.cwd),t.cwd):'',el('small','','Project folder'));s.append(m);
       for(const f of t.folders||[]){const r=el('div','plRow'),l=el('label','wkCheck'),c=el('input');c.type='checkbox';c.checked=f.edit;c.onchange=()=>{f.edit=c.checked;done()};l.append(c,' May change');r.append(textOf(base(f.path),f.path),l,btn('Remove',()=>{t.folders=t.folders.filter(x=>x!==f);done()}));s.append(r)}
       const add=btn('Add a folder',async()=>{if((t.folders||[]).length>=5)return toast('5 more folders at most.');const p=await window.tandemFolder.pick({anchor:add,title:'Another folder',value:'',known:[],none:''});if(!p)return;if(p.toLowerCase()===t.cwd.toLowerCase()||t.folders?.some(f=>f.path.toLowerCase()===p.toLowerCase()))return toast('That folder is in this chat already.');const c=await ask('/work',{kind:'trees',action:'check',cwd:t.cwd,path:p});if(c.error)return toast(c.error);(t.folders||=[]).push({path:p,edit:false});done()},'btn go');const b=el('div','plBar');b.append(add);s.append(b);
@@ -205,7 +205,7 @@
     const msgs=t.msgs.filter(m=>m.text||m.error||m.streaming).slice(-30).map(m=>({id:m.id,you:m.who==='you',label:m.label||'',html:m.text?md(m.text.slice(-60000)):'',note:m.error||(m.streaming?K().doing(m)||'Working…':'')})),asks=t.msgs.flatMap(m=>(m.asks||[]).filter(a=>a.kind!=='tokens').map(a=>({id:a.id,run:a.run,title:m.label+(a.kind==='command'?' wants to run a command':a.kind==='edit'?' wants to change a file':' asks for your OK'),text:String(a.text||'').slice(0,3000)})));
     const o={name:t.name,who:K().members(t).map(m=>m.label).join(', ').slice(0,60)||'this chat',busy:K().runs.has(t.id),msgs,asks,look:{'--acc':c.getPropertyValue('--acc')}},sig=JSON.stringify(o);if(sig===pop.sig&&Date.now()-pop.at<3000)return;pop.sig=sig;pop.at=Date.now();popSay(o)};
   function popout(t=cur()){
-    if(!t)return;if(!window.tandemHost?.popout)return toast('The small window comes with the next Tandem installer.');pop.id=t.id;pop.sig='';
+    if(!t)return;if(!window.tandemHost?.popout)return toast('The small window comes with the next Orbitry installer.');pop.id=t.id;pop.sig='';
     if(!line){line=new BroadcastChannel('tandem-pop');line.onmessage=({data:d})=>{if(d.from!=='pop')return;const t=T().find(pop.id);if(d.bye){pop.on=false;clearInterval(pop.t);pop.t=0;return}if(d.hello){pop.on=true;pop.sig='';pop.t||=setInterval(popSend,400);return popSend()}if(!t)return;
       if(typeof d.send==='string'&&d.send.trim())say(t,d.send.slice(0,20000));else if(d.stop)K().runs.get(t.id)?.stop(true);else if(d.big){T().open(t.id);window.chrome?.webview?.postMessage('show')}else if(d.answer&&t.msgs.some(m=>m.asks?.some(a=>a.id===d.answer&&a.run===d.run)))ask('/harness',{action:'answer',run:d.run,id:d.answer,say:d.yes===true?'once':'no'});popSend()}}
     window.chrome?.webview?.postMessage('pop');if(pop.on)popSend();

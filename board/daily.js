@@ -2,7 +2,7 @@
 // Everyday things: find in chat, the command menu, your own shortcuts, jump to latest, @ a file, long pastes, chat names, selecting chats, how much a chat shows.
 (()=>{
   const P=window.tandemPlus,{el,btn,dialog,oneLine}=P,T=()=>window.tandemTabs,K=()=>T().kit,cur=()=>T().find(T().active),page=document.getElementById('tabPage'),box=T().box,Q=(s,r=document)=>r.querySelector(s);
-  const read=(k,d)=>{try{return JSON.parse(localStorage[k]||'null')??d}catch{return d}},desk=b=>post('/desk',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer.'}));
+  const read=(k,d)=>{try{return JSON.parse(localStorage[k]||'null')??d}catch{return d}},desk=b=>post('/desk',b).then(r=>r.json()).catch(()=>({error:'Orbitry did not answer.'}));
   const typing=()=>document.activeElement?.matches?.('input,textarea,select,[contenteditable]');
 
   // ---------- jump to the latest ----------
@@ -56,7 +56,7 @@
     const s=dialog('Keyboard shortcuts'),f=el('input','plFind'),out=el('div','dyKeys');f.type='search';f.placeholder='Search shortcuts';s.append(f,out);s.append(el('p','plNote','Select a shortcut, then press the new keys. Esc cancels, Backspace turns it off.'));
     const draw=()=>{out.replaceChildren();const w=f.value.trim().toLowerCase();
       for(const x of all()){if(!(x[1]+' '+keyOf(x)).toLowerCase().includes(w))continue;const r=el('div','plRow'),b=btn(keyOf(x)||'Off',()=>{b.textContent='Press keys…';b.classList.add('on');
-          const on=e=>{e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')return end();const m=mine();if(e.key==='Backspace'){m[x[0]]='';save(m);return end()}const k=named(e);if(!k)return;if(!e.ctrlKey&&!e.altKey)return toast('Use Ctrl or Alt with it.');const used=FIXED.includes(k)?'Tandem':all().find(y=>y!==x&&keyOf(y)===k)?.[1];if(used)return toast(k+' is already used: '+used+'.');if(k===x[2])delete m[x[0]];else m[x[0]]=k;save(m);end()},end=()=>{removeEventListener('keydown',on,true);draw()},save=m=>{localStorage.tandemKeys=JSON.stringify(m)};
+          const on=e=>{e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')return end();const m=mine();if(e.key==='Backspace'){m[x[0]]='';save(m);return end()}const k=named(e);if(!k)return;if(!e.ctrlKey&&!e.altKey)return toast('Use Ctrl or Alt with it.');const used=FIXED.includes(k)?'Orbitry':all().find(y=>y!==x&&keyOf(y)===k)?.[1];if(used)return toast(k+' is already used: '+used+'.');if(k===x[2])delete m[x[0]];else m[x[0]]=k;save(m);end()},end=()=>{removeEventListener('keydown',on,true);draw()},save=m=>{localStorage.tandemKeys=JSON.stringify(m)};
           addEventListener('keydown',on,true);b.onblur=()=>{removeEventListener('keydown',on,true);if(b.isConnected){b.textContent=keyOf(x)||'Off';b.classList.remove('on')}}},'btn dyKey');b.setAttribute('aria-label','Change the shortcut for '+x[1]);r.append(el('span','plText',x[1]),b);out.append(r)}
       for(const [a,b] of [['Send','Enter'],['New line','Shift+Enter'],['Stop and send now','Ctrl+Enter'],['Your last messages','Up arrow in an empty box'],['Close menu or stop','Esc'],['Chat list','Ctrl+B'],['Side panel','Ctrl+Shift+D'],['Wallpaper library','Ctrl+Shift+L'],['Mute wallpaper','Ctrl+Shift+M'],['Full screen','F11'],['Refresh','F5'],['This list','Ctrl+/']])if((a+' '+b).toLowerCase().includes(w)){const r=el('div','plRow');r.append(el('span','plText',a),el('kbd','',b));out.append(r)}};
     f.oninput=draw;draw();if(Object.keys(mine()).length)s.append(btn('Reset all',()=>{delete localStorage.tandemKeys;draw()}));f.focus();
@@ -134,7 +134,7 @@
   window.tandemRef=ref=>{
     const p=ref.dataset.open;if(/^https?:/i.test(p))return [{label:'Open in your browser',run:()=>post('/openext',{target:p,browser:window.externalBrowser()})}];
     const cwd=T().cwd,line=+(/:(\d+)$/.exec(p)||[])[1]||0,go=f=>async()=>{const a=await abs(p,cwd);if(a)f(a)},say=x=>navigator.clipboard.writeText(x).then(()=>toast('Copied.'));
-    return [{label:'Add to the message',run:go(a=>T().attach({files:[a]}))},...(window.tandemDesk?.edit?[{label:'Edit in Tandem',run:go(a=>window.tandemDesk.edit(a,line))}]:[]),...(editors||[]).map(e=>({label:'Open in '+e.name,run:go(async a=>{const d=await desk({action:'openin',editor:e.id,path:a,line});if(d.error)toast(d.error)})})),{label:'Show in folder',run:go(async a=>{const d=await desk({action:'reveal',path:a});if(d.error)toast(d.error)})},{label:'Copy full path',run:go(say)},{label:'Copy file name',run:()=>say(p.replace(/:\d+$/,'').split(/[\\/]/).pop())}];
+    return [{label:'Add to the message',run:go(a=>T().attach({files:[a]}))},...(window.tandemDesk?.edit?[{label:'Edit in Orbitry',run:go(a=>window.tandemDesk.edit(a,line))}]:[]),...(editors||[]).map(e=>({label:'Open in '+e.name,run:go(async a=>{const d=await desk({action:'openin',editor:e.id,path:a,line});if(d.error)toast(d.error)})})),{label:'Show in folder',run:go(async a=>{const d=await desk({action:'reveal',path:a});if(d.error)toast(d.error)})},{label:'Copy full path',run:go(say)},{label:'Copy file name',run:()=>say(p.replace(/:\d+$/,'').split(/[\\/]/).pop())}];
   };
 
   // ---------- keep the PC awake while something works ----------

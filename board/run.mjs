@@ -37,7 +37,7 @@ export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir
     const test=f=>exec(exe,['-c','import sys;open(sys.argv[1],"w").close()',f],{windowsHide:true,timeout:20000,cwd:work,env:envFor(home,work)}).then(()=>true,()=>false);
     const [out,ok]=await Promise.all([test(probe),test(inside)]);
     const leaked=fs.existsSync(probe);fs.rmSync(probe,{force:true});fs.rmSync(inside,{force:true});
-    if(out||leaked)throw Error('Windows did not wall the program off, so Tandem will not run it.');
+    if(out||leaked)throw Error('Windows did not wall the program off, so Orbitry will not run it.');
     if(!ok)throw Error('Python could not start.');
     return {home,exe,work};
   }
@@ -53,7 +53,7 @@ export function createRunner({root=path.join(process.env.LOCALAPPDATA||os.tmpdir
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     const send=o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')};send({id});
     let size=0,found=false,done=false;
-    // A program that serves a page: show it once it answers. "localhost" on purpose, so Tandem's own cookies stay out of it.
+    // A program that serves a page: show it once it answers. "localhost" on purpose, so Orbitry's own cookies stay out of it.
     const page=async n=>{if(found||!n||n>65535)return;for(let i=0;i<40&&!done&&!found;i++){if(await answers(n,1500)){if(!done&&!found){found=true;send({url:'http://localhost:'+n+'/'})}return}await new Promise(r=>setTimeout(r,250))}};
     // Something else may already use that port; then the page is not this program's.
     if(port){if(taken&&!done)send({err:'Port '+port+' is already in use by another program.\n'});else page(port)}

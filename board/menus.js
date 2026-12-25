@@ -1,4 +1,4 @@
-// Who you are in Tandem: the profile button, its menu, and your name wherever a chat would say "You".
+// Who you are in Orbitry: the profile button, its menu, and your name wherever a chat would say "You".
 (()=>{
   const btn=$('#usageBtn');
   window.meName=()=>preferredName||'You';
@@ -25,8 +25,8 @@
     const part=(cls,name,list)=>'<div class="'+cls+'" role="group" aria-label="'+name+'">'+list.map(item).join('')+'</div>';
     pop.innerHTML='<div class="meMenu" role="menu" tabindex="-1" aria-label="Profile and settings"><section class="meCard"><header><span class="meFace" aria-hidden="true"></span><span><strong></strong><small></small></span></header>'+
       part('meTiles','Profile',[['name','Name'],['photo','Picture'],['github','GitHub']])+'</section><h4>Appearance</h4>'+
-      part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Wallpaper']])+'<h4>Tandem</h4>'+
-      part('meRows','Tandem',[['stats','Activity'],['projects','Projects'],['memory','Memory'],['browser','Browser'],['mini','Corner window']])+
+      part('meTiles','Appearance',[['colors','Colors'],['fonts','Fonts'],['style','Wallpaper']])+'<h4>Orbitry</h4>'+
+      part('meRows','Orbitry',[['stats','Activity'],['projects','Projects'],['memory','Memory'],['browser','Browser'],['mini','Corner window']])+
       part('meFoot','Setup',[['setup','Set up'],['update','Updates']])+'</div>';
     $('.meFace',pop).textContent=initials();$('strong',pop).textContent=preferredName||'Add your name';
     const h=handle();$('header small',pop).textContent=h?'@'+h:'Saved on this PC';
@@ -52,22 +52,22 @@
   $('#logDock')?.addEventListener('click',e=>{const t=e.target.closest('.tab');if(t&&t.dataset.tab!=='display'||e.target.closest('#foldLog'))full(false)});
 })();
 
-// New versions of Tandem itself, published as GitHub releases.
+// New versions of Orbitry itself, published as GitHub releases.
 (()=>{
   const call=async b=>{try{return await(await post('/tandem-github',b)).json()}catch{return {error:'Could not reach GitHub.'}}};
   let found=null;
   async function offer(){
     const v=found.latest;
-    if(!await askUser('Update Tandem to version '+v+'? It downloads from GitHub, then Tandem closes and setup opens. Your chats and settings are kept.'))return;
-    toast('Downloading Tandem '+v+'…');const r=await call({action:'install',version:v});toast(r.error||'Setup is opening. Tandem will close.');
+    if(!await askUser('Update Orbitry to version '+v+'? It downloads from GitHub, then Orbitry closes and setup opens. Your chats and settings are kept.'))return;
+    toast('Downloading Orbitry '+v+'…');const r=await call({action:'install',version:v});toast(r.error||'Setup is opening. Orbitry will close.');
   }
-  function note(){const n=$('#updNote');if(!found?.newer||found.source||!n.hidden)return;n.hidden=false;n.textContent='Tandem '+found.latest+' is out · click to update';n.style.cursor='pointer';n.onclick=offer}
+  function note(){const n=$('#updNote');if(!found?.newer||found.source||!n.hidden)return;n.hidden=false;n.textContent='Orbitry '+found.latest+' is out · click to update';n.style.cursor='pointer';n.onclick=offer}
   window.tandemUpdate=async ask=>{
     const r=await call({action:'check',force:!!ask});if(r.version)window.tandemVersion=r.version;
     if(r.error){if(ask)toast(r.error);return}
     found=r;note();if(!ask)return;
-    if(!r.newer)return toast(r.latest?'Tandem '+r.version+' is the latest version.':'No version has been published on GitHub yet.');
-    r.source?toast('Tandem '+r.latest+' is on GitHub. This is the folder it is built from, so update it there.'):offer();
+    if(!r.newer)return toast(r.latest?'Orbitry '+r.version+' is the latest version.':'No version has been published on GitHub yet.');
+    r.source?toast('Orbitry '+r.latest+' is on GitHub. This is the folder it is built from, so update it there.'):offer();
   };
   setTimeout(()=>window.tandemUpdate(),8000);setInterval(()=>window.tandemUpdate(),36e5);
 })();
@@ -75,7 +75,7 @@
 // What your AIs remember: the small memory every model reads. They add to it while you chat; you can add to it or remove things.
 (()=>{
   const box=$('#learned');if(!box)return;
-  box.innerHTML='<header><b>What your AIs remember</b><small>Every model reads the notes that fit and adds to them as you chat. Say "like last time" and Tandem also looks in your older chats. Click a note to change it.</small></header><ul></ul><form><input maxlength="200" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn" type="submit">Add</button></form><p role="alert" hidden></p>';
+  box.innerHTML='<header><b>What your AIs remember</b><small>Every model reads the notes that fit and adds to them as you chat. Say "like last time" and Orbitry also looks in your older chats. Click a note to change it.</small></header><ul></ul><form><input maxlength="200" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn" type="submit">Add</button></form><p role="alert" hidden></p>';
   const ul=$('ul',box),input=$('input',box),err=$('p',box);let last='';
   const cwd=()=>window.tandemTabs?.find(window.tandemTabs.active)?.cwd||S.agents?.codex?.cwd||'';
   async function call(b){
@@ -145,7 +145,7 @@
   function onOff(on,label,set){const b=el('button','pmSwitch');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-checked',!!on);b.setAttribute('aria-label',label);b.append(el('i','cxSwitch'));b.onclick=()=>set(!on);return b}
   const card=(title,...rows)=>{const c=el('section','pmCard');c.append(...rows);return title?[el('h4','',title),c]:[c]};
   function kept(text,hint,off){
-    const li=el('li'),b=el('button','','Remove');b.type='button';b.setAttribute('aria-label','Stop always allowing: '+text);b.onclick=async()=>{b.disabled=true;try{const d=await(await off()).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')}load()};
+    const li=el('li'),b=el('button','','Remove');b.type='button';b.setAttribute('aria-label','Stop always allowing: '+text);b.onclick=async()=>{b.disabled=true;try{const d=await(await off()).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Orbitry.')}load()};
     const s=el('span','',text);if(hint)s.append(el('small','',hint));li.append(s,b);return li;
   }
   function paint(force){
@@ -163,7 +163,7 @@
       if(list.length)out.push(el('p','pmNone','Models stay inside the project folder on their own. Only full access, more folders or a command you allow reaches further.'));
     }else if(view==='all'){
       const cmd=[setting('Every command',every==='all'?'Never asks, also for deleting and pushing.':every?'Runs by itself. Risky ones still ask.':'Models ask, except for what you always allowed.',every==='all'?'Every model runs every command in every project without asking, also deleting, pushing and changing Windows. Private files stay closed.':every?'Every model runs commands in every project without asking. Risky ones, such as deleting, pushing or changing Windows, still ask. Private files stay closed.':'',pickMode({ask:'Ask first',run:'Ask only for risky ones',all:'Never ask'},every==='all'?'all':every?'run':'ask','Every command',async v=>{if(!await setEvery(v==='run'||v==='all'&&v)){last='';paint(true)}}))];
-      if(inChat){const b=el('button','btn','Ask again');b.type='button';b.onclick=async()=>{b.disabled=true;try{const d=await(await post('/allowrules',{sessionOff:true})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')};b.disabled=false;load()};cmd.push(setting('Allowed in a chat','Some chats run commands without asking.','In the chats where you chose "Allow all in this chat", commands run without asking until Tandem restarts. Risky ones still ask.',b))}
+      if(inChat){const b=el('button','btn','Ask again');b.type='button';b.onclick=async()=>{b.disabled=true;try{const d=await(await post('/allowrules',{sessionOff:true})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Orbitry.')};b.disabled=false;load()};cmd.push(setting('Allowed in a chat','Some chats run commands without asking.','In the chats where you chose "Allow all in this chat", commands run without asking until Orbitry restarts. Risky ones still ask.',b))}
       const subs=localStorage.tandemSubagents==='on',lim=+(localStorage.tandemLimit??0),at=+(localStorage.tandemFresh??100000),cap=+localStorage.tandemThink||0;
       out.push(...card('What they may do',...cmd,setting('Subagents',subs?'Models may start helpers for big jobs. Uses more tokens.':'Models do everything themselves.',subs?'Any model may start helpers for parts of a big job, when it works in a project folder. Each one reads things for itself, so this uses more tokens. They run on the same model, follow the same rules and ask you the same questions. A local model runs them one after another. The full Claude and Codex agents can always start subagents.':'Models do everything themselves. The full Claude and Codex agents can always start subagents.',onOff(subs,'Subagents for every model',v=>{localStorage.tandemSubagents=v?'on':'off';last='';paint(true)}))),
         ...card('Tokens',
@@ -187,20 +187,20 @@
   async function setEvery(on){
     if(on==='all'&&!await askUser('Every model can then run any command in every project without asking you. That includes deleting files, pushing code and changing Windows, and a mistake may not be undoable. Private files stay closed, and requests from the Discord bot still ask. You can switch this back in Permissions.','Allow every command?','Never ask'))return false;
     if(on===true&&!await askUser('Every model can then run commands in every project without asking. Commands flagged as risky, such as deleting files, pushing code or changing Windows, still ask. Private files stay closed, and requests from the Discord bot still ask.','Ask only for risky commands?','Ask only for risky ones'))return false;
-    try{const d=await(await post('/allowrules',{every:on,confirmed:!!on})).json();if(d.error){toast(d.error);return false}toast(on==='all'?'Every command runs without asking now.':on?'Commands run without asking now. Risky ones still ask.':'Models ask before commands again.');last='';load();return true}catch{toast('Cannot reach Tandem.');return false}
+    try{const d=await(await post('/allowrules',{every:on,confirmed:!!on})).json();if(d.error){toast(d.error);return false}toast(on==='all'?'Every command runs without asking now.':on?'Commands run without asking now. Risky ones still ask.':'Models ask before commands again.');last='';load();return true}catch{toast('Cannot reach Orbitry.');return false}
   }
   // Also for replies that are running now.
   async function setLimit(v){
     localStorage.tandemLimit=v;last='';paint(true);
-    try{const d=await(await post('/harness',{action:'limit',limit:+v})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')}
+    try{const d=await(await post('/harness',{action:'limit',limit:+v})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Orbitry.')}
   }
   // Codex and Claude Code keep their own number, so it is sent to both. A size set for one model in its context circle still goes first.
   async function setFresh(v){
     localStorage.tandemFresh=v;last='';paint(true);
-    try{for(const agent of ['codex','claude'])await post('/autocompact',{agent,tokens:+v})}catch{toast('Cannot reach Tandem.')}
+    try{for(const agent of ['codex','claude'])await post('/autocompact',{agent,tokens:+v})}catch{toast('Cannot reach Orbitry.')}
   }
   async function setTrim(on){
-    try{const d=await(await post('/allowrules',{trim:on})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Tandem.')}last='';load();
+    try{const d=await(await post('/allowrules',{trim:on})).json();if(d.error)toast(d.error)}catch{toast('Cannot reach Orbitry.')}last='';load();
   }
   window.tandemPermits={load,paint,show,setEvery,setLimit,setFresh,setTrim};
 })();

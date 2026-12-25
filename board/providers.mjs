@@ -31,7 +31,7 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
   // Full computer use: the user says yes to the whole task first, so its steps do not ask one by one (server.mjs requestApproval).
   const servers={};
   if (policy.pc) servers['tandem-pc']=pcServer(policy.pc);
-  // Ask/plan/to-do cards in Tandem. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
+  // Ask/plan/to-do cards in Orbitry. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
   const deny=policy.guide?['Edit','Write','NotebookEdit']:[]; // Planner and auditor turns guide; they never edit.
   if (policy.tools) { servers.tandem=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode'); }
   // More folders of this chat. Those that are only to look at stay unchanged.
@@ -102,13 +102,13 @@ export function codexOptions({policy,cwd,session,autoCompact,memDir,trim}) {
   if (policy.model) opts.model=policy.model;
   if (trim) opts.config.tool_output_token_limit=5000; // Codex keeps the start and the end of longer output.
   if (autoCompact && !policy.discord) opts.config.model_auto_compact_token_limit=autoCompact;
-  // Local llama.cpp model through Tandem's gateway (Responses API). Compact well before its smaller window fills.
+  // Local llama.cpp model through Orbitry's gateway (Responses API). Compact well before its smaller window fills.
   if (policy.local) {
     opts.config.model_provider='tandem_local';
-    opts.config.model_providers={tandem_local:{name:'Tandem local',base_url:policy.local.base+'/v1',wire_api:'responses',experimental_bearer_token:policy.local.key}};
+    opts.config.model_providers={tandem_local:{name:'Orbitry local',base_url:policy.local.base+'/v1',wire_api:'responses',experimental_bearer_token:policy.local.key}};
     opts.config.model_context_window=policy.local.ctx;
     opts.config.model_auto_compact_token_limit=Math.round(policy.local.ctx*0.8);
-    // Small models pick wrong tools when offered many: keep shell, edits and Tandem's own tools.
+    // Small models pick wrong tools when offered many: keep shell, edits and Orbitry's own tools.
     opts.config.features={...opts.config.features,multi_agent:false,apps:false,plugins:false,computer_use:false,image_generation:false};
     opts.config.web_search='disabled';
   }
@@ -152,7 +152,7 @@ export function codexTurn(p, options, prompt, handlers) {
         case 'item/permissions/requestApproval':
           return ask(m.id,'Grant permission for this turn',[x.reason,JSON.stringify(x.permissions,null,2)].filter(Boolean).join('\n'),ok=>reply({permissions:ok?x.permissions:{},scope:'turn'}));
         case 'mcpServer/elicitation/request': return reply({action:'decline',content:null});
-        default: return send(p,{id:m.id,error:{code:-32601,message:'This request is not supported in Tandem'}});
+        default: return send(p,{id:m.id,error:{code:-32601,message:'This request is not supported in Orbitry'}});
       }
     }
     // A subagent is a thread of its own. Its turn ending or failing does not end this one.

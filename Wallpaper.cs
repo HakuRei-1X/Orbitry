@@ -37,7 +37,7 @@ sealed class WgcReader : IDisposable {
       // passthrough: never repeat an unchanged frame just to fill the frame rate.
       p=Process.Start(new ProcessStartInfo(ff,"-nostdin -hide_banner -loglevel quiet -f lavfi -i \""+src+"\" -fps_mode passthrough -f rawvideo -pix_fmt bgra "+target){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=!named});
     }catch{if(pipe!=null)pipe.Dispose();throw;}
-    new Thread(Loop){IsBackground=true,Name="Tandem capture"}.Start();
+    new Thread(Loop){IsBackground=true,Name="Orbitry capture"}.Start();
   }
   void Loop(){
     try{
@@ -176,7 +176,7 @@ sealed class Wallpaper : IDisposable {
     return list.OrderBy(i=>i.title,StringComparer.CurrentCultureIgnoreCase).ToList();
   }
   // Wallpaper Engine plays everything in one program, so Windows has one volume for all of it. Its own commands can address
-  // one window or one monitor, which keeps Tandem's scene and the desktop wallpapers apart.
+  // one window or one monitor, which keeps Orbitry's scene and the desktop wallpapers apart.
   // The scene window being played, for showing the same picture in a second place.
   public static event Action<IntPtr> Playing; public static IntPtr Now;
   static void Play(IntPtr h){Now=h;var f=Playing;if(f!=null)f(h);}
@@ -376,7 +376,7 @@ sealed class Wallpaper : IDisposable {
         W=(int)(W*ratio)&~1;H=(int)(H*ratio)&~1;
       }
     }
-    public void Start(){new Thread(Render){Name="Tandem scene",IsBackground=false}.Start();}
+    public void Start(){new Thread(Render){Name="Orbitry scene",IsBackground=false}.Start();}
     public void Ack(string key,int slot){
       if(key==stream && (slot==0||slot==1))Interlocked.Exchange(ref inUse[slot],0);
     }

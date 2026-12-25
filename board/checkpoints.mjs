@@ -24,7 +24,7 @@ function git(cwd, args, timeout = 60000) {
     let out = '', err = '', p;
     try {
       p = spawn('git', ['--git-dir', dirFor(cwd), '--work-tree', cwd, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.longpaths=true',
-        '-c', 'core.quotepath=false', '-c', 'user.name=Tandem', '-c', 'user.email=tandem@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, windowsHide: true });
+        '-c', 'core.quotepath=false', '-c', 'user.name=Orbitry', '-c', 'user.email=tandem@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, windowsHide: true });
     } catch (e) { return res({ code: -1, out: '', err: e.message }); }
     const t = setTimeout(() => { err += ' timed out'; p.kill(); }, timeout);
     p.stdout.on('data', d => { if (out.length < 64 << 20) out += d; });

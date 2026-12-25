@@ -1,4 +1,4 @@
-// Tandem server: runs Codex and Claude Code headless and serves the web UI.
+// Orbitry server: runs Codex and Claude Code headless and serves the web UI.
 // Start: node board/server.mjs [--x N --y N --w N --h N] [--no-window]
 import {createConnect} from './connect.mjs';
 import { makeGitHub } from './github.mjs';
@@ -30,7 +30,7 @@ import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
 import * as cp from 'node:child_process';
-// Everything Tandem starts runs hidden (no console windows) unless a call asks to be seen with windowsHide: false.
+// Everything Orbitry starts runs hidden (no console windows) unless a call asks to be seen with windowsHide: false.
 const hidden = o => Object.assign({ windowsHide: true }, o || {});
 const spawn = (c, a, o) => cp.spawn(c, a, hidden(o)), spawnSync = (c, a, o) => cp.spawnSync(c, a, hidden(o));
 import { fileURLToPath } from 'node:url';
@@ -60,7 +60,7 @@ const todos = {}; // live to-do list per agent
 // separate port under it, so other websites open in a browser can neither drive the agents nor read files.
 const SESSION=process.env.TANDEM_SESSION;
 delete process.env.TANDEM_SESSION;
-if(!/^[a-f0-9]{64}$/.test(SESSION||''))throw Error('Start Tandem from Tandem.exe');
+if(!/^[a-f0-9]{64}$/.test(SESSION||''))throw Error('Start Orbitry from Tandem.exe');
 const DESKTOP='desktop';
 const TOKEN = 'board'; // UI marker only. Native session header authenticates requests.
 const BOARD_ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -233,7 +233,7 @@ try{
 for (const k of ['codex','claude']) for (const m of hist[k]) delete m.current;
 // Saved queues resume after a restart; only badges with no saved job are stale.
 for (const k of ['codex', 'claude']) { const live = new Set((saved[k]?.queue || []).map(j => j?.msgId).filter(Boolean));
-  for (const m of hist[k] || []) if (m.queued && !live.has(m.id)) { m.queued = false; m.cancelled = true; m.note = (m.note || 'You') + ' · not sent (Tandem restarted)'; } }
+  for (const m of hist[k] || []) if (m.queued && !live.has(m.id)) { m.queued = false; m.cancelled = true; m.note = (m.note || 'You') + ' · not sent (Orbitry restarted)'; } }
 
 function mkAgent(key) {
   const s = saved[key] || {};
@@ -350,7 +350,7 @@ function usePc(b,res,list){
   b.pcUse=pcControl.begin(b.name||b.model,list);res.once('close',b.pcUse.done);b.text=PC_NOTE+b.text;return '';
 }
 const pub = a => ({ computerUse:!!a.computerUse, parentId:hmeta.parents?.[a.sessionId||a.draft]||null, blockedUntil:blockedUntil(a), chatId:a.sessionId||a.draft,title:hmeta.names[a.sessionId||a.draft]||'',permission:a.permission, source:a.proc ? a.run.policy.source : null, waiting:a.run?.approvals?.size || 0, ram: a.proc ? a.ram || 0 : 0, cwd: agentCwd(a), key: a.key, name: a.name, sessionId: a.sessionId, model: a.model, effort: a.effort, liveModel: a.liveModel, usage: a.usage, state: a.state, stateText: a.stateText, started: a.started, tokens: a.tokens, busy: !!a.proc, chatOnly: !!a.chatOnly, queued: !!a.queue, queuedCount: (a.queue ? 1 : 0) + (a.later?.length || 0), paused: !!a.paused, hasReply: !!a.lastReply, handTokens: a.lastReply ? Math.ceil(trimReply(a.lastReply).length / 4) : 0, activity: a.activity, ctx: a.ctx, autoCompact: a.autoCompact, compacting: !!a.proc && a.kind !== 'chat', carry: !!a.carry, sessionEvery:chatEvery(a) });
-// "Allow all for this chat" belongs to the chat that was open, until Tandem restarts.
+// "Allow all for this chat" belongs to the chat that was open, until Orbitry restarts.
 const chatEvery=a=>!!(a.run?.every||a.everyIn?.has(a.sessionId||a.draft));
 const anyEvery=()=>harness.session()||Object.values(agents).some(a=>a.run?.every||a.everyIn?.size);
 
@@ -487,7 +487,7 @@ setInterval(() => {
 function setUsage(a, u) { a.usage = Object.assign({}, a.usage || {}, u, { seen: Date.now() }); emitAgent(a); }
 // ---------- light wallpaper video ----------
 // Wallpaper Engine videos are often 1440p+ at 60-120 fps, which decodes on the CPU and redraws under every
-// blurred panel. Tandem plays a one-time high-quality 1080p copy capped at 60 fps instead (made in the background at low priority).
+// blurred panel. Orbitry plays a one-time high-quality 1080p copy capped at 60 fps instead (made in the background at low priority).
 const WALL_CACHE = path.join(HERE, 'wall-cache'), wallUsed = new Set(); const liteJobs = new Map();
 function ffmpegPath() { for (const d of String(process.env.PATH || '').split(';')) { const p = path.join(d, 'ffmpeg.exe'); if (d && fs.existsSync(p)) return p; } return null; }
 // Only videos heavier than 1080p / 60 fps / 25 Mbit/s get a light copy; lighter ones play as they are.
@@ -586,7 +586,7 @@ function agentCwd(a) { const cfg = readCfg(); return a.cwd || (a.key === 'codex'
 // ---------- shared memory ----------
 // One markdown file per project that both agents read at the start of a session and keep up to date.
 // It lives in the folder both agents share (their common parent folder), or in board\memory when they share none.
-const MEM_TEMPLATE = '# Tandem shared memory\n\nShared by Codex and Claude Code. Keep it short: durable facts only, no chat history.\n\n## Project\n\n## Decisions\n\n## Conventions\n\n## Open tasks\n\n## Gotchas\n';
+const MEM_TEMPLATE = '# Orbitry shared memory\n\nShared by Codex and Claude Code. Keep it short: durable facts only, no chat history.\n\n## Project\n\n## Decisions\n\n## Conventions\n\n## Open tasks\n\n## Gotchas\n';
 function memPath() {
   const a = path.resolve(agentCwd(agents.codex)).split(path.sep), b = path.resolve(agentCwd(agents.claude)).split(path.sep);
   let i = 0; while (i < a.length && i < b.length && a[i].toLowerCase() === b[i].toLowerCase()) i++;
@@ -620,7 +620,7 @@ function preface0(a, both, sharedId) {
     a.toolsSession=a.sessionId;return toolkit+shared;
   }
   a.prefacePending = true;
-  return toolkit+`[Tandem in ${agentCwd(a)}. Be brief. Use tandem-sync every turn (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'tandem-sync','sync.mjs'))?ROOT:path.join(HOME,'Documents','Codex'),'tandem-sync','sync.mjs'))}). Claim tasks/files before edits. Log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
+  return toolkit+`[Orbitry in ${agentCwd(a)}. Be brief. Use tandem-sync every turn (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'tandem-sync','sync.mjs'))?ROOT:path.join(HOME,'Documents','Codex'),'tandem-sync','sync.mjs'))}). Claim tasks/files before edits. Log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
 }
 
 // Keep large JPEGs out of chat snapshots and the model context.
@@ -761,7 +761,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   } catch(e) {
     a.state='error'; a.stateText='Cannot start'; a.discordRun=false;
     addMsg(a,{role:'error',text:'Cannot start '+a.name+' in '+cwd+'. '+e.message}); emitAgent(a);
-    if(policy.discord)dsay(AG[a.key]+' could not start. Check the project folder in Tandem.');
+    if(policy.discord)dsay(AG[a.key]+' could not start. Check the project folder in Orbitry.');
     return;
   }
   Object.assign(a,{proc:p,computerUse:!!policy.pc,ram:0,started:Date.now(),tokens:0,reply:'',stopping:false,limitMsg:null,errTail:'',lastErr:'',
@@ -1147,7 +1147,7 @@ function onExit0(a, p, code) {
     if (!a.stopping) {
       const recent = hist[a.key].filter(m => m.role === 'user' || m.role === 'agent' || m.role === 'assistant').slice(-8).map(m => (m.role === 'user' ? 'User: ' : 'Codex: ') + String(m.text || '').slice(0, 400)).join('\n\n');
       a.carry = trimReply(recent); a.sessionId = null; a.lastErr = '';
-      addMsg(a, { role: 'note', text: 'That chat is open in the Codex app, so Tandem continued it in a new thread.' });
+      addMsg(a, { role: 'note', text: 'That chat is open in the Codex app, so Orbitry continued it in a new thread.' });
       a.state = 'working'; emitAgent(a); return start(a, job);
     }
   }
@@ -1335,10 +1335,10 @@ const boardVisible = () => [...views.values()].some(v => v.visible && Date.now()
 const histCache = new Map(); // file -> { mtime, item }
 function readHead(file, bytes) { try { const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(bytes); const n = fs.readSync(fd, buf, 0, bytes, 0); fs.closeSync(fd); return buf.slice(0, n).toString('utf8'); } catch { return ''; } }
 const MEM_RX = /^\[Shared memory for this project[\s\S]*?Do not log chat there\.\]\s*/, MEM_RX2 = /^\[Shared memory \S[^\n]*? was updated since your last turn[^\]]*\]\s*/;
-const cleanTitle = t => String(t || '').replace(MEM_RX, '').replace(MEM_RX2, '').replace(/^\[(?:Tandem|Agent board):[\s\S]*?\]\s*/, '').replace(/^\[Also sent to[^\]]*\]\s*/, '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+const cleanTitle = t => String(t || '').replace(MEM_RX, '').replace(MEM_RX2, '').replace(/^\[(?:Orbitry|Tandem|Agent board):[\s\S]*?\]\s*/, '').replace(/^\[Also sent to[^\]]*\]\s*/, '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
 const SKIP_DIR = /\\Temp\\claude\\s\\/i;
 function codexNames() { const m = new Map(); try { for (const l of fs.readFileSync(path.join(HOME, '.codex/session_index.jsonl'), 'utf8').split('\n')) { try { const o = JSON.parse(l); if (o.thread_name) m.set(o.id, o.thread_name); } catch {} } } catch {} return m; }
-// names, pins and hidden chats you set in the history list (Tandem only; the chats themselves are untouched)
+// names, pins and hidden chats you set in the history list (Orbitry only; the chats themselves are untouched)
 const HMETA = path.join(HERE, 'history-meta.json');
 let hmeta = { parents:{}, drafts:{}, names: {}, pinned: {}, hidden: {} }; try { hmeta = Object.assign(hmeta, JSON.parse(fs.readFileSync(HMETA, 'utf8'))); } catch {}
 function saveNames() {
@@ -1404,7 +1404,7 @@ function codexMessage(o) {
 }
 function userText(raw) {
   return raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g,'')
-    .replace(MEM_RX,'').replace(MEM_RX2,'').replace(/^\[(?:Tandem|Agent board):[\s\S]*?\]\s*/,'')
+    .replace(MEM_RX,'').replace(MEM_RX2,'').replace(/^\[(?:Orbitry|Tandem|Agent board):[\s\S]*?\]\s*/,'')
     .replace(/^\[Also sent to[^\]]*\]\s*/,'').trim();
 }
 function parseSessionLines(agent,text,tracker={}) {
@@ -1460,7 +1460,7 @@ function followTick() {
       if(a.follow?.id!==a.sessionId || !a.follow?.file || !fs.existsSync(a.follow.file)) {
         const file=findSessionFile(a.key,a.sessionId);
         if(!file)continue;
-        // Catch up after Tandem was closed without duplicating its own messages.
+        // Catch up after Orbitry was closed without duplicating its own messages.
         const lastTime=Math.max(0,...hist[a.key].map(m=>m.time||0));
         a.follow={id:a.sessionId,file,pos:0,since:lastTime};
         if(a.proc || fs.statSync(file).mtimeMs<=lastTime)a.follow.pos=fileSize(file);
@@ -1476,7 +1476,7 @@ function followTick() {
       const cut=buf.lastIndexOf(10);
       fl.part=cut===buf.length-1?null:Buffer.from(buf.subarray(cut+1));
       if(cut<0)continue;
-      // Skip what Tandem showed in the last 3 minutes: a run's own reply is written to the log again when the turn ends.
+      // Skip what Orbitry showed in the last 3 minutes: a run's own reply is written to the log again when the turn ends.
       const recent=hist[a.key].slice(-30);
       const seen=m=>recent.some(h=>Date.now()-(h.time||0)<180000&&h.role===m.role&&String(h.text||'').trim()===String(m.text||'').trim());
       const messages=parseSessionLines(a.key,buf.subarray(0,cut).toString('utf8'),fl).filter(m=>(!fl.since||m.time>fl.since)&&!seen(m));
@@ -1738,7 +1738,7 @@ const chunks = t => { const out = []; t = String(t || '').trim(); while (t.lengt
 const dsay = (content, extra) => dc.channelId ? dapi('POST', `/channels/${dc.channelId}/messages`, Object.assign({ content: String(content).slice(0, 2000), allowed_mentions: { parse: [] } }, extra || {})) : Promise.resolve(null);
 const pct = v => v == null ? '--' : Math.round(v * 100) + '%';
 function usageLine(k) { const a = agents[k], u = a.usage || {}; return `${AG[k]} · ${a.proc ? 'working' : (u.limited || a.stateText)} · 5h ${pct(u.five)} · week ${pct(u.week)} · context ${a.ctx && a.ctx.window ? a.ctx.pct + '%' : '--'} · ${discordModel(k)} / low`; }
-const HELP = ['**Tandem** · low effort on Discord.', '`!status` · `!usage` · `codex hi` · `claude update` answer locally.', '`!models` · `!model claude sonnet` · `!model codex default` · `!model reset`', '`claude: <message>` · `codex: <message>` · `both: <message>`', 'A plain message goes to whoever you messaged last (now: **{t}**).', '`!stop [codex|claude|both]` · `!usage` · `!compact [codex|claude|both]` · `!new [codex|claude|both]` · `!help`'].join('\n');
+const HELP = ['**Orbitry** · low effort on Discord.', '`!status` · `!usage` · `codex hi` · `claude update` answer locally.', '`!models` · `!model claude sonnet` · `!model codex default` · `!model reset`', '`claude: <message>` · `codex: <message>` · `both: <message>`', 'A plain message goes to whoever you messaged last (now: **{t}**).', '`!stop [codex|claude|both]` · `!usage` · `!compact [codex|claude|both]` · `!new [codex|claude|both]` · `!help`'].join('\n');
 async function dcOnMessage(m) {
   if (!dc.enabled || !m.author || m.author.bot || m.webhook_id) return;
   const text = String(m.content || '').trim();
@@ -1776,7 +1776,7 @@ async function dcOnMessage(m) {
     const a = agents[k];
     if (a.queue) { await dsay(AG[k] + ' already has a queued message. Try again when it finishes.'); continue; }
     const busy = !!a.proc;
-    send(a, '[Tandem Discord. Answer briefly. Do not publish, share secrets or contact others.' +
+    send(a, '[Orbitry Discord. Answer briefly. Do not publish, share secrets or contact others.' +
       (both ? ' Both agents received this. Avoid overlapping edits.' : '') + ']\n' + body, body, { note:'From Discord', source:'discord' });
     if (busy) await dsay(AG[k] + ' queued your request.');
   }
@@ -1803,7 +1803,7 @@ function discordModelCommand(text) {
 }
 function localStatus(k) {
   const a = agents[k];
-  const waiting = a.run?.approvals?.size ? ' · waiting for permission in Tandem' : '';
+  const waiting = a.run?.approvals?.size ? ' · waiting for permission in Orbitry' : '';
   const status = a.proc ? 'working · ' + Math.max(0,Math.floor((Date.now()-a.started)/1000)) + 's' : a.stateText;
   const progress = a.proc && a.activity ? ' · ' + activityLabel(a.activity) : '';
   return AG[k] + ' · ' + status + progress + waiting + (a.queue ? ' · queued' : '') + ' · ' + discordModel(k) + ' / low on Discord';
@@ -1834,7 +1834,7 @@ async function discordFinished(a, info) {
   if(info.channel!==dc.channelId)return;
   const secs=Math.round((Date.now()-info.started)/1000);
   const head=info.stopping ? '■ '+AG[a.key]+' stopped.' : info.limit ? '⚠ '+AG[a.key]+': '+clean(info.limit,220)
-    : info.code!==0 ? '✕ '+AG[a.key]+' failed. See Tandem on the PC for details.'
+    : info.code!==0 ? '✕ '+AG[a.key]+' failed. See Orbitry on the PC for details.'
     : (info.kind!=='chat'?'✓ Compacted · ':'')+AG[a.key]+' · '+secs+'s';
   if(msg) await dapi('PATCH','/channels/'+dc.channelId+'/messages/'+msg,{content:head, allowed_mentions:{parse:[]}});
   else await dsay(head);
@@ -1872,7 +1872,7 @@ function quit() {
 }
 
 // ---------- local models (for the mini pop-up) ----------
-// Only facts: who is answering (requests passing through Tandem), speed and context reported by the last reply, and
+// Only facts: who is answering (requests passing through Orbitry), speed and context reported by the last reply, and
 // llama.cpp's /props. /props never loads or wakes a model, unlike /slots, so it is the only thing polled.
 const localUse=new Map(); // origin|model -> {origin,model,busy,tps,used}
 const codeRunner=createRunner();process.once('exit',()=>codeRunner.stopAll());
@@ -1908,7 +1908,7 @@ async function scanLocal(){
   localBusy=true;localAt=Date.now();
   try{
     const installed=new Set(installedModels()),want=new Map();
-    // Tandem's own servers, also when another program or "Start Qwen" runs them; then servers used in Local.
+    // Orbitry's own servers, also when another program or "Start Qwen" runs them; then servers used in Local.
     for(const m of portableModels){const name=m.endpoint?m.upstream||m.id:m.id;want.set(m.origin+'|'+name,{origin:m.origin,id:m.id,installed:installed.has(m)})}
     for(const u of localUse.values()){const k=u.origin+'|'+u.model;if(!want.has(k))want.set(k,{origin:u.origin,id:u.model,installed:true})}
     const probes=new Map(await Promise.all([...new Set([...want.values()].map(x=>x.origin))].map(async o=>[o,await localProbe(o)])));
@@ -2156,7 +2156,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     case '/extra': {
-      // Claude Code brings subagents itself. GPT models you pick get Tandem's own.
+      // Claude Code brings subagents itself. GPT models you pick get Orbitry's own.
       if(!local)return json({error:'Desktop only'},403);
       const killTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
       const ls=localSpec(b.model),env=cliEnv();
@@ -2198,7 +2198,7 @@ const server = http.createServer(async (req, res) => {
       if(!b.cwd||!cwd)return json({error:'Choose an existing project folder.'},400);
       if(b.action==='snapshot'){
         const hash=await ckpt.snapshot(cwd,'team build');
-        return hash?json({hash}):json({error:'Tandem cannot checkpoint this folder'+(ckpt.why(cwd)?' ('+ckpt.why(cwd)+')':'')+', so builders will not edit it. Choose a project folder.'},409);
+        return hash?json({hash}):json({error:'Orbitry cannot checkpoint this folder'+(ckpt.why(cwd)?' ('+ckpt.why(cwd)+')':'')+', so builders will not edit it. Choose a project folder.'},409);
       }
       if(b.action==='changes'){
         const after=validHash(b.after)?b.after:await ckpt.snapshot(cwd,'team build end');
@@ -2290,7 +2290,7 @@ const server = http.createServer(async (req, res) => {
       // A turn keeps the rules it started with, so changing them is fine while one runs. Full access is for one message only and must not land on another.
       if (b.mode==='full' && (a.proc || a.queue)) return json({error:'Full access is for one message. Turn it on once this turn has finished.'},409);
       if(b.mode==='full') {
-        if(b.confirmed!==true)return json({error:'Confirm full access in Tandem.'},403);
+        if(b.confirmed!==true)return json({error:'Confirm full access in Orbitry.'},403);
         a.previousPermission=a.permission==='full'?'ask':a.permission;
       }
       a.permission=b.mode; emitAgent(a); return json({ok:true});
@@ -2307,7 +2307,7 @@ const server = http.createServer(async (req, res) => {
     case '/allowrules': {
       if(!local)return json({error:'Use the desktop app.'},403);
       if(typeof b.every==='boolean'||b.every==='all'){
-        if(b.every&&b.confirmed!==true)return json({error:'Confirm this in Tandem.'},403);
+        if(b.every&&b.confirmed!==true)return json({error:'Confirm this in Orbitry.'},403);
         harness.every(b.every);
         if(b.every)for(const a of Object.values(agents))if(a.run&&a.run.policy.source!=='discord')for(const r of [...a.run.approvals.values()])if(r.rule.id==='all-commands'||b.every==='all'&&r.view.cmd)dismissApproval(a,r,true);
       }
@@ -2337,12 +2337,12 @@ const server = http.createServer(async (req, res) => {
       const images=b.images??[];
       if(!Array.isArray(images) || images.length>3 || images.length && !local ||
         images.some(x=>typeof x!=='string' || x.length>5500000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(x)))
-        return json({error:'Invalid capture. Retake the page in Tandem.'},400);
+        return json({error:'Invalid capture. Retake the page in Orbitry.'},400);
       if(targets.some(k=>!pick(k)||(pick(k).later?.length||0)>=10))return json({error:'10 messages are already waiting. Try again after the next turn starts.'},409);
       const thumbs=Array.isArray(b.thumbs)?b.thumbs.filter(x=>typeof x==='string'&&x.length<40000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x)).slice(0,3):[];
       const fullPaths=images.length?cacheImages(images):undefined,sharedId=both||unified?crypto.randomUUID():undefined;
       const invite=parallel&&/^(?:please\s+)?split (?:the |this )?(?:work|task) with (?:claude(?: code)?|codex)[.!]?$/i.test(text);
-      const assignment=invite?'Continue the current project task using the latest Tandem handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
+      const assignment=invite?'Continue the current project task using the latest Orbitry handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
       const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use tandem-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
       if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
@@ -2630,7 +2630,7 @@ case '/turn-changes': {
     case '/compact': for (const k of b.target === 'both' ? ['codex', 'claude'] : [b.target]) if (pick(k)) compact(pick(k),source); return json({ ok: true });
     case '/pcmode': {
       const a=pick(b.agent);
-      if(!local || !a || b.confirmed!==true)return json({error:'Confirm this task in Tandem on this PC.'},403);
+      if(!local || !a || b.confirmed!==true)return json({error:'Confirm this task in Orbitry on this PC.'},403);
       const task=typeof b.task==='string'?b.task.trim():'';
       if(!task || task.length>500)return json({error:'Enter a task of up to 500 characters.'},400);
       if(a.proc || a.queue || a.paused || a.chatOnly || restartPending)
@@ -2861,7 +2861,7 @@ setInterval(() => { for (const a of Object.values(agents)) {
 } }, 700);
 // After a restart, carry on with messages that were waiting.
 setTimeout(() => { for (const a of Object.values(agents)) if (!a.proc && !a.paused && a.queue) { const q = nextJob(a); emitAgent(a); if (q) start(a, q); } }, 2500);
-// New models show up while Tandem is open: Claude Code's and Codex's own lists every minute, connected services twice a day.
+// New models show up while Orbitry is open: Claude Code's and Codex's own lists every minute, connected services twice a day.
 let modelStamp = JSON.stringify(modelLists());
 setInterval(() => { try { const m = modelLists(), now = JSON.stringify(m); if (now !== modelStamp) { modelStamp = now; emit({ t: 'models', models: m }); } } catch {} }, 60000).unref();
 const freshModels = () => connect.refresh().then(changed => { if (changed) emit({ t: 'models', connected: true }); }).catch(() => {});

@@ -173,7 +173,7 @@ const Archive=(()=>{
       ta.dispatchEvent(new Event('input',{bubbles:true}));ta.focus();
     };
     $('[data-remove]',modal).onclick=async()=>{
-      if(!await askUser('Remove this imported copy from Tandem? The original stays in your account.','Remove chat copy?','Remove'))return;
+      if(!await askUser('Remove this imported copy from Orbitry? The original stays in your account.','Remove chat copy?','Remove'))return;
       await write([item],true);modal.close();await refresh();
     };
     modal.showModal();panel.scrollTop=panel.scrollHeight;
@@ -183,7 +183,7 @@ const Archive=(()=>{
     dlg.innerHTML=`<div class="archHead"><h3>Web & phone chats</h3><button class="btn" data-close>Close</button></div>
       <p>Open your account to view synced chats. Sign in on the provider page if needed.</p>
       <div class="archActions"><button id="openGPT" class="btn">ChatGPT ↗</button><button class="btn" id="openClaude">Claude ↗</button></div>
-      <h4>Import into Tandem history</h4>
+      <h4>Import into Orbitry history</h4>
       <p>Choose an official export ZIP or conversations JSON files. Text stays in this local profile. Import a newer export to update your history.</p>
       <div class="archActions"><button class="btn" id="pickExport">Choose export…</button><span id="stats" role="status">${items.length} saved here</span></div>
       <input id="exportFile" type="file" accept=".json,.zip" multiple hidden>

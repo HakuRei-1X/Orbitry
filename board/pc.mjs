@@ -30,7 +30,7 @@ export function createPc({here,spawn}){
     }
     const t=setInterval(()=>{look();if(fs.existsSync(stop)){const f=me.onStop;me.onStop=()=>{};f()}},300);t.unref();
     function done(){if(live!==me)return;look();live=null;clearInterval(t);for(const [,no] of waits.values())no(Error('PC control ended.'));waits.clear();if(p){const q=p;try{q.stdin.end()}catch{}setTimeout(()=>{if(q.exitCode===null)q.kill()},1500).unref()}drop()}
-    // For models whose tools Tandem runs itself.
+    // For models whose tools Orbitry runs itself.
     async function open(){
       p=spawn(me.server.command,me.server.args,{windowsHide:true,env:{...process.env,...me.server.env}});const fail=()=>{for(const [,no] of waits.values())no(Error('PC control stopped.'));waits.clear()};p.on('error',fail);p.on('close',fail);p.stdin.on('error',()=>{});p.stderr.resume();
       readline.createInterface({input:p.stdout}).on('line',l=>{let o;try{o=JSON.parse(l)}catch{return}const w=waits.get(o.id);if(w){waits.delete(o.id);o.error?w[1](Error(o.error.message)):w[0](o.result)}});

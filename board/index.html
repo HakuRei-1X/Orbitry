@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tandem · Codex + Claude</title>
+<title>Orbitry · Codex + Claude</title>
 <link rel="icon" id="favicon">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <style>
@@ -538,7 +538,7 @@ dialog #accept{background:var(--accent);color:var(--page)}dialog #accept.danger{
 <div id="sky" aria-hidden="true"><canvas id="wave"></canvas></div>
 <div id="app">
   <header class="top">
-    <div class="brand"><button class="winbtn panelSwitch" id="railBtn" aria-controls="tabPage" title="Hide the chat list" aria-label="Hide the chat list"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M7 3v14"/><rect class="fill" x="4" y="5" width="1.3" height="10" fill="currentColor" stroke="none"/></svg></button><svg class="mark" viewBox="0 0 48 48" data-icon="board"></svg><b class="wm">tandem</b><nav id="spaces" aria-label="Workspace"></nav></div>
+    <div class="brand"><button class="winbtn panelSwitch" id="railBtn" aria-controls="tabPage" title="Hide the chat list" aria-label="Hide the chat list"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M7 3v14"/><rect class="fill" x="4" y="5" width="1.3" height="10" fill="currentColor" stroke="none"/></svg></button><svg class="mark" viewBox="0 0 48 48" data-icon="board"></svg><b class="wm">orbitry</b><nav id="spaces" aria-label="Workspace"></nav></div>
     <div class="status" id="status"></div>
     <button type="button" class="upd" id="updNote" hidden></button>
     <button class="ghbtn" id="dcBtn" title="Discord"><svg width="15" height="15" viewBox="0 0 24 24"><path fill="currentColor" d="M19.6 5.2A17 17 0 0 0 15.4 4l-.5 1a15.6 15.6 0 0 0-5.8 0L8.6 4a17 17 0 0 0-4.2 1.3C1.7 9.2 1 13.1 1.3 16.9a17 17 0 0 0 5.2 2.6l1.1-1.8c-.6-.2-1.2-.5-1.8-.9l.4-.3a12.2 12.2 0 0 0 10.4 0l.4.3c-.6.4-1.2.7-1.8.9l1.1 1.8a17 17 0 0 0 5.2-2.6c.4-4.4-.7-8.3-1.9-11.7zM8.7 14.6c-1 0-1.9-.9-1.9-2.1s.8-2.1 1.9-2.1 1.9.9 1.9 2.1-.8 2.1-1.9 2.1zm6.6 0c-1 0-1.9-.9-1.9-2.1s.8-2.1 1.9-2.1 1.9.9 1.9 2.1-.8 2.1-1.9 2.1z"/></svg><span id="dcName">Discord</span></button>
@@ -677,7 +677,7 @@ function editProfile(firstRun=false){
   const dlg=document.createElement('dialog');
   dlg.id='nameDialog';
   dlg.style.cssText='width:min(370px,85vw);padding:24px;border-radius:var(--r-lg,6px);background:#191b20;color:#f4f4f5;border:1px solid #393c43;box-shadow:0 16px 60px #0007';
-  dlg.innerHTML='<form><strong style="font-size:20px">What should we call you?</strong><p style="color:#bec1ca;line-height:1.5">Tandem saves this name on this PC and shares it with the models you chat with.</p><input aria-label="Preferred name" maxlength="48" placeholder="Your name" autocomplete="nickname" autofocus style="box-sizing:border-box;width:100%;padding:11px;background:#101114;color:inherit;border:1px solid #50535a;border-radius:var(--r,4px);font:inherit"><p role="status"></p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button"></button><button class="btn" style="background:var(--sea);color:#141518">Save name</button></div></form>';
+  dlg.innerHTML='<form><strong style="font-size:20px">What should we call you?</strong><p style="color:#bec1ca;line-height:1.5">Orbitry saves this name on this PC and shares it with the models you chat with.</p><input aria-label="Preferred name" maxlength="48" placeholder="Your name" autocomplete="nickname" autofocus style="box-sizing:border-box;width:100%;padding:11px;background:#101114;color:inherit;border:1px solid #50535a;border-radius:var(--r,4px);font:inherit"><p role="status"></p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button"></button><button class="btn" style="background:var(--sea);color:#141518">Save name</button></div></form>';
   const field=dlg.querySelector('input'),cancel=dlg.querySelector('button');
   field.value=preferredName;
   cancel.textContent=firstRun?'Skip':'Cancel';
@@ -689,7 +689,7 @@ function editProfile(firstRun=false){
     field.disabled=cancel.disabled=true;
     try{
       const data=await (await post('/profile',{name:field.value.trim()})).json();
-      if(!data.ok)throw Error(data.error||'Restart Tandem to enable profiles.');
+      if(!data.ok)throw Error(data.error||'Restart Orbitry to enable profiles.');
       preferredName=data.displayName;window.refreshHomeIdentity?.();window.paintMe?.();dlg.close();
     }catch(err){dlg.querySelector('[role=status]').textContent=err.message;field.disabled=cancel.disabled=false}
   };
@@ -1051,7 +1051,7 @@ function askUser(message,title,accept) {
   const dialog=$('#question');
   if(dialog.open)return Promise.resolve(false);
   const verb=accept||message.match(/^(?:Remove bot|Remove|Revoke|Unpair|Push|Create|Give|Close|Delete|Stop)\b/)?.[0]||'Continue';
-  $('#askTitle').textContent=title||(verb==='Give'?'Allow full access?':verb==='Remove'?'Remove the Discord bot?':verb==='Continue'?'Confirm in Tandem':verb+'?');
+  $('#askTitle').textContent=title||(verb==='Give'?'Allow full access?':verb==='Remove'?'Remove the Discord bot?':verb==='Continue'?'Confirm in Orbitry':verb+'?');
   $('#askBody').textContent=message;
   $('#accept').textContent=verb==='Give'?'Allow once':verb;
   $('#accept').classList.toggle('danger',/Remove|Unpair|Revoke|Give|Delete|Stop/.test(verb));
@@ -1072,10 +1072,10 @@ async function setPermission(k,mode){
     if(!r.ok){toast(r.error||'Could not change permissions.');return false}
     if(a.chatOnly)await post('/chatonly',{agent:k,on:false});
     return true;
-  }catch{toast('Cannot reach Tandem.');return false}
+  }catch{toast('Cannot reach Orbitry.');return false}
 }
 function permissionMenu(k,anchor,computer=false) {
-  if(!S.agents[k])return toast('Waiting for Tandem to connect.');
+  if(!S.agents[k])return toast('Waiting for Orbitry to connect.');
   if(popFor==='permission'+k)return closeCtx();
   closeCtx(); popFor='permission'+k;
   const pop=$('#pop'),r=anchor.getBoundingClientRect();
@@ -1130,11 +1130,11 @@ const approvals=(()=>{
     el.dataset.key=first.key+list.length;
     el.innerHTML=`<div role="alert"><b>${named?esc(NAMES[first.agent]||first.agent)+': ':''}${esc(first.title)}</b> · ${esc(first.source)} ${list.length>1?'(' +list.length+ ' requests)':''}</div>
       <pre>${esc(first.details)}</pre><div class="acnote">${esc(first.cwd)}</div>
-      <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`${first.cmd||first.command?'<button class="btn" data-every title="Never ask before a command again, in every project and for every model. Change it in Permissions.">Allow every command</button>':''}${first.command?'<button class="btn" data-session title="Only in this chat, until Tandem restarts. Risky commands still ask.">Allow all in this chat</button>':''}<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
+      <div class="actions"><button class="btn" data-answer="deny">Deny</button><button class="btn" data-answer="allow">Allow once</button>${first.source==='discord'?'':`${first.cmd||first.command?'<button class="btn" data-every title="Never ask before a command again, in every project and for every model. Change it in Permissions.">Allow every command</button>':''}${first.command?'<button class="btn" data-session title="Only in this chat, until Orbitry restarts. Risky commands still ask.">Allow all in this chat</button>':''}<button class="btn primary" data-answer="always" title="Never ask again for this in ${esc(first.cwd)}">Always allow ${esc(first.rule||'')}</button>`}</div>`;
     const every=$('[data-every]',el);if(every)every.onclick=()=>window.tandemPermits.setEvery('all');
     const sess=$('[data-session]',el);if(sess)sess.onclick=async()=>{
       $$('button',el).forEach(x=>x.disabled=true);
-      try{const r=await(await post('/answer',{key:first.key,allow:true,session:true})).json();if(!r.ok)toast(r.error||'Request expired.');else {toast('Commands in this chat run without asking until Tandem restarts. Risky ones still ask.');if(tab==='perms')window.tandemPermits.load()}}
+      try{const r=await(await post('/answer',{key:first.key,allow:true,session:true})).json();if(!r.ok)toast(r.error||'Request expired.');else {toast('Commands in this chat run without asking until Orbitry restarts. Risky ones still ask.');if(tab==='perms')window.tandemPermits.load()}}
       catch{toast('Could not submit permission. Try again.')}
       finally{if(el.dataset.key?.startsWith(first.key))$$('button',el).forEach(x=>x.disabled=false);}
     };
@@ -1262,7 +1262,7 @@ const Ghost=(()=>{
 })();
 
 // ---------- window: buttons, dragging, right-click ----------
-// Inside Tandem's own app window (WebView2) the window is driven directly; in a plain Edge window, through the launcher.
+// Inside Orbitry's own app window (WebView2) the window is driven directly; in a plain Edge window, through the launcher.
 const HOST = !!(window.chrome && window.chrome.webview);
 const winCmd = a => HOST ? window.chrome.webview.postMessage(a) : post('/win', { a });
 if (HOST) document.documentElement.classList.add('hosted');
@@ -1427,7 +1427,7 @@ const Disc = (() => {
     let h = '<h4>Discord</h4>';
     if (!d.configured) {
       h += '<div class="acnote">Message Codex and Claude from a private channel in your Discord server. Works anywhere; nothing on your PC is opened to the internet.</div><ol class="steps">' +
-        '<li>Open the <b>Developer Portal</b> <button class="btn" id="dcPortal" style="height:24px;margin-left:4px">Open</button>, press <b>New Application</b>, name it <b>Tandem</b>.</li>' +
+        '<li>Open the <b>Developer Portal</b> <button class="btn" id="dcPortal" style="height:24px;margin-left:4px">Open</button>, press <b>New Application</b>, name it <b>Orbitry</b>.</li>' +
         '<li>Go to <b>Bot</b>. Turn on <b>Message Content Intent</b> and press <b>Save Changes</b>.</li>' +
         '<li>On the same page press <b>Reset Token</b>, then <b>Copy</b>.</li>' +
         '<li>Paste it here. It is encrypted so only your Windows account can read it.</li></ol>' +
@@ -1438,7 +1438,7 @@ const Disc = (() => {
       if (d.error && d.state==='error') h+='<details><summary>Replace saved token</summary><div class="ra"><input id="dcTok" type="password" autocomplete="off" placeholder="Bot token"><button id="dcSave" class="btn primary">Connect</button></div></details>';
       if (d.models) h+='<div class="acnote">Discord · '+esc(d.models.codex)+' + '+esc(d.models.claude)+' · low effort. Use <code>!models</code> to change. Status and usage are local.</div>';
       if (d.state === 'connected' && !d.owner) {
-        h += '<div class="sec">FINISH SETUP</div><ol class="steps"><li>Add the bot to your server <button class="btn" id="dcInv" style="height:24px;margin-left:4px">Invite</button></li><li>Make a private channel for it (for example <b>#tandem</b>).</li>' +
+        h += '<div class="sec">FINISH SETUP</div><ol class="steps"><li>Add the bot to your server <button class="btn" id="dcInv" style="height:24px;margin-left:4px">Invite</button></li><li>Make a private channel for it (for example <b>#orbitry</b>).</li>' +
           (d.pairCode ? '<li>In that channel, send:</li></ol><div class="code" style="font-size:24px;letter-spacing:.08em">!pair ' + esc(d.pairCode) + '</div><div class="acnote" style="text-align:center">Valid for 10 minutes. The bot will then answer only you, only in that channel.</div>' :
             '<li>Get a pairing code <button class="btn primary" id="dcPair" style="height:24px;margin-left:4px">Get code</button></li></ol>');
       }
@@ -1454,7 +1454,7 @@ const Disc = (() => {
     on('#dcTog', () => call({ enable: !d.enabled })); on('#dcRe', () => call({ reconnect: true })); on('#dcPair', () => call({ pair: true }));
     on('#dcInv', () => d.invite && post('/openext', { target: d.invite }));
     on('#dcUnpair', async () => { if (await askUser('Unpair your Discord account? The bot will ignore everyone until you pair again.')) call({ unpair: true }); });
-    on('#dcForget', async () => { if (await askUser('Remove the bot from Tandem? The saved token is deleted. You can also delete the application in the Developer Portal.')) call({ forget: true }); });
+    on('#dcForget', async () => { if (await askUser('Remove the bot from Orbitry? The saved token is deleted. You can also delete the application in the Developer Portal.')) call({ forget: true }); });
     $$('input', pop).forEach(x => { x.onclick = e => e.stopPropagation(); x.onkeydown = e => { if (e.key === 'Enter') $('#dcSave', pop) && $('#dcSave', pop).click(); }; });
   }
   async function call(b) { err = ''; try { const r = await (await post('/discord', b)).json(); st = r; if (r.error && b.token) err = r.error; } catch {} paintBtn(); if (popFor === 'discord') render(); }
@@ -1633,7 +1633,7 @@ function saveDrafts() { sessionStorage.drafts = JSON.stringify({ tab }); }
 function saveScroll() { const o = {}; $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; o[id] = el.scrollHeight - el.scrollTop - el.clientHeight < 40 ? 'end' : el.scrollTop; }); sessionStorage.scroll = JSON.stringify(o); }
 function restoreScroll() { let o; try { o = JSON.parse(sessionStorage.scroll || '{}'); } catch { return; } $$('.pane').forEach((el, i) => { const id = el.id || (el.closest('[id]') || {}).id + ':' + i; if (id in o) el.scrollTop = o[id] === 'end' ? el.scrollHeight : o[id]; }); }
 async function reloadBoard() {
-  if(window.tandemTabs?.waiting&&!await askUser('Reloading keeps draft text but removes unsent images and files. Reload anyway?', 'Reload Tandem?', 'Reload'))return;
+  if(window.tandemTabs?.waiting&&!await askUser('Reloading keeps draft text but removes unsent images and files. Reload anyway?', 'Reload Orbitry?', 'Reload'))return;
   saveDrafts();saveScroll();location.reload();
 }
 let reloadWanted = false;
@@ -1652,12 +1652,12 @@ const reportVis = () => TOKEN && post('/vis', { id: viewId, wallpaper:window.Tan
 document.addEventListener('visibilitychange', reportVis); setInterval(reportVis, 8000);
 addEventListener('pagehide', () => post('/vis', { id: viewId, closing: true }, { keepalive: true }));
 
-// The glyphs never change. Only the continuous strip moves, at about 8 px/s, and only while Tandem is the active window.
+// The glyphs never change. Only the continuous strip moves, at about 8 px/s, and only while Orbitry is the active window.
 addEventListener('blur', () => document.documentElement.classList.add('unfocused')); addEventListener('focus', () => document.documentElement.classList.remove('unfocused')); if (!document.hasFocus()) document.documentElement.classList.add('unfocused');
 (()=>{
   const root=document.documentElement, cv=$('#wave'), ctx=cv.getContext('2d');
   const themes=[
-    ['dark','Tandem dark','◐','#191b1d','#c4ccd6','#e9edf3'],
+    ['dark','Orbitry dark','◐','#191b1d','#c4ccd6','#e9edf3'],
     ['winter','Winter','❄','#162944','#93ccec','#e4f3ff'],
     ['spring','Spring','✿','#152d26','#81c7a5','#ffc5db'],
     ['summer','Summer','☼','#184456','#58c4bd','#ffcd73'],
@@ -1821,13 +1821,13 @@ dlg.setAttribute('aria-label','Profile and settings');
     ['App',[['mini','Corner window','<path d="M2 3h12v10H2zM8.500 8.500h4v3h-4z"/>'],['browser','Browser','<circle cx="8" cy="8" r="5.600"/><path d="M2.400 8h11.200M8 2.400c3 3.400 3 7.800 0 11.200M8 2.400c-3 3.400-3 7.800 0 11.200"/>']]]]
    .map(([t,l])=>'<h4>'+t+'</h4>'+l.map(([k,n,d])=>'<button type="button" data-view="'+k+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'+n+'</button>').join('')).join('')+
    '</nav></aside><section class="pfBody"><header><div><h2></h2><p></p></div><button type="button" data-close aria-label="Close profile" title="Close"><svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header><main tabindex="-1"></main></section>';
- const TITLES={stats:['Overview','What you and your AIs have been doing.'],photo:['Picture and banner','Shown in Tandem only. Saved on this PC.'],projects:['Projects','Group your chats under a project name. Working folders stay as they are.'],colors:['Accent and colors','Changes show right away.'],fonts:['Fonts','Select a font to use it everywhere. Changes show right away.'],style:['Wallpaper and cursor',''],mini:['Corner window','Shown in the corner while Tandem is minimized.'],browser:['Browser','How sites open from Tandem.']};
+ const TITLES={stats:['Overview','What you and your AIs have been doing.'],photo:['Picture and banner','Shown in Orbitry only. Saved on this PC.'],projects:['Projects','Group your chats under a project name. Working folders stay as they are.'],colors:['Accent and colors','Changes show right away.'],fonts:['Fonts','Select a font to use it everywhere. Changes show right away.'],style:['Wallpaper and cursor',''],mini:['Corner window','Shown in the corner while Orbitry is minimized.'],browser:['Browser','How sites open from Orbitry.']};
  const main=dlg.querySelector('main'),el=(p,t,s='')=>{const n=document.createElement(t);n.textContent=s;p.append(n);return n};
  const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
  const projects=read('chatProjects',{}),prefs=read('personalStyle',{});
  window.assignLocalProject=(id,name)=>{projects['local:'+id]=name;localStorage.chatProjects=JSON.stringify(projects)};
  window.chatProject=(a,id)=>projects[a+':'+id]||'';
- // [name, group, comes with Tandem]. The others are only offered when Windows has them.
+ // [name, group, comes with Orbitry]. The others are only offered when Windows has them.
  const FONTS=[['Inter','Clean',1],['Geist','Clean',1],['Figtree','Clean',1],['DM Sans','Clean',1],['Manrope','Clean',1],['Plus Jakarta Sans','Clean',1],['IBM Plex Sans','Clean',1],['Segoe UI','Clean'],['Bahnschrift','Clean'],['Calibri','Clean'],['Arial','Clean'],['Verdana','Clean'],['Trebuchet MS','Clean'],['Candara','Clean'],['Corbel','Clean'],
    ['Outfit','With character',1],['Sora','With character',1],['Space Grotesk','With character',1],['Bricolage Grotesque','With character',1],['Franklin Gothic Medium','With character'],['Century Gothic','With character'],
    ['Nunito','Rounded and playful',1],['Quicksand','Rounded and playful',1],['Comic Neue','Rounded and playful',1],['Comic Sans MS','Rounded and playful'],['Ink Free','Rounded and playful'],['Segoe Print','Rounded and playful'],
@@ -1842,7 +1842,7 @@ dlg.setAttribute('aria-label','Profile and settings');
    for(const f of [...document.fonts])if(f.family.includes('TandemOwn'))document.fonts.delete(f);ownFont='';if(!blob)return;
    const f=new FontFace('TandemOwn',await blob.arrayBuffer());await f.load();document.fonts.add(f);ownFont=blob.name||'Your font';
  }
- // A dark accent is lightened until it can be read on Tandem's dark background.
+ // A dark accent is lightened until it can be read on Orbitry's dark background.
  const lum=h=>{const v=h.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
  function readable(h){let c=h;for(let k=0;k<=20&&(lum(c)+.05)/(lum('#1a1b20')+.05)<5;k++)c='#'+h.slice(1).match(/../g).map(x=>Math.round(parseInt(x,16)+(255-parseInt(x,16))*k/20).toString(16).padStart(2,'0')).join('');return c}
  let wall='',cursor='',ticket=0;
@@ -2164,7 +2164,7 @@ dlg.setAttribute('aria-label','Profile and settings');
  // ---------- the small window ----------
  function check(name,hint,on,set){const l=el(main,'label');l.className='pfSwitch';const t=el(l,'span');el(t,'b',name);el(t,'small',hint);const i=el(l,'input');i.type='checkbox';i.checked=on;i.setAttribute('role','switch');i.onchange=()=>{set(i.checked);apply()};}
  function miniView(){
-   check('Show it when Tandem is minimized','See what each chat is doing and when one needs you.',prefs.mini!=='off',v=>{if(v)delete prefs.mini;else prefs.mini='off'});
+   check('Show it when Orbitry is minimized','See what each chat is doing and when one needs you.',prefs.mini!=='off',v=>{if(v)delete prefs.mini;else prefs.mini='off'});
    check('Show usage limits','For Codex and Claude, when they are in use.',prefs.miniLimits!=='off',v=>{if(v)delete prefs.miniLimits;else prefs.miniLimits='off'});
    control('Visibility (%)','miniSee','range',100,40,100,5);
    el(main,'p','Drag it anywhere; it remembers its place and snaps to screen edges. Select a chat in it to open that chat.');
@@ -2385,7 +2385,7 @@ dlg.setAttribute('aria-label','Profile and settings');
      await picturesReady;if(ticket!==id)return;main.replaceChildren();
      if(!data.rows)throw Error();
      if(view==='projects')await projectView(data);else stats(data.rows,data.archive);
-   }catch{main.replaceChildren();el(main,'p','Could not load activity. Restart Tandem to load the updated backend.')}
+   }catch{main.replaceChildren();el(main,'p','Could not load activity. Restart Orbitry to load the updated backend.')}
  };
  dlg.onclose=()=>{releasePreview?.();releasePreview=null};
  dlg.querySelector('[data-close]').onclick=()=>dlg.close();

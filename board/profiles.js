@@ -44,7 +44,7 @@
     }
     return null;
   }
-  // What the model gets. Cards come from strangers: square brackets mark Tandem's own notes, so a card may not use them.
+  // What the model gets. Cards come from strangers: square brackets mark Orbitry's own notes, so a card may not use them.
   function cardText(c,name){
     const flat=v=>String(v).replace(/[\[\u27e6\uff3b]/g,'(').replace(/[\]\u27e7\uff3d]/g,')'),who=flat(c?.name||name||'the character').replace(/\s+/g,' ').trim();
     const fill=v=>flat(v).replace(/\{\{\s*char\s*\}\}|<(?:char|bot)>/gi,()=>who).replace(/\{\{\s*user\s*\}\}|<user>/gi,'User').replace(/<start>/gi,'---');
@@ -55,7 +55,7 @@
     cardNow=c;const info=q('.prCardInfo'),t=q('.prCardText');info.hidden=t.hidden=!c;t.textContent=c?cardText(c,q('.prName').value.trim()).trim():'';t.scrollTop=0;
     if(c)$('b',info).textContent=(c.name||'Character')+' · '+t.textContent.length.toLocaleString('en')+' characters, sent with every message';
   }
-  async function call(body){const r=await post('/team',body),d=await r.json().catch(()=>({}));if(!r.ok||!d.profiles)throw Error(d.error||'Tandem did not answer.');list=d.profiles;loaded=true;return d}
+  async function call(body){const r=await post('/team',body),d=await r.json().catch(()=>({}));if(!r.ok||!d.profiles)throw Error(d.error||'Orbitry did not answer.');list=d.profiles;loaded=true;return d}
   const options=()=>{
     const out=getChoices().filter(c=>c.provider===provider);
     // Keep a model that is not running right now selectable.

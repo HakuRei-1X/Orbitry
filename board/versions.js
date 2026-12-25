@@ -1,6 +1,6 @@
 // The Versions window of a project folder: save, go back, fork, and put it on GitHub. versions.mjs does the Git work.
 (()=>{
-  const call=async b=>{try{const r=await(await post('/versions',b)).json();if(r.error)toast(r.error);return r}catch{return {error:'Restart Tandem to use versions.'}}};
+  const call=async b=>{try{const r=await(await post('/versions',b)).json();if(r.error)toast(r.error);return r}catch{return {error:'Restart Orbitry to use versions.'}}};
   const base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||'';
   const dlg=document.createElement('dialog');dlg.id='verDlg';dlg.setAttribute('aria-labelledby','verTitle');document.body.append(dlg);
   const known=new Map();let at=0;
@@ -23,7 +23,7 @@
     const head=el('header'),h=el('h2','',base(cwd));h.id='verTitle';head.append(h,el('span','verPath',cwd));const x=btn('',()=>dlg.close(),'verX');x.innerHTML='<svg class="xIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';x.setAttribute('aria-label','Close');head.append(x);
     const body=el('div','verBody');
     if(!s.git)body.append(el('p','','Versions need Git, which is not on this PC yet. Install it from git-scm.com, then open this again.'));
-    else if(!s.repo)body.append(el('p','','Tandem can save a version of this project after every reply, so you can always go back. Versions stay on this PC. Passwords and key files such as .env are left out.'),btn('Turn on versions',()=>go({action:'on'}),'go'));
+    else if(!s.repo)body.append(el('p','','Orbitry can save a version of this project after every reply, so you can always go back. Versions stay on this PC. Passwords and key files such as .env are left out.'),btn('Turn on versions',()=>go({action:'on'}),'go'));
     else{
       if(s.inside)body.append(el('p','verNote','This folder is part of '+s.inside+'. Only this folder is saved.'));
       if(s.forkOf)body.append(el('p','verNote','Fork of '+s.forkOf));

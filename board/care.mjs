@@ -1,4 +1,4 @@
-// Looking after Tandem: the safety net for risky commands, backups, clearing old copies, and what went wrong.
+// Looking after Orbitry: the safety net for risky commands, backups, clearing old copies, and what went wrong.
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomBytes} from 'node:crypto';
 import {RISKY} from './allow.mjs';
 const FILES=['state.json','history.json','history-meta.json','learned.json','profiles.json','allow-rules.json','activity.json'],DIRS=['chats','local-chats','memory','skills'],NAME=/^Tandem backup [\d-]+ [\d.]+\.zip$/;
@@ -20,7 +20,7 @@ export function createCare({here,spawn,ckpt,chatLog,every,flush=()=>{},wallInUse
       const used=Math.max(...['index','logs/HEAD','HEAD'].map(f=>fs.statSync(path.join(at,f),{throwIfNoEntry:false})?.mtimeMs||0)),root=path.parse(cwd).root,gone=!!root&&fs.existsSync(root)&&!fs.existsSync(cwd);
       if(gone||used&&Date.now()-used>60*864e5)out.push({id:d,cwd,gone,used,size:size(at)})}}catch{}return out;
   }
-  // Things Tandem can make again or does not read any more. Only these two, and only when asked.
+  // Things Orbitry can make again or does not read any more. Only these two, and only when asked.
   const idleWall=()=>{const dir=path.join(here,'wall-cache'),used=new Set(wallInUse().map(f=>path.basename(f)));try{return fs.readdirSync(dir).filter(f=>/^[0-9a-f]{16}\.mp4$/.test(f)&&!used.has(f)).map(f=>path.join(dir,f))}catch{return []}},oldBrowser=()=>[path.join(here,'edge-profile')].filter(f=>fs.existsSync(f)),sum=l=>l.reduce((n,f)=>n+(fs.statSync(f).isDirectory()?size(f):fs.statSync(f).size),0);
   const scrub=s=>String(s).split(os.homedir()).join('~').split(os.homedir().replace(/\\/g,'/')).join('~').replace(new RegExp('\\b'+os.userInfo().username.replace(/[^\w]/g,'.')+'\\b','gi'),'user').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,'(email)').replace(/\b(sk|gh[pousr]|xox[abp]|AIza)[-_A-Za-z0-9]{12,}/g,'(key)').replace(/[A-Za-z0-9_-]{40,}/g,'(long code)');
   const errors=()=>{try{const f=path.join(here,'server-error.txt'),s=fs.readFileSync(f,'utf8').slice(-6000);return {time:fs.statSync(f).mtimeMs,text:scrub(s.split(/\n\n+/).filter(Boolean).slice(-3).join('\n\n')).slice(-3000)}}catch{return null}};

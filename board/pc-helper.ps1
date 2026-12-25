@@ -1,4 +1,4 @@
-# Tandem full computer use: native helper. Reads one JSON command per stdin line, writes one JSON reply per line.
+# Orbitry full computer use: native helper. Reads one JSON command per stdin line, writes one JSON reply per line.
 # Started only by pc-mcp.mjs while the user has turned on "Full computer use" for an agent.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)

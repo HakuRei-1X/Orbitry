@@ -5,11 +5,11 @@ using System.Linq;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
-// The browser inside Tandem has windows of its own: permission questions, sign-in boxes, download lists, a right-click menu.
-// None of them may appear. What Tandem needs is answered here, everything else is refused.
+// The browser inside Orbitry has windows of its own: permission questions, sign-in boxes, download lists, a right-click menu.
+// None of them may appear. What Orbitry needs is answered here, everything else is refused.
 static class Quiet {
   static void Try(Action a){try{a();}catch{}} // An older WebView2 does not know every event.
-  // own: the address of Tandem's page, or null for websites, which get nothing.
+  // own: the address of Orbitry's page, or null for websites, which get nothing.
   public static void Apply(CoreWebView2 core,string own){
     core.PermissionRequested+=(o,e)=>{
       bool ours=own!=null&&e.Uri.TrimEnd('/')==own;
@@ -28,7 +28,7 @@ static class Quiet {
     Try(()=>core.NotificationReceived+=(o,e)=>{e.Handled=true;});
   }
 
-  // The right-click menu on websites, in Tandem's colors. Only what works inside Tandem is offered.
+  // The right-click menu on websites, in Orbitry's colors. Only what works inside Orbitry is offered.
   static readonly HashSet<string> Known=new HashSet<string>{"back","forward","reload","undo","redo","cut","copy","paste","pasteAndMatchStyle","selectAll","openLinkInNewWindow","copyLinkLocation","copyImage","copyImageLocation","copyVideoFrame"};
   sealed class Colors:ProfessionalColorTable {
     static readonly Color bg=Color.FromArgb(27,27,31),on=Color.FromArgb(48,49,56),line=Color.FromArgb(58,59,67);

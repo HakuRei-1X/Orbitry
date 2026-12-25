@@ -1,4 +1,4 @@
-// Subagents for models whose program has none Tandem can follow: GPT models you pick, and connected, OpenCode and local ones.
+// Subagents for models whose program has none Orbitry can follow: GPT models you pick, and connected, OpenCode and local ones.
 // The model gets one tool. Each subagent is a turn of the same model through the same path, so the same rules and questions count.
 import {EventEmitter} from 'node:events';import {createSubs} from './subs.mjs';
 export const SUB='tandem',SUB_TOOL={id:'mcp__tandem__subagents',link:SUB,tool:'subagents',about:'Start 1 to 6 subagents for separate parts of a big job, for example to search several areas at once. They run side by side, know nothing of this conversation, and each reply comes back to you. Give each a full task. Not for small things you can do yourself.',

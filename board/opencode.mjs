@@ -1,4 +1,4 @@
-// OpenCode (opencode.ai): its models work in Tandem when it is installed. Tandem starts it with its own rules:
+// OpenCode (opencode.ai): its models work in Orbitry when it is installed. Orbitry starts it with its own rules:
 // everything it wants to change or run comes here first, and you say yes or no. Anything not listed is refused.
 import {PC,isPc,pcStep} from './pc.mjs';import {isSub,subStep} from './kids.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import readline from 'node:readline';import {nda,SENDS} from './nda.mjs';import {randomBytes} from 'node:crypto';
 import {closedCall,closed} from './private.mjs';
@@ -50,7 +50,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
     if(mode!=='chat'&&closed(cwd,{search:true,strict:true}))throw Error('This folder also holds private files. Choose a smaller project folder.');
     const permission=rules(mode,more,pc),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
     // The project's own OpenCode settings are left out: a folder must not be able to loosen the rules.
-    Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,...(trim()?{compaction:{prune:true}}:{}),permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Tandem',permission}}})});
+    Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,...(trim()?{compaction:{prune:true}}:{}),permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Orbitry',permission}}})});
     const keys=keyFile();if(keys)e.OPENCODE_CONFIG=keys.f;
     let p;try{p=spawn(exe(),['acp'],{cwd,env:e,windowsHide:true})}catch(x){keys?.done();throw x}p.once('close',()=>keys?.done());const waits=new Map(),on={};let n=0;
     const put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')},fail=m=>{for(const [,no] of waits.values())no(Error(m));waits.clear();on.end?.(m)};

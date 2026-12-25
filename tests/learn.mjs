@@ -3,11 +3,11 @@ const M=(k,x)=>`{id:'${k}|${x}',kind:'model',provider:'${k}',model:'${x}',label:
 const cwd=await (async()=>{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(800);return p.eval(cur+".cwd")})(),list=async(c=cwd)=>(await t.post('/learn',{action:'list',cwd:c})).items,has=async x=>(await list()).some(i=>i.text.includes(x)),until=(f,ms=6000)=>t.wait(f,ms,'memory').catch(()=>false),last=()=>t.calls().filter(c=>!/small memory/.test(c.prompt)).at(-1).prompt;
 try{
  await mk(M('claude','claude-opus-5-6'));await say('hello there KEEP user Likes short answers');ok(await until(()=>has('short answers')),'a chat adds a note by itself',await list());
- const c=t.calls().filter(c=>/small memory/.test(c.prompt)).at(-1);ok(/haiku/.test(c.args.join()),'the cheapest Claude writes it',c.args);ok(!/What Tandem remembers/.test(c.prompt),'and gets only what it needs');
+ const c=t.calls().filter(c=>/small memory/.test(c.prompt)).at(-1);ok(/haiku/.test(c.args.join()),'the cheapest Claude writes it',c.args);ok(!/What Orbitry remembers/.test(c.prompt),'and gets only what it needs');
  ok((await p.eval(cur+".msgs.length"))===2,'nothing extra appears in the chat');
  await mk(M('codex','gpt-test-a'));await say('KEEP project Uses tabs not spaces');ok(await until(()=>has('tabs not')),'Codex chats learn too');ok(/About the user:\n- Likes short answers/.test(last()),'another model reads it in a new chat',last());
  ok(!(await list('C:/Windows')).some(i=>/tabs not/.test(i.text))&&(await list('C:/Windows')).length===1,'project notes stay with their project');
- await mk(A('claude'));await say('agent hi there friend');ok(/About this project:\n- Uses tabs/.test(last()),'agents read it',last().slice(0,900));await say('agent again my friend');ok((last().match(/What Tandem remembers/g)||[]).length<=1,'not repeated needlessly');
+ await mk(A('claude'));await say('agent hi there friend');ok(/About this project:\n- Uses tabs/.test(last()),'agents read it',last().slice(0,900));await say('agent again my friend');ok((last().match(/What Orbitry remembers/g)||[]).length<=1,'not repeated needlessly');
  await say('now DROP short please');ok(await until(async()=>!(await has('short answers'))),'a correction removes the old note',await list());
  await say('KEEP user my key is sk-abcdefghijklmnop1234');await sl(1800);ok(!(await list()).some(i=>/sk-/.test(i.text)),'keys are never kept',await list());
  let r=await t.post('/learn',{action:'add',text:'mail me at a@b.com',cwd});ok(r.error&&!(await has('a@b.com')),'nor addresses',r);r=await t.post('/learn',{action:'learn',cwd,reply:'no json here'});ok(r.changed===0,'a muddled reply changes nothing');

@@ -16,15 +16,15 @@
   }
   const setup=()=>window.showWelcome(true);
 
-  const el=document.createElement('section');el.className='cxEmpty gd';el.setAttribute('aria-label','How to set up Tandem');
+  const el=document.createElement('section');el.className='cxEmpty gd';el.setAttribute('aria-label','How to set up Orbitry');
   const chip=(p,name)=>'<span class="gdChip">'+(p==='local'?'<i class="xDot"></i>':icon(p))+name+'</span>',ptr='<svg class="gdPtr" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v11l3-2.7 1.9 4.2 2-.9L8 9l4-.3z" fill="#fff" stroke="#000" stroke-width=".8" stroke-linejoin="round"/></svg>';
   const STEPS=[
     ['Connect an AI','Use your Claude or ChatGPT account, a free model that runs on this PC, or an API key.','<div class="gdRows"><p>'+icon('claude')+'<b>Claude Code</b><em class="gdBtn hit"><s>Install</s><u>Ready</u></em></p><p>'+icon('codex')+'<b>Codex</b><em class="gdBtn">Install</em></p><p><i class="xDot"></i><b>Local models</b><em class="gdBtn">Set up</em></p></div>'+ptr],
     ['Choose who answers','Pick a model under the message box. Add more to compare them, or make them a team.','<div class="gdBox"><div class="gdPop"><span class="hit">'+icon('claude')+'Claude</span><span class="hit two">'+icon('codex')+'Codex</span><span><i class="xDot"></i>Qwen on this PC</span></div><div class="gdFoot">'+chip('claude','Claude')+chip('codex','Codex')+'<span class="gdAdd">+ Model</span></div></div>'+ptr],
     ['Send a message','Ask in plain words. They can read and change the files in your project folder.','<div class="gdTalk"><span class="you">Make me a calculator</span><span class="ai">'+icon('claude')+'<i></i><i></i><i></i></span><div class="gdBox"><div class="gdFoot"><span class="gdType">Make me a calculator</span><span class="gdSend"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div></div></div>']
   ];
-  el.innerHTML='<h2>Set up Tandem in three steps</h2><p class="gdLead">No AI is connected yet, so nobody can answer.</p><div class="gdMain"><div class="gdStage" aria-hidden="true"></div><ol>'+STEPS.map(([t,d],i)=>'<li><button type="button" data-i="'+i+'"><b>'+t+'</b><span>'+d+'</span><i></i></button></li>').join('')+'</ol></div>'+
-    '<div class="gdGo"><button type="button" class="gdStart">Set up Tandem</button><button type="button" data-go="key">Use an API key</button><button type="button" data-go="local">Use a model on this PC</button></div><p class="gdSaid" role="status"></p>';
+  el.innerHTML='<h2>Set up Orbitry in three steps</h2><p class="gdLead">No AI is connected yet, so nobody can answer.</p><div class="gdMain"><div class="gdStage" aria-hidden="true"></div><ol>'+STEPS.map(([t,d],i)=>'<li><button type="button" data-i="'+i+'"><b>'+t+'</b><span>'+d+'</span><i></i></button></li>').join('')+'</ol></div>'+
+    '<div class="gdGo"><button type="button" class="gdStart">Set up Orbitry</button><button type="button" data-go="key">Use an API key</button><button type="button" data-go="local">Use a model on this PC</button></div><p class="gdSaid" role="status"></p>';
   const stage=$('.gdStage',el),still=()=>boardMotion.matches||document.documentElement.classList.contains('still');
   function show(i,byHand){
     at=(i+STEPS.length)%STEPS.length;const quiet=still();

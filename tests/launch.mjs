@@ -1,9 +1,9 @@
-// Starts a throwaway Tandem copied from this project. Nothing here reads or writes the user's own profile, history or models.
+// Starts a throwaway Orbitry copied from this project. Nothing here reads or writes the user's own profile, history or models.
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import crypto from 'node:crypto';import {spawn,spawnSync} from 'node:child_process';import {fileURLToPath} from 'node:url';
 const HERE=path.dirname(fileURLToPath(import.meta.url)),PAD=path.dirname(HERE),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // port uses port..port+4. ui:'orig' swaps in the untouched tabs.js/tabs.css/index.html. files:{'tabs.js':'/other/path'} swaps single files.
 export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files={},localAgent=true,fresh=false,tools={},real=false}={}){
-  if(port<=47830&&port>=47815)throw Error('That is the live Tandem.');
+  if(port<=47830&&port>=47815)throw Error('That is the live Orbitry.');
   if(await fetch('http://127.0.0.1:'+port+'/ping').catch(()=>null))throw Error('Port '+port+' is in use.');
   const run=path.join(HERE,'runs',port+'-'+Date.now().toString(36)),root=path.join(run,'root'),home=path.join(run,'home'),state=path.join(run,'state'),models=path.join(run,'models');
   // server.mjs hides history whose folder is under Temp\claude\s, so /resume needs the project folder outside the scratchpad.
@@ -20,7 +20,7 @@ export async function start({port=48821,from=process.env.TFROM||PAD,ui='',files=
   fs.writeFileSync(path.join(home,'.codex','config.toml'),'model = "gpt-test-a"\n');
   if(localAgent)fs.writeFileSync(path.join(models,'custom-models.json'),JSON.stringify([{id:'Test-Local',endpoint:true,origin:'http://127.0.0.1:9',upstream:'test-local',agent:true}]));
   fs.writeFileSync(path.join(project,'readme.txt'),'Test project\n');
-  fs.writeFileSync(path.join(project,'TANDEM.md'),'# Tandem shared memory\n'); // Tandem creates this on first use, which would show up as a builder's change.
+  fs.writeFileSync(path.join(project,'TANDEM.md'),'# Orbitry shared memory\n'); // Orbitry creates this on first use, which would show up as a builder's change.
   // Real Python for the Run tests; programs run from the throwaway profile.
   {const py=path.join(process.env.LOCALAPPDATA||'','Python');if(fs.existsSync(py))fs.symlinkSync(py,path.join(home,'AppData','Local','Python'),'junction')}
   const session=crypto.randomBytes(32).toString('hex'),log=fs.openSync(path.join(run,'server.log'),'a');

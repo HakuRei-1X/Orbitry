@@ -1,5 +1,5 @@
 // Starts tandem-core (the Rust backend in ../core) and forwards ported routes to it.
-// If the binary is missing or down, callers fall back to the Node handlers, so Tandem never breaks.
+// If the binary is missing or down, callers fall back to the Node handlers, so Orbitry never breaks.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';

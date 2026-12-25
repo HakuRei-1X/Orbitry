@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 // Search and download Wallpaper Engine wallpapers through Steam, with the account that is signed in to Steam on this PC.
-// Tandem starts itself a second time for this ("Tandem.exe --workshop"), only while the Workshop list is in use:
+// Orbitry starts itself a second time for this ("Tandem.exe --workshop"), only while the Workshop list is in use:
 // Steam ties a program to one app for as long as it runs. No password or key is involved.
 sealed class Workshop : IDisposable {
   readonly Control ui;readonly Action<object> post;

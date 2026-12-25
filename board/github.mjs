@@ -1,12 +1,12 @@
-// GitHub for Tandem itself: the profile picture, and new versions published as releases.
+// GitHub for Orbitry itself: the profile picture, and new versions published as releases.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import crypto from 'node:crypto';
 const NAME=/^[a-z\d](?:[a-z\d-]{0,38})$/i,VERSION=/^v?(\d+)\.(\d+)\.(\d+)$/,MAX=400e6;
 export const newer=(a,b)=>{const x=VERSION.exec(a),y=VERSION.exec(b);if(!x||!y)return false;for(let i=1;i<4;i++)if(+x[i]!==+y[i])return +x[i]>+y[i];return false};
 export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
   const {version,repo}=JSON.parse(fs.readFileSync(path.join(board,'version.json'),'utf8'));
-  // The folder Tandem is built from is updated by hand; setup would overwrite unpublished work there.
+  // The folder Orbitry is built from is updated by hand; setup would overwrite unpublished work there.
   const source=fs.existsSync(path.join(root,'AgentBoard.cs'));
-  const ask=(url,ms=15000)=>get(url,{headers:{'user-agent':'Tandem',accept:url.includes('api.github.com')?'application/vnd.github+json':'*/*'},signal:AbortSignal.timeout(ms)});
+  const ask=(url,ms=15000)=>get(url,{headers:{'user-agent':'Orbitry',accept:url.includes('api.github.com')?'application/vnd.github+json':'*/*'},signal:AbortSignal.timeout(ms)});
   async function photo(login){
     if(!NAME.test(login||''))throw Error('Connect GitHub first.');
     const r=await ask('https://github.com/'+login+'.png?size=460');
@@ -39,11 +39,11 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
   const about=i=>({version:i.version,latest:i.latest,newer:i.newer,source:i.source,notes:i.notes,repo:i.repo});
   // Runs only when the user agrees to this exact version. Nothing calls it on a timer.
   async function install(agreed,any=false){
-    if(source)throw Error('This is the folder Tandem is built from, so it does not update itself.');
+    if(source)throw Error('This is the folder Orbitry is built from, so it does not update itself.');
     if(busy)throw Error('The update is already downloading.');
     busy=true;let file='';
     try{
-      const i=any?(await all()).find(x=>x.latest===agreed):await check(true);if(!i)throw Error('That version is not on GitHub.');if(!any&&!i.newer)throw Error('Tandem is up to date.');
+      const i=any?(await all()).find(x=>x.latest===agreed):await check(true);if(!i)throw Error('That version is not on GitHub.');if(!any&&!i.newer)throw Error('Orbitry is up to date.');
       if(agreed!==i.latest)throw Error('A different version is on GitHub now. Check for updates again.');
       const want=/^sha256:([\da-f]{64})$/i.exec(i.asset.digest)?.[1].toLowerCase();
       if(!want||!i.asset.url.startsWith('https://github.com/'+repo+'/releases/download/')||i.asset.size>MAX)throw Error('This release cannot be verified, so it was not installed.');
@@ -53,7 +53,7 @@ export function makeGitHub({root,board,run,get=fetch,tmp=os.tmpdir()}){
       try{for await(const c of r.body){size+=c.length;if(size>MAX)throw Error('The download is too large.');hash.update(c);if(!out.write(c))await new Promise(ok=>out.once('drain',ok))}}
       finally{await new Promise(ok=>out.end(ok))}
       if(hash.digest('hex')!==want)throw Error('The download did not match the published file, so it was not installed.');
-      // Everything Tandem starts closes with it, and setup has to outlive Tandem, so Windows starts it instead.
+      // Everything Orbitry starts closes with it, and setup has to outlive Orbitry, so Windows starts it instead.
       const q=s=>"'"+s.replaceAll("'","''")+"'",cmd='"'+file+'" --dir "'+root+'"';
       const p=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command','exit (Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='+q(cmd)+'}).ReturnValue']);
       if(p.code)throw Error('Windows could not start the update.');

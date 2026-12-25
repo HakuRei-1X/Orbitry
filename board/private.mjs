@@ -9,7 +9,7 @@ const personal=[...at(HOME,'Pictures','Videos','Music','OneDrive','Contacts','Sa
   ...at(ROAM,'discord','discordcanary','discordptb','discorddevelopment','Vencord','Telegram Desktop','Signal','WhatsApp','Slack','Skype','Mozilla','Thunderbird','Opera Software','Bitwarden','KeePass','KeePassXC','Microsoft/Credentials','Microsoft/Protect'),
   ...at(LOCAL,'Discord','DiscordCanary','DiscordPTB','BraveSoftware','Google/Chrome','Microsoft/Edge/User Data','Mozilla','Messenger','WhatsApp','Microsoft/Credentials','Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm','Packages/Microsoft.OutlookForWindows_8wekyb3d8bbwe'),
   ...at(HOME,'.codex/sessions','.codex/archived_sessions','.gemini/tmp')].map(p=>path.normalize(p));
-// Tandem's folder can be reached under two names when it is a link.
+// Orbitry's folder can be reached under two names when it is a link.
 const homes=[...new Set([HERE,real(HERE)])];
 const ours=homes.flatMap(h=>at(h,'chats','local-chats','rooms','webview-data','display-profile','edge-profile')).map(p=>path.normalize(p));
 const files=homes.flatMap(h=>at(h,'history.json','history-meta.json','connections.json','connectors.json','opencode-keys.json','discord.json','devices.json','learned.json','state.json','activity.json','safety.json','nda.json','claude-usage.json','codex-usage.json')).map(p=>path.normalize(p));

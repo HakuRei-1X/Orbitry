@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tandem chat</title><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Orbitry chat</title><style>
 *{box-sizing:border-box}html{color-scheme:dark}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#121215;color:#eceef2;font:14px/1.5 "Segoe UI",system-ui,sans-serif}
 header{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #ffffff1a}header b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button{height:28px;padding:0 10px;border:1px solid #ffffff24;border-radius:4px;background:none;color:inherit;font:inherit;font-size:12.5px;cursor:pointer}button:hover{background:#ffffff12}button[aria-pressed=true]{border-color:rgb(var(--acc,150 175 220))}button:focus-visible,textarea:focus-visible{outline:2px solid rgb(var(--acc,150 175 220));outline-offset:1px}
@@ -7,14 +7,14 @@ h6{margin:0 0 2px;font-size:12.5px}p{margin:0 0 8px}p:last-child{margin:0}pre{ov
 .canvasBar button,.wkReview button,.openCanvas{display:none}.canvasBar{font-size:11.5px;color:#a4a7b0}.ask{border:1px solid rgb(var(--acc,150 175 220));border-radius:5px;padding:10px}.ask pre{max-height:140px}.ask div{display:flex;gap:8px}
 form{display:flex;gap:8px;padding:10px;border-top:1px solid #ffffff1a}textarea{overflow:auto;scrollbar-width:thin;flex:1;min-width:0;resize:none;height:40px;max-height:140px;padding:8px 10px;border:1px solid #ffffff24;border-radius:4px;background:#ffffff0a;color:inherit;font:inherit}form button{height:38px}#note{margin:auto;color:#a4a7b0;text-align:center}
 .tdBox{fill:#ffffff14;stroke:#9ab}.tdLine{fill:none;stroke:#9aa}.tdSvg text{fill:currentColor}
-</style></head><body><header><b id="name">Tandem chat</b><button id="stop" hidden>Stop</button><button id="top" aria-pressed="true" title="Keep this window above the others">On top</button><button id="big" title="Show this chat in Tandem">Open in Tandem</button></header>
-<main id="log"><p id="note">Connecting to Tandem…</p></main><form><textarea id="box" placeholder="Message" aria-label="Message"></textarea><button>Send</button></form><script>
+</style></head><body><header><b id="name">Orbitry chat</b><button id="stop" hidden>Stop</button><button id="top" aria-pressed="true" title="Keep this window above the others">On top</button><button id="big" title="Show this chat in Orbitry">Open in Orbitry</button></header>
+<main id="log"><p id="note">Connecting to Orbitry…</p></main><form><textarea id="box" placeholder="Message" aria-label="Message"></textarea><button>Send</button></form><script>
 const ch=new BroadcastChannel('tandem-pop'),$=s=>document.getElementById(s),log=$('log'),box=$('box'),seen=new Map(),host=window.chrome?.webview;let on=true,last=0;
 const say=o=>ch.postMessage({from:'pop',...o}),el=(t,x)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;return e};
 ch.onmessage=({data:d})=>{if(d.from!=='main')return;last=Date.now();if(d.gone){log.replaceChildren(el('p',d.gone));log.firstChild.id='note';seen.clear();return}
-  for(const [k,v] of Object.entries(d.look||{}))document.documentElement.style.setProperty(k,v);document.title=d.name+' · Tandem';$('name').textContent=d.name;$('stop').hidden=!d.busy;box.placeholder=d.busy?'Queue a message':'Message '+d.who;
+  for(const [k,v] of Object.entries(d.look||{}))document.documentElement.style.setProperty(k,v);document.title=d.name+' · Orbitry';$('name').textContent=d.name;$('stop').hidden=!d.busy;box.placeholder=d.busy?'Queue a message':'Message '+d.who;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<60,keep=new Set();$('note')?.remove();let at=null;
-  // The HTML was made and cleaned by Tandem's own page. Only what changed is drawn again.
+  // The HTML was made and cleaned by Orbitry's own page. Only what changed is drawn again.
   for(const m of d.msgs){keep.add(m.id);let x=seen.get(m.id);if(!x){x={e:el('article')};seen.set(m.id,x)}const sig=m.html+m.note+m.label;if(x.sig!==sig){x.sig=sig;x.e.className=m.you?'you':'';x.e.replaceChildren();if(!m.you){const h=el('h6',m.label);if(m.color)h.style.color=m.color;x.e.append(h)}const b=el('div');b.innerHTML=m.html;x.e.append(b);if(m.note)x.e.append(el('small',m.note))}if(at?at.nextSibling!==x.e:log.firstChild!==x.e)at?at.after(x.e):log.prepend(x.e);at=x.e}
   for(const [k,x] of seen)if(!keep.has(k)){x.e.remove();seen.delete(k)}log.querySelectorAll('.ask').forEach(a=>a.remove());
   for(const a of d.asks){const c=el('section');c.className='ask';c.append(el('b',a.title),el('pre',a.text));const r=el('div'),no=el('button','Don’t allow'),yes=el('button','Allow once');no.onclick=()=>{say({answer:a.id,run:a.run,yes:false});c.remove()};yes.onclick=()=>{say({answer:a.id,run:a.run,yes:true});c.remove()};r.append(no,yes);c.append(r);log.append(c)}

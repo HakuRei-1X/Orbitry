@@ -140,12 +140,12 @@
   const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(tag==='button')n.type='button';if(text!==undefined)n.textContent=text;return n};
   const SVG=d=>'<svg viewBox="0 0 16 16" aria-hidden="true">'+d+'</svg>',DIR=SVG('<path d="M1.800 4.500v7.700a.8.8 0 0 0 .8.8h10.800a.8.8 0 0 0 .8-.8V5.300a.8.8 0 0 0-.8-.8H8L6.500 3H2.600a.8.8 0 0 0-.8.8z"/>'),DRIVE=SVG('<rect x="1.800" y="5" width="12.400" height="6" rx="1"/><path d="M11 8h1"/>'),UP=SVG('<path d="M8 13V3.500M4 7.500l4-4 4 4"/>');
 
-  // When Tandem's server is just starting again, wait for it instead of giving up.
+  // When Orbitry's server is just starting again, wait for it instead of giving up.
   async function askServer(b,p,say){
     for(let i=0;;i++){
       try{const r=await post('/setup',b);if(r.status!==403||i>9)return await r.json()}catch{}
-      if(i>9||!p.isConnected)return {error:'Tandem did not answer. Close Tandem and open it again.'};
-      say('Waiting for Tandem…');await new Promise(r=>setTimeout(r,1000));
+      if(i>9||!p.isConnected)return {error:'Orbitry did not answer. Close Orbitry and open it again.'};
+      say('Waiting for Orbitry…');await new Promise(r=>setTimeout(r,1000));
     }
   }
   // Resolves to a path, to '' for no folder, or to null when nothing was chosen.

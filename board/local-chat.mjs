@@ -13,7 +13,7 @@ import os from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {managed,policy,HOME,engine,deviceArgs,fitCtx,installedEngines} from './gpu.mjs';
 
-// Only Tandem's own llama.cpp install (gpu.mjs: CUDA for NVIDIA, Vulkan/ROCm for AMD). Never launch a command supplied by a client.
+// Only Orbitry's own llama.cpp install (gpu.mjs: CUDA for NVIDIA, Vulkan/ROCm for AMD). Never launch a command supplied by a client.
 const home=HOME;
 // ctx: q8_0 KV cache halves its memory, so both fit 16 GB VRAM with room for Claude Code/Codex system prompts.
 // agent: good enough at tool calls to drive Claude Code / Codex (tested: Qwen3-4B yes, Hermes-3-8B ignores tools there).
@@ -29,7 +29,7 @@ export const weightsPath=m=>path.isAbsolute(m.weights||'')?m.weights:home+'/'+m.
 export const installedModels=()=>models.filter(m=>m.endpoint||managed()&&installedEngines().length&&existsSync(weightsPath(m)));
 
 // ---------- bring your own model ----------
-// gguf: any .gguf file on this PC, served by Tandem's own llama-server on ports 1240-1299.
+// gguf: any .gguf file on this PC, served by Orbitry's own llama-server on ports 1240-1299.
 // endpoint: a local OpenAI-compatible server (Ollama, LM Studio, vLLM...) on this PC. Agent panels need it to speak
 // the Anthropic /v1/messages (Claude) or /v1/responses (Codex) API too; plain Local chat only needs /v1/chat/completions.
 const customFile=()=>home+'/custom-models.json';
@@ -51,7 +51,7 @@ const loopback=base=>{
 };
 const view=m=>({id:m.id,custom:!!m.custom,kind:m.endpoint?'endpoint':'gguf',agent:!!m.agent,installed:installedModels().includes(m),
   ...(m.endpoint?{base:m.origin+'/v1',upstream:m.upstream}:{file:m.weights,port:m.port,ctx:m.ctx}),...(m.minVram?{minVram:m.minVram}:{})});
-// .gguf files in the usual places: Tandem's models folder and LM Studio's. Ollama stores blobs, so add Ollama as an endpoint.
+// .gguf files in the usual places: Orbitry's models folder and LM Studio's. Ollama stores blobs, so add Ollama as an endpoint.
 function scan(){
   const roots=[home,path.join(os.homedir(),'.lmstudio','models'),path.join(os.homedir(),'.cache','lm-studio','models')],out=[];
   const walk=(dir,depth)=>{let ents=[];try{ents=readdirSync(dir,{withFileTypes:true})}catch{return}
@@ -79,7 +79,7 @@ export function localModels(b={}){
       const agent=b.agent!==false;
       if(b.kind==='endpoint'){
         const origin=loopback(b.base);if(!origin)return {error:'Use a local address such as http://127.0.0.1:11434/v1.'};
-        if(builtIn.some(m=>m.origin===origin)||models.some(m=>!m.endpoint&&m.origin===origin))return {error:'That port belongs to a Tandem model.'};
+        if(builtIn.some(m=>m.origin===origin)||models.some(m=>!m.endpoint&&m.origin===origin))return {error:'That port belongs to a Orbitry model.'};
         const upstream=String(b.model||'').trim();if(!upstream||upstream.length>200)return {error:'Enter the model name the server uses.'};
         models.push({id,custom:true,endpoint:true,origin,upstream,agent});
       }else{
@@ -149,8 +149,8 @@ async function startModel(spec){
 }
 
 // --sleep-idle-seconds frees the model after 5 minutes, but the llama-server process stays (and, being detached, outlives
-// Tandem). After it has slept ~5 more minutes, stop it; ensureModel starts it again on the next message.
-// Connection only: stop Tandem's servers within a minute. Devices changed: stop at the next sleep so it restarts on them.
+// Orbitry). After it has slept ~5 more minutes, stop it; ensureModel starts it again on the next message.
+// Connection only: stop Orbitry's servers within a minute. Devices changed: stop at the next sleep so it restarts on them.
 const asleep=new Map(),startedWith=new Map();
 async function listener(port){
   const script="$c=Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort "+Number(port)+" -State Listen -ErrorAction SilentlyContinue|Select-Object -First 1;"+
@@ -169,7 +169,7 @@ async function stopIdle(){
     const moved=startedWith.has(m.id)&&startedWith.get(m.id)!==JSON.stringify(policy());
     if(managed()&&n<(moved?1:5))continue;
     asleep.delete(m.id);startedWith.delete(m.id);
-    // Only Tandem's own llama-server on that port, never whatever else listens there.
+    // Only Orbitry's own llama-server on that port, never whatever else listens there.
     try{
       const p=await listener(m.port),exe=String(p?.path||'').replaceAll('\\','/').toLowerCase();
       if(exe.startsWith(home.toLowerCase()+'/')&&exe.endsWith('/llama-server.exe'))process.kill(p.pid);
@@ -190,7 +190,7 @@ export function asksRuntime(text){
 }
 
 async function runtimeReport(url,model,key,signal){
-  const unknown='Tandem is configured for '+url.origin+' on this PC. I could not verify which process serves '+model+' or where inference happens. A local address can also point to a proxy.';
+  const unknown='Orbitry is configured for '+url.origin+' on this PC. I could not verify which process serves '+model+' or where inference happens. A local address can also point to a proxy.';
   const spec=!key&&models.find(m=>m.origin===url.origin&&m.id===model);
   if(process.platform!=='win32'||!spec)return unknown;
   const {port,weights}=spec;
@@ -210,7 +210,7 @@ async function runtimeReport(url,model,key,signal){
     const proc=JSON.parse(result.stdout);
     if(!proc.path.replaceAll('\\','/').toLowerCase().startsWith(home.toLowerCase()+'/runtime')||props.model_alias!==model||
        props.model_path.replaceAll('\\','/').split('/').at(-1)!==weightsPath(spec).split('/').at(-1))return unknown;
-    return '**'+model+' runs on this PC.** Tandem verified the local llama.cpp server and its loaded model. '+
+    return '**'+model+' runs on this PC.** Orbitry verified the local llama.cpp server and its loaded model. '+
       (props.is_sleeping?'The server is sleeping until your next message.':'The server is awake.')+
       '\n\n- Task Manager process — '+ 'llama-server.exe (PID '+proc.pid+')'+
       '\n- Local address — '+url.origin+
@@ -259,8 +259,8 @@ export async function localChat(b,res,json,notes='',nameHint=''){
         return json({tandemRuntime:true,choices:[{message:{role:'assistant',content}}]});
       }
       const builtIn=!!spec;
-      const identity=builtIn?'You are '+b.model+' in Tandem. This PC is configured to use local llama.cpp. Never assume cloud hosting or invent process details. Use /status for verification.':
-        'You are '+b.model+' in Tandem, connected to a local endpoint. Do not infer its hosting provider.';
+      const identity=builtIn?'You are '+b.model+' in Orbitry. This PC is configured to use local llama.cpp. Never assume cloud hosting or invent process details. Use /status for verification.':
+        'You are '+b.model+' in Orbitry, connected to a local endpoint. Do not infer its hosting provider.';
       body.messages.unshift({role:'system',content:[identity,ABOUT,
         !b.windowChoice&&(b.agent===true||b.max_tokens!==1024)?questionSkill:"",
         b.windowChoice?'Only suggest one control number from the supplied list. Windows requires separate approval. You cannot execute it yourself.':

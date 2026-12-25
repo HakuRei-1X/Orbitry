@@ -1,4 +1,4 @@
-// Real tools for local and connected models: omp (oh-my-pi, MIT) does the work, Tandem decides what it may do.
+// Real tools for local and connected models: omp (oh-my-pi, MIT) does the work, Orbitry decides what it may do.
 // omp never sees a provider key: it talks to a small server here, which adds the key. The same server is asked before
 // every tool call (harness-guard.mjs), so files outside the project folder and commands never run without a yes.
 import {qwenThink} from './local-chat.mjs';
@@ -155,7 +155,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       if(connectors.free?.(link[1])||allow.every()==='all'||sessionLinks.has(run.chat+'|'+link[1]))return {ok:true};
       return {ask:{kind:'tool',name:link[1],text:link[1]+': '+link[2]+'\n'+JSON.stringify(input||{},null,1).slice(0,3000)}};
     }
-    const need=Object.hasOwn(TOOLS,tool)?TOOLS[tool]:'';if(!need)return {no:'That tool is not available in Tandem.'};
+    const need=Object.hasOwn(TOOLS,tool)?TOOLS[tool]:'';if(!need)return {no:'That tool is not available in Orbitry.'};
     if(need!=='read'&&run.mode==='read')return {no:'The user only lets you look at files here. Say what you would change instead, and that they can switch you to Can work in Permissions, This chat.'};
     if(need==='edit'&&run.mode==='check')return {no:'Your job here is to check, not to change files. Say what should change instead.'};
     const t=targets(tool,input,run.cwd);if(t.no)return t;
@@ -169,7 +169,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     for(const p of t.paths){
       const at=place(run,p);if(at&&need==='edit'&&!at.edit)return {no:'The user lets you look at '+at.root+', not change it. They can change that in Tools, More folders.'};
       if(!at)return {no:'That is outside the project folder ('+run.cwd+'). Stay inside it. If the job needs another folder, the user can add it in Tools, More folders.'+(run.more?.length?' These folders are open to you too: '+run.more.map(f=>f.path).join(', ')+'.':'')+(run.scratch?' For temporary files use '+run.scratch.replace(/\\/g,'/')+', which you can open. Copy it there with a command if you need it.':'')};
-      if(need==='edit'&&HIDDEN.test(real(p).slice(real(at.root).length)))return {no:'Tandem does not let models change that folder. No setting changes this.'};
+      if(need==='edit'&&HIDDEN.test(real(p).slice(real(at.root).length)))return {no:'Orbitry does not let models change that folder. No setting changes this.'};
     }
     if(need==='run')return {ask:{kind:'command',text:input.command,where:t.paths[0]?path.relative(run.cwd,t.paths[0]):''}};
     if(need==='edit'&&run.mode==='ask'){
@@ -207,7 +207,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
       if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
-      if(j.ask.kind==='command'&&(run.every||sessionEvery.has(run.chat))&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Tandem restarts; risky commands still ask.
+      if(j.ask.kind==='command'&&(run.every||sessionEvery.has(run.chat))&&allow.offer(run.cwd,j.ask.text)){run.yes.add(id);return {allow:true}} // Allowed for this chat until Orbitry restarts; risky commands still ask.
       if(j.ask.kind==='web'&&allow.every()==='all'){run.yes.add(id);return {allow:true}}
       let done;const said=new Promise(r=>done=r);g={ask:j.ask,said,done,value:null};run.gates.set(id,g);said.then(v=>g.value=v);
       run.send({ask:{id,...j.ask,...(j.ask.kind==='command'?{always:allow.offer(run.cwd,j.ask.text)}:{})}});
@@ -227,7 +227,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
   }
   // ---- one turn
   async function turn(b,res,json,{cwd,prompt,again,localSpec}){
-    const program=exe();if(!program)return json({error:'omp is not installed. Add it in Set up Tandem.'},409);
+    const program=exe();if(!program)return json({error:'omp is not installed. Add it in Set up Orbitry.'},409);
     if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=4)return json({error:'Too many models are working at once.'},429);
     const mode=MODES.includes(b.mode)?b.mode:'read',name=String(b.model||''),at=name.indexOf(':');
     let ctx=0,api='openai-completions';

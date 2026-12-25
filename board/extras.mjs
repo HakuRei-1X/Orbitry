@@ -35,7 +35,7 @@ import {claudeLock} from './private.mjs';
 import {PC,isPc,pcStep} from './pc.mjs';
 // Local agents (model local:<id>) run Claude Code on the llama.cpp model with read-only file tools.
 const LOCAL_TOOLS='Read,Grep,Glob';
-// A team builder may also edit files, and every role may run commands. Tandem's gate decides about each of them.
+// A team builder may also edit files, and every role may run commands. Orbitry's gate decides about each of them.
 const BUILD_TOOLS='Read,Grep,Glob,Edit,Write';
 export const ENOUGH='The user\'s token limit for this reply is reached. Use no more tools. Answer now with what you have, and say plainly what is not done yet.';
 export const FAILED='Too many steps in a row failed, so it was stopped.';
@@ -152,8 +152,8 @@ export function extraPrompt(b,local='',again=false){
   const clean=(s,n)=>typeof s==='string'?s.replace(/[\[\]\r\n]/g,' ').trim().slice(0,n):'';
   const group=clean(b.group,80),me=clean(b.name,40)||local||b.model,model=local||b.model;
   const others=(Array.isArray(b.members)?b.members:[]).map(x=>clean(x,90)).filter(x=>x&&x!==me).slice(0,12);
-  const intro=group?'[You are '+me+' ('+model+') in the Tandem group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name or @Role makes that member reply automatically, so do it only when you need their answer.')
-    :'[You are '+model+', chatting with the user in Tandem. Answer the latest message directly.';
+  const intro=group?'[You are '+me+' ('+model+') in the Orbitry group chat "'+group+'" with the user'+(others.length?' and '+others.join(', '):'')+'. Speak only as yourself, never write lines for the others. Answer the user, and build on, question or correct the others where it helps. Be brief.'+(b.role?'':' Writing @Name or @Role makes that member reply automatically, so do it only when you need their answer.')
+    :'[You are '+model+', chatting with the user in Orbitry. Answer the latest message directly.';
   const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='check'&&b.provider==='claude'?' You can read and search files in the current project folder and run commands (the user is asked first when a command does more than look). Use commands to check facts, for example git, tests or a build, instead of guessing or telling the user to do it. Do not change files.'+LONG+']'
     :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet')+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.'+(b.provider==='claude'?LONG:'')+']'
     :(may==='read'||may==='check')&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
@@ -215,7 +215,7 @@ export function extraTurn(b,res,json,{spawn,kill,cfg,env,cwd,local='',pictures=[
   const finish=o=>{if(done)return;pc?.flush();done=true;over();send(o);res.end()};
   async function permit(o){
     const q=o.request||{},i=q.input||{},name=String(q.tool_name||''),tool=name.toLowerCase(),id=String(q.tool_use_id||o.request_id);
-    const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Tandem.'};
+    const input=tool==='bash'?{command:i.command}:{...i,path:i.file_path??i.path};let g={allow:false,reason:'That tool is not available in Orbitry.'};
     if(helps&&/^(agent|task)$/.test(tool)){g={allow:true};i.run_in_background=false}
     else if(q.subtype==='can_use_tool')do g=await share.gate(run,{id,tool,input});while(g.wait&&!run.over);
     const put=i;

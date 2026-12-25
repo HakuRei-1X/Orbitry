@@ -1,6 +1,6 @@
-// Tandem full computer use: a stdio MCP server that gives an agent screenshots, mouse and keyboard.
+// Orbitry full computer use: a stdio MCP server that gives an agent screenshots, mouse and keyboard.
 // Loaded only while the user has turned on "Full computer use" for that agent (server.mjs /pcmode).
-// Safety: Esc kill switch (any real Esc press), no input into Tandem, sign-in or password-manager windows,
+// Safety: Esc kill switch (any real Esc press), no input into Orbitry, sign-in or password-manager windows,
 // no typing into password fields, rate limit, and every action is logged to pc-actions.log.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ const NAME = (process.env.TANDEM_PC_NAME || '').replace(/[^\p{L}\p{N} .+()]/gu, 
 const LOOKS = ['screenshot', 'zoom', 'find'];
 const LOG = path.join(HERE, 'pc-actions.log');
 const MAXW = 1280;
-// Windows an agent must never drive: Tandem itself (it could approve its own requests), Windows sign-in/UAC, password managers.
+// Windows an agent must never drive: Orbitry itself (it could approve its own requests), Windows sign-in/UAC, password managers.
 const BLOCKED = /^(\w*tandem|agentboard|consent|credentialuibroker|logonui|lockapp|keepass(xc)?|1password|bitwarden|dashlane|lastpass|enpass|discord\w*|telegram|whatsapp\w*|signal|slack|messenger|photos|microsoft\.photos|vlc|wmplayer|microsoft\.media\.player|outlook|olk|thunderbird)$/i;
 
 let helper, ready, screen = { w: 1, h: 1 }, pending = [], buf = '', killed = false;
@@ -47,7 +47,7 @@ function call(cmd) {
   return ready.then(() => new Promise((res, rej) => { pending.push({ res, rej }); helper.stdin.write(JSON.stringify(cmd) + '\n'); }));
 }
 
-// Glow: a pulsing border in the Tandem wallpaper color while the agent is acting (like Claude's own computer use).
+// Glow: a pulsing border in the Orbitry wallpaper color while the agent is acting (like Claude's own computer use).
 // Screens the user lets the agent use (set from the glow's control bar): 'all' or a 1-based monitor number.
 const ALLOW = path.join(HERE, 'pc-screens-' + AGENT + '.txt');
 const allowed = () => { try { return fs.readFileSync(ALLOW, 'utf8').trim() || 'all'; } catch { return 'all'; } };

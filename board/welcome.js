@@ -1,7 +1,7 @@
 // The welcome screen: what this PC already has, and one button for each thing that is missing. setup.mjs does the checking.
 (()=>{
   // ---------- an installer or a sign-in, line by line. Resolves when its window closes ----------
-  const post2=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer.'}));
+  const post2=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Orbitry did not answer.'}));
   window.tandemSteps=({job,title,kind,id})=>new Promise(done=>{
     const d=document.createElement('dialog');d.className='stepDlg';d.setAttribute('aria-label',title);
     d.innerHTML='<header><i aria-hidden="true"></i><b></b><span role="status"></span></header><div class="stCode" hidden><code></code><button type="button">Copy</button></div><div class="stLink" hidden><button type="button" class="primary">Open the sign-in page</button></div><pre tabindex="0" aria-label="Output"></pre><form><input spellcheck="false" autocomplete="off" aria-label="Answer" placeholder="Type an answer"><button>Send</button></form><footer><button type="button" class="stWin">Use a separate window</button><span></span><button type="button" class="stEnd">Stop</button></footer>';
@@ -37,7 +37,7 @@
   ];
   const dlg=document.createElement('dialog');dlg.id='welcomeDlg';dlg.setAttribute('aria-labelledby','wlTitle');document.body.append(dlg);
   let state={},first=false,folder='',timer=0,busy=false,waiting='';
-  const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Tandem did not answer.'}));if(d.error)throw Error(d.error);return d};
+  const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Orbitry did not answer.'}));if(d.error)throw Error(d.error);return d};
   const ready=id=>{const s=state[id];return !!s&&!s.failed&&(id==='cloud'?s.names?.length>0:id==='local'?s.ready:s.installed&&(id==='git'||id==='omp'||s.signedIn!==false))};
   function view(r){
     const s=state[r.id];
@@ -107,7 +107,7 @@
   window.showWelcome=(isFirst=false)=>{
     if(dlg.open)return;first=isFirst;state={};waiting='';folder='';
     const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button></li>';
-    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Chat with your AIs one at a time, or let them work as a team. Everything here is optional.</p></header><div class="wlBody">'+
+    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Orbitry':'Set up Orbitry')+'</h2><p>Chat with your AIs one at a time, or let them work as a team. Everything here is optional.</p></header><div class="wlBody">'+
       '<label class="wlField">What should we call you?<input class="wlName" maxlength="48" placeholder="Your name" autocomplete="nickname"></label>'+
       '<h3>Your AIs <small>Pick any, or none</small></h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>Let them work <small>Optional</small></h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Keep your work safe <small>Optional</small></h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
       '<h3>Project folder (optional)</h3><div class="wlDir"><span class="wlText"><b class="wlFolder"></b><small>For reading and changing files</small></span><button type="button">Choose</button></div><p class="wlErr" role="alert" hidden></p></div>'+

@@ -10,7 +10,7 @@ $env:RUSTFLAGS="-C target-feature=+crt-static"
 # Keep this PC's folder names out of the program.
 $cargo=if($env:CARGO_HOME){$env:CARGO_HOME}else{"$HOME\.cargo"}
 if("$cargo$PWD" -notmatch ' '){$env:RUSTFLAGS+=" --remap-path-prefix=$cargo=cargo --remap-path-prefix=$PWD=tandem"}
-# Version info so Task Manager and file properties show "Tandem Core" instead of a bare file name.
+# Version info so Task Manager and file properties show "Orbitry Core" instead of a bare file name.
 $rc=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter rc.exe -ErrorAction SilentlyContinue | ? FullName -match '\\x64\\' | Sort-Object FullName | Select-Object -Last 1
 if($rc){
  $res="$PWD\PrivateSetup\tandem-core-$ver.res"
@@ -19,11 +19,11 @@ if($rc){
 @"
 1 VERSIONINFO FILEVERSION $v PRODUCTVERSION $v FILEOS 0x40004 FILETYPE 1
 BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904B0" BEGIN
-VALUE "CompanyName", "Tandem"
-VALUE "FileDescription", "Tandem Core"
+VALUE "CompanyName", "Orbitry"
+VALUE "FileDescription", "Orbitry Core"
 VALUE "FileVersion", "$ver"
 VALUE "OriginalFilename", "tandem-core.exe"
-VALUE "ProductName", "Tandem"
+VALUE "ProductName", "Orbitry"
 VALUE "ProductVersion", "$ver"
 END END BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END END
 "@ | Set-Content -Encoding ascii "$PWD\PrivateSetup\tandem-core.rc"
@@ -53,7 +53,7 @@ foreach($n in ($nodeCandidates|Sort-Object -Unique)){
   $c=Join-Path (Split-Path $n) 'LICENSE'
   if((Test-Path $c) -and -not (Get-Item $c).PSIsContainer){$nodeLic=$c;break}
 }
-if($nodeLic){Copy-Item $nodeLic "$d\Node-LICENSE.txt"}else{throw 'No Node LICENSE found next to any node.exe. Tandem ships Node, so its license must be included.'}
+if($nodeLic){Copy-Item $nodeLic "$d\Node-LICENSE.txt"}else{throw 'No Node LICENSE found next to any node.exe. Orbitry ships Node, so its license must be included.'}
 Copy-Item LICENSE,NOTICE,THIRD-PARTY-NOTICES.txt $d
 $runtime = 'setup.mjs welcome.js welcome.css run.mjs usage-history.mjs trim.mjs plus.mjs plus.js draw.js daily.js go.js daily.css desk.mjs work.mjs mcp.mjs mcp-bridge.mjs pc.mjs kids.mjs work.js work.css pop.html media.js plus.css care.mjs care.js project.mjs project.js pages.js flow.js lab.js lab.css lab.mjs site.mjs hunt.mjs nda.mjs think.mjs subs.mjs whatsnew.json versions.mjs versions.js versions.css github.mjs version.json connect.js connect.mjs ai.css ai.js archive.js display.css display.js asks.css asks.js carousel.js chat-log.mjs learn.mjs recall.mjs harness.mjs harness-guard.mjs private.mjs private-hook.mjs allow.mjs jobs.mjs opencode.mjs checkpoints.mjs core.mjs crossagent.mjs extras.mjs fun.css fun.js fun.mjs gpu.mjs helpers.css helpers.js index.html library.css library.js menus.css menus.js profiles.js library.mjs local-agent.mjs local-chat.mjs local-history.mjs localproxy.mjs mobile.html model-tools.mjs parallel.mjs pc-glow.ps1 pc-helper.ps1 pc-mcp.mjs picker.css picker.js providers.mjs runtime.mjs server.mjs spelling.js spelling.mjs surface.css surface.js tabs.css tabs.js tandem-tools.mjs team-dialog.css team-dialog.js team-view.css team-view.js team.mjs tool-loop.mjs browse.css browse.js profile.css fonts.css guide.js guide.css vault.mjs' -split ' '
 New-Item -ItemType Directory -Force -Path "$d\board\skills" | Out-Null
@@ -66,12 +66,12 @@ New-Item -ItemType Directory -Path "$d\core\target\release" | Out-Null
 Copy-Item -LiteralPath 'PrivateSetup\cargo-target\release\tandem-core.exe' -Destination "$d\core\target\release"
 Copy-Item board\icon\tandem.ico,board\icon\tandem.png,board\icon\tandem.svg "$d\board\icon"
 Copy-Item tandem-sync\sync.mjs "$d\tandem-sync"
-'Tandem desktop for Windows x64. Launch Tandem.exe. Requires Microsoft Edge WebView2 Runtime. Node.js is included. For Qwen or DeepSeek open Local models and enter the address of your local OpenAI-compatible server, then Find models. Models and model servers are separate. Codex and Claude Code require their respective CLIs on PATH and your own sign-in. Wallpaper Engine and ffmpeg are optional. Install Wallpaper Engine separately through Steam, start it, then open Appearance > Live wallpaper > Refresh. Phone access is disabled. To uninstall use Settings > Apps > Installed apps > Tandem > Uninstall, or run Uninstall.exe in this folder; you can keep or delete your chats and settings. Downloaded local models are kept.' | Set-Content "$d\README.txt"
+'Orbitry desktop for Windows x64. Launch Tandem.exe. Requires Microsoft Edge WebView2 Runtime. Node.js is included. For Qwen or DeepSeek open Local models and enter the address of your local OpenAI-compatible server, then Find models. Models and model servers are separate. Codex and Claude Code require their respective CLIs on PATH and your own sign-in. Wallpaper Engine and ffmpeg are optional. Install Wallpaper Engine separately through Steam, start it, then open Appearance > Live wallpaper > Refresh. Phone access is disabled. To uninstall use Settings > Apps > Installed apps > Orbitry > Uninstall, or run Uninstall.exe in this folder; you can keep or delete your chats and settings. Downloaded local models are kept.' | Set-Content "$d\README.txt"
 function SetupInfo($title,$file){
- "[assembly:System.Reflection.AssemblyTitle(""$title"")][assembly:System.Reflection.AssemblyProduct(""Tandem"")][assembly:System.Reflection.AssemblyCompany(""Tandem"")][assembly:System.Reflection.AssemblyVersion(""$ver"")][assembly:System.Reflection.AssemblyFileVersion(""$ver"")]" | Set-Content -Encoding utf8 $file
+ "[assembly:System.Reflection.AssemblyTitle(""$title"")][assembly:System.Reflection.AssemblyProduct(""Orbitry"")][assembly:System.Reflection.AssemblyCompany(""Orbitry"")][assembly:System.Reflection.AssemblyVersion(""$ver"")][assembly:System.Reflection.AssemblyFileVersion(""$ver"")]" | Set-Content -Encoding utf8 $file
 }
-SetupInfo 'Tandem Uninstall' "$base\UninstallInfo.cs"
-SetupInfo 'Tandem Setup' "$base\SetupInfo.cs"
+SetupInfo 'Orbitry Uninstall' "$base\UninstallInfo.cs"
+SetupInfo 'Orbitry Setup' "$base\SetupInfo.cs"
 # Same source without the payload: the uninstaller that Installed apps runs.
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /win32icon:board\icon\tandem.ico "/out:$d\Uninstall.exe" TandemSetup.cs Notice.cs "$base\UninstallInfo.cs"
 if($LASTEXITCODE){throw "Uninstaller compile failed"}

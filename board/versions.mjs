@@ -32,9 +32,9 @@ export function createVersions({run}){
       log:log.code?[]:log.out.split(/\r?\n/).filter(Boolean).map(l=>{const [id,t,s]=l.split('\x1f');return {id,time:+t*1000,text:s}})};
   }
   async function busyMerge(cwd){const d=await need(cwd,'rev-parse','--absolute-git-dir');for(const f of ['MERGE_HEAD','rebase-merge','rebase-apply','CHERRY_PICK_HEAD'])if(fs.existsSync(path.join(d,f)))throw Error('Git is in the middle of a merge or rebase in this folder. Finish that first.')}
-  // Uses the user's own Git name; without one, commits are signed "Tandem" on this PC only.
+  // Uses the user's own Git name; without one, commits are signed "Orbitry" on this PC only.
   async function commit(cwd,msg,...extra){
-    const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]),who=n.out&&e.out?[]:['-c','user.name=Tandem','-c','user.email=tandem@localhost'];
+    const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]),who=n.out&&e.out?[]:['-c','user.name=Orbitry','-c','user.email=tandem@localhost'];
     return need(cwd,...who,'commit','-q','-m',msg,...extra);
   }
   // Files GitHub would refuse (and that bloat history) stay out of versions.
@@ -79,7 +79,7 @@ export function createVersions({run}){
       const from=(await cfg(cwd,'tandem.fork')).find(f=>f===b.from);if(!from||!fs.existsSync(from))throw Error('That fork is gone.');
       await lined(from,()=>saveNow(from,'Saved before bringing back'));await saveNow(cwd,'Before bringing back '+path.basename(from));
       await need(cwd,'fetch','-q','--no-tags',from,'HEAD');if((await git(cwd,'merge-base','--is-ancestor','FETCH_HEAD','HEAD')).code===0)return {ok:true,nothing:true};
-      const [n]=await Promise.all([git(cwd,'config','user.name')]),who=n.out?[]:['-c','user.name=Tandem','-c','user.email=tandem@localhost'];
+      const [n]=await Promise.all([git(cwd,'config','user.name')]),who=n.out?[]:['-c','user.name=Orbitry','-c','user.email=tandem@localhost'];
       const r=await git(cwd,...who,'merge','--no-ff','-q','-m','Brought back '+path.basename(from),'FETCH_HEAD');
       if(r.code!==0){const f=(await git(cwd,'diff','--name-only','--diff-filter=U')).out.split(/\r?\n/).filter(Boolean);await git(cwd,'merge','--abort');throw Error(f.length?'Both copies changed the same lines in '+f.slice(0,5).join(', ')+'. Nothing was changed here. Ask an agent to combine them.':line(r.err||r.out,300))}
       return {ok:true};
@@ -90,7 +90,7 @@ export function createVersions({run}){
       await saveNow(cwd,'Saved before upload');
       if(s.remote){const up=await git(cwd,'rev-parse','@{u}');await need(cwd,'push',...(up.code?['-u','origin','HEAD']:[]));return {ok:true,remote:s.remote}}
       const name=path.basename(cwd).replace(/[^\w.-]+/g,'-').replace(/^[-.]+|[-.]+$/g,'')||'project',r=await run('gh',['repo','create',name,'--private','--source',cwd,'--remote','origin','--push'],cwd);
-      if(r.code!==0)throw Error(r.code===-1?'Connect GitHub in Tandem first.':line(r.err||r.out,300));
+      if(r.code!==0)throw Error(r.code===-1?'Connect GitHub in Orbitry first.':line(r.err||r.out,300));
       return {ok:true,created:true,remote:(await status(cwd)).remote};
     }
   };

@@ -42,7 +42,7 @@ export function createProject({here,spawn,run,ckpt,nda,tools=()=>({}),docs=path.
         const m={by:one(post.by,40)||'Someone',time:Date.now(),text:String(post.text||'').slice(0,4000),...(post.chat?{chat:String(post.chat).slice(0,900000),name:one(post.name,80)}:{})};if(!m.text&&!m.chat)throw Error('Write something first.');
         const f=m.time+'-'+randomBytes(4).toString('hex')+'.json';let sent=false,why='';
         for(let i=0;i<4&&!sent;i++){if(i)await pull();fs.mkdirSync(path.join(dir,'room'),{recursive:true});fs.writeFileSync(path.join(dir,'room',f),JSON.stringify(m));await need(dir,'add','-f','room/'+f);const [n,e]=[(await git(cwd,'config','user.name')).out,(await git(cwd,'config','user.email')).out];
-          await need(dir,'-c','user.name='+(n||'Tandem'),'-c','user.email='+(e||'tandem@localhost'),'-c','commit.gpgsign=false','commit','-q','-m','Room message');const r=await git(dir,'push','-q','origin','HEAD:refs/heads/'+B);sent=r.code===0;why=r.err}
+          await need(dir,'-c','user.name='+(n||'Orbitry'),'-c','user.email='+(e||'tandem@localhost'),'-c','commit.gpgsign=false','commit','-q','-m','Room message');const r=await git(dir,'push','-q','origin','HEAD:refs/heads/'+B);sent=r.code===0;why=r.err}
         if(!sent){await pull().catch(()=>{});throw Error('Could not send it. '+one(why,200))}
       }
       const at=path.join(dir,'room');let names=[];try{names=fs.readdirSync(at).filter(f=>/^\d{13}-[0-9a-f]{8}\.json$/.test(f)).sort().slice(-200)}catch{}

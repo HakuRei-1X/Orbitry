@@ -44,7 +44,7 @@ export function createWork({run,gh,folder,save,home=os.homedir()}){
   const queue=new Map(),lined=(k,fn)=>{k=path.resolve(k).toLowerCase();const next=(queue.get(k)||Promise.resolve()).then(fn,fn);queue.set(k,next.catch(()=>{}));return next};
   const git=(cwd,...a)=>run('git',['-c','core.quotepath=false','-c','core.longpaths=true',...a],cwd);
   const need=async(cwd,...a)=>{const r=await git(cwd,...a);if(r.code!==0)throw Error(r.code===-1?'Git is not installed. Get it from git-scm.com, then try again.':line(r.err||r.out)||'Git could not do that.');return r.out};
-  const who=async cwd=>{const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]);return n.out&&e.out?[]:['-c','user.name=Tandem','-c','user.email=tandem@localhost']};
+  const who=async cwd=>{const [n,e]=await Promise.all([git(cwd,'config','user.name'),git(cwd,'config','user.email')]);return n.out&&e.out?[]:['-c','user.name=Orbitry','-c','user.email=tandem@localhost']};
   const top=async cwd=>{const r=await git(cwd,'rev-parse','--show-toplevel');if(r.code)throw Error('This project has no versions yet. Press Versions at the top of the chat and turn them on.');return path.resolve(r.out)};
   const dirty=async cwd=>(await need(cwd,'status','--porcelain','--untracked-files=all')).split('\n').filter(Boolean).length;
   // Saves everything except files that look like secrets.

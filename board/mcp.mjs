@@ -12,7 +12,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
   const how=x=>{const bare=!/[\\/]/.test(x.command)&&!/\.exe$/i.test(x.command)&&!/^(node|python|py|docker|deno|bun|uv)$/i.test(x.command);return bare||/\.(cmd|bat)$/i.test(x.command)?{command:'cmd.exe',args:['/d','/c',x.command,...x.args]}:{command:x.command,args:x.args}};
   const view=x=>({name:x.name,on:x.on!==false,url:x.url||'',command:x.command||'',args:x.args||[],keys:Object.keys(x.keys||{}),tools:x.tools?.map(t=>({name:t.name,about:line(t.about,160)}))||null,ask:x.ask!==false});
   const split=s=>[...String(s||'').matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m=>m[1]??m[2]??m[3]);
-  const hello={protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Tandem',version:'1'}};
+  const hello={protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Orbitry',version:'1'}};
   // One open connection to a program on this PC.
   async function overStdio(x){
     const h=how(x),p=spawn(h.command,h.args,{cwd:os.tmpdir(),env:{...env(),...keysOf(x)},windowsHide:true});let err='',n=0,dead='';const waits=new Map();
@@ -62,7 +62,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
     // For Claude Code: a file, because a command line can be read by every program on the PC. It is removed when the reply ends.
     claude(){const l=live();if(!l.length)return null;const servers={};for(const x of l)try{servers[x.name]=x.url?{type:'http',url:x.url,headers:keysOf(x)}:{...how(x),env:keysOf(x)}}catch{}if(!Object.keys(servers).length)return null;
       fs.mkdirSync(tmp,{recursive:true});const f=path.join(tmp,randomBytes(12).toString('hex')+'.json');fs.writeFileSync(f,JSON.stringify({mcpServers:servers}),{mode:0o600});return {file:f,names:Object.keys(servers),done(){fs.rmSync(f,{force:true})}}},
-    // For models that work through omp: Tandem makes the calls itself, so omp never sees a key.
+    // For models that work through omp: Orbitry makes the calls itself, so omp never sees a key.
     tools:()=>live().flatMap(x=>(x.tools||[]).map(t=>({id:'mcp__'+x.name+'__'+t.name,link:x.name,tool:t.name,about:t.about||t.name,input:t.input}))).filter(t=>t.id.length<=64).slice(0,80),use,
     stop(){for(const n of [...open.keys()])shut(n)}
   };

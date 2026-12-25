@@ -1,4 +1,4 @@
-// Shows a project's own pages on an address of their own, so they can be tried and picked apart without touching Tandem.
+// Shows a project's own pages on an address of their own, so they can be tried and picked apart without touching Orbitry.
 // Also finds the HTML behind a part of a page, and changes it there.
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {createHash,randomBytes} from 'node:crypto';
 export const LEAVE=/^(node_modules|\.git|\.venv|venv|__pycache__|\.next|target|\.tandem|\.ssh|\.aws|\.idea|\.vs|bin|obj)$/i,SECRET=/^\.env(?!\.example$)|\.(pem|key|pfx|p12|ppk|kdbx)$|^(id_rsa|id_ed25519|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.npmrc|\.netrc|\.pypirc|service-account.*\.json)$/i;
@@ -37,7 +37,7 @@ export function change(html,b){
   }
   return html.slice(0,s.at)+open+body+html.slice(s.shut);
 }
-// Runs inside the page: shows what is under the mouse and tells Tandem what was clicked.
+// Runs inside the page: shows what is under the mouse and tells Orbitry what was clicked.
 const PICK=String.raw`(()=>{const up=m=>parent.postMessage({tandem:'page',...m},'*');let on=false,box=null,chosen=null;
 const draw=(e,c)=>{if(!box){box=document.createElement('div');box.setAttribute('data-tdm-ui','');box.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #ff8a3d;border-radius:2px;box-sizing:border-box';document.documentElement.append(box)}if(!e||!e.isConnected){box.hidden=true;return}const r=e.getBoundingClientRect();box.hidden=false;box.style.display='block';box.style.left=r.left+'px';box.style.top=r.top+'px';box.style.width=r.width+'px';box.style.height=r.height+'px';box.style.borderStyle=c?'solid':'dashed'};
 const tell=e=>{const s=getComputedStyle(e),st={};for(const k of ['color','background-color','font-size','font-weight','text-align','padding','margin','width','height','border-radius'])st[k]=s.getPropertyValue(k);const c=e.cloneNode(true);for(const x of [c,...c.querySelectorAll('[data-tdm]')])x.removeAttribute('data-tdm');const own=e.hasAttribute('data-tdm');up({type:'pick',at:own?+e.getAttribute('data-tdm'):-1,tag:e.tagName.toLowerCase(),id:String(e.id||''),cls:String(e.getAttribute('class')||''),text:(e.innerText||'').slice(0,2000),leaf:!e.children.length,html:c.outerHTML.slice(0,1500),style:st,up:!!e.parentElement&&e.parentElement!==document.documentElement})};

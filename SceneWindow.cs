@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Runtime.InteropServices;
 
-// Only touch a verified renderer started by Tandem, never the user's Wallpaper Engine desktop or settings.
+// Only touch a verified renderer started by Orbitry, never the user's Wallpaper Engine desktop or settings.
 public static class SceneWindow {
   [ComImport,Guid("56FDF342-FD6D-11D0-958A-006097C9A090"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface ITaskbarList {

@@ -360,7 +360,7 @@ const Display = (() => {
     footer(lines.length.toLocaleString() + (lines.length === 1 ? ' line' : ' lines') + ' · ' + bytes(size || text.length), [['Wrap', b => { const on = $('pre', v).classList.toggle('wrap'); localStorage.dispWrap = on ? 'on' : 'off'; b.setAttribute('aria-pressed', on); }, { on: wrap }], ['Copy', () => copy(text)], ...seg]);
   }
   // A page made of several files: its own styles, scripts and pictures are put inside it, because the sealed frame cannot read files.
-  // Pages here are closed off from Tandem, so they have no storage of their own. This one lasts as long as the page is open.
+  // Pages here are closed off from Orbitry, so they have no storage of their own. This one lasts as long as the page is open.
   const STORE = `for(const k of ['localStorage','sessionStorage'])try{window[k]}catch{const m=new Map,api={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem(k,v){m.set(String(k),String(v))},removeItem(k){m.delete(String(k))},clear(){m.clear()},key:i=>[...m.keys()][i]??null};Object.defineProperty(window,k,{configurable:true,value:new Proxy(api,{get:(o,p)=>p==='length'?m.size:p in o?o[p]:m.get(p),set:(o,p,v)=>(m.set(p,String(v)),true),deleteProperty:(o,p)=>(m.delete(p),true),has:(o,p)=>p in o||m.has(p),ownKeys:()=>[...m.keys()],getOwnPropertyDescriptor:(o,p)=>m.has(p)?{value:m.get(p),enumerable:true,configurable:true,writable:true}:undefined})})}`;
   async function whole(text, src) {
     if (isUrl(src)) return text; const dir = parentOf(src).replace(/\\/g, '/'), doc = new DOMParser().parseFromString(text, 'text/html');

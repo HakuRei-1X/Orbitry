@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-// Tandem's own message window, shared by the app, setup and the uninstaller. Windows' message boxes are never used.
+// Orbitry's own message window, shared by the app, setup and the uninstaller. Windows' message boxes are never used.
 // Escape and the close button take the "safe" button. So does Enter, unless setup says otherwise: nothing is allowed by accident.
 class Notice : Form {
   [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attr,ref int value,int size);
@@ -54,5 +54,5 @@ class Notice : Form {
     }
   }
   public static bool Ask(IWin32Window owner,string title,string text,string yes,string no){return Choose(owner,title,text,new[]{no,yes},1,0)==1;}
-  public static void Tell(string text){Choose(null,"Tandem",text,new[]{"OK"},0,0);}
+  public static void Tell(string text){Choose(null,"Orbitry",text,new[]{"OK"},0,0);}
 }
