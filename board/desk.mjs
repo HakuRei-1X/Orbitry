@@ -1,6 +1,6 @@
 // Files of a project for the page: finding them, opening them in an editor, reading and saving them in Tandem.
 import fs from 'node:fs';import path from 'node:path';import {LEAVE,SECRET} from './site.mjs';
-const slash=p=>p.replace(/\\/g,'/'),RUNS=/\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|jse?|wsf|wsh|msi|msix|appx\w*|scr|pif|cpl|hta|lnk|url|reg|jar|chm|application|gadget|inf|scf|settingcontent-ms)$/i,MOST=2e6;
+const slash=p=>p.replace(/\\/g,'/'),RUNS=/\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|jse?|wsf|wsh|msi|msix|appx\w*|scr|pif|cpl|hta|lnk|url|reg|jar|chm|application|gadget|inf|scf|settingcontent-ms)$/i,MOST=2e6,VIEW=/\.(txt|md|log|csv|json|pdf|docx?|xlsx?|pptx?|odt|ods|rtf|html?|png|jpe?g|gif|webp|bmp|ico|mp4|mov|mkv|webm|mp3|wav|ogg|flac|m4a|zip)$/i;
 export function createDesk({spawn,run,folder}){
   const kept=new Map();
   async function files(cwd){
@@ -20,6 +20,8 @@ export function createDesk({spawn,run,folder}){
     async files(b){return {files:await files(folder(b.cwd))}},
     editors:()=>({editors:editors().map(([id,name])=>({id,name}))}),
     openin(b){const e=editors().find(x=>x[0]===b.editor);if(!e)throw Error('That editor is not installed.');const f=real(b.path),n=Math.max(0,Math.floor(+b.line||0));return start(e[2],/vscode|cursor/.test(e[0])?n?['-g',f+':'+n]:[f]:e[0]==='npp'?[...(n?['-n'+n]:[]),f]:[n?f+':'+n:f])},
+    // For a button in a reply: documents, pictures and media open, a folder opens, and everything else is only shown in its folder.
+    show(b){const f=fs.realpathSync.native(real(b.path));if(f.startsWith('\\\\')||f.indexOf(':',2)>0)throw Error('Choose a file on this PC.');const dir=fs.statSync(f).isDirectory();return dir||VIEW.test(f)?start('explorer.exe',[f]):{...start('explorer.exe',['/select,'+f]),shown:true}},
     reveal(b){return start('explorer.exe',['/select,'+real(b.path)])},
     read(b){const f=real(b.path),{s,at}=text(f);return {path:f,text:s.replace(/^\ufeff/,'').replace(/\r\n/g,'\n'),at,crlf:/\r\n/.test(s),runs:RUNS.test(f)}},
     // Only inside this chat's project, and never over a newer version of the file.

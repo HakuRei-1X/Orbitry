@@ -36,6 +36,7 @@ const spawn = (c, a, o) => cp.spawn(c, a, hidden(o)), spawnSync = (c, a, o) => c
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { createSubs, claudeSubs, codexSubs ,shellEnv} from './subs.mjs';
+import { createKids } from './kids.mjs';
 import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';
 import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
@@ -51,6 +52,7 @@ const ROOT = path.dirname(HERE);
 const PORT = Number(process.env.TANDEM_PORT || 47821), FILE_PORT = PORT+1;
 const TOOLS_KEY = crypto.randomUUID(); // tandem-tools.mjs only; never the board token
 const asks = new Map(); // ask/plan cards waiting for the user
+const showSub=(view,stop)=>{if(!helpers.has(view.id)){helpers.set(view.id,{view,stop});while(helpers.size>60)helpers.delete(helpers.keys().next().value)}emitLocal({t:'helper',helper:view})};
 const helpers = new Map(); // helper agents for the Helpers panel: id -> {view, controller}
 function helperEnd(id,state,text){const h=helpers.get(id);if(!h||h.view.state!=='running')return;Object.assign(h.view,{state,end:Date.now(),result:clean(String(text||''),4000)});emitLocal({t:'helper',helper:h.view})}
 const todos = {}; // live to-do list per agent
@@ -1939,7 +1941,7 @@ const server = http.createServer(async (req, res) => {
     const file=path.join(HERE,url.pathname.slice(1));if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return json({},404);
     res.writeHead(200,{'content-type':'font/woff2','cache-control':'private, max-age=604800','x-content-type-options':'nosniff'});return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }
-  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
+  if (req.method==='GET' && ['/display.js','/display.css','/archive.js','/surface.js','/surface.css','/library.js','/library.css','/fun.js','/fun.css','/browse.js','/browse.css','/profile.css','/fonts.css','/guide.js','/guide.css','/picker.js','/picker.css','/spelling.js','/asks.js','/asks.css','/helpers.js','/helpers.css','/tabs.js','/tabs.css','/menus.js','/menus.css','/plus.js','/draw.js','/daily.js','/go.js','/daily.css','/work.js','/work.css','/media.js','/plus.css','/care.js','/project.js','/pages.js','/flow.js','/lab.js','/lab.css','/versions.js','/versions.css','/welcome.js','/welcome.css','/profiles.js','/ai.js','/ai.css','/connect.js','/team-view.js','/team-view.css','/carousel.js','/team-dialog.js','/team-dialog.css'].includes(url.pathname)) {
     const mime=url.pathname.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{'content-type':mime+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
     return res.end(fs.readFileSync(path.join(HERE,url.pathname.slice(1))));
@@ -2143,6 +2145,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     case '/extra': {
+      // Claude Code brings subagents itself. GPT models you pick get Tandem's own.
       if(!local)return json({error:'Desktop only'},403);
       const killTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
       const ls=localSpec(b.model),env=cliEnv();
@@ -2162,13 +2165,15 @@ const server = http.createServer(async (req, res) => {
       const pictures=b.images?.length?cacheImages(b.images).filter(Boolean):[];
       if(pictures.length!==(b.images?.length||0))return json({error:'Could not save the picture.'},500);
       b.more=b.cwd&&!b.aside?moreFolders(b.folders,folder):[];b.mcp=!b.aside&&!nda.find(folder)?()=>mcp.claude():null;
-      b.link=b.provider==='codex'&&!b.aside&&b.cwd&&(b.role?b.look!==true:['edit','ask','check'].includes(b.tools)||b.links===true)?await harness.share.bridge(folder):null;if(b.link)res.once('close',b.link.done);
+      {const links=b.provider==='codex'&&!b.aside&&!!b.cwd&&(b.role?b.look!==true:['edit','ask','check'].includes(b.tools)||b.links===true);
+      b.kids=b.subs===true&&b.provider==='codex'&&!b.aside&&b.cwd&&(b.role||b.tools)?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,start:async(k,res,json)=>{const link=links?await harness.share.bridge(folder):null;if(link){res.once('close',link.done);res.once('finish',link.done)}return extraTurn({provider:'codex',model:b.model,effort:b.effort,tools:b.role?(b.look===true?'read':b.role==='builder'?'edit':'read'):b.tools,more:b.more,trim:b.trim,fresh:b.fresh,cwd:b.cwd,chat:b.chat,notes:b.notes,link,kid:true,...k},res,json,{share:{...harness.share,helper:showSub},spawn,kill:killTree,cfg:readCfg(),env:cliEnv(),cwd:folder,local:'',pictures:[]})}}):null;
+      b.link=links||b.kids?await harness.share.bridge(folder,{kids:b.kids,links}):null;}if(b.link)res.once('close',b.link.done);
       {const no=usePc(b,res,!!ls);if(no)return json({error:no},409)}
       b.notes=b.aside===true?'':learned.note(folder);
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
       if(b.role||!b.cwd||b.aside===true)b.tools=undefined;
       if(!b.role)b.before=['edit','ask'].includes(b.tools)?await Promise.race([ckpt.snapshot(folder,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):undefined;
-      return extraTurn(b,res,json,{share:{...harness.share,helper:(view,stop)=>{if(!helpers.has(view.id)){helpers.set(view.id,{view,stop});while(helpers.size>60)helpers.delete(helpers.keys().next().value)}emitLocal({t:'helper',helper:view})}},spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
+      return extraTurn(b,res,json,{share:{...harness.share,helper:showSub},spawn,kill:killTree,cfg:readCfg(),env,cwd:folder,local:ls?ls.id:'',pictures});
     }
     // Team roles in Chats: role instructions, and checkpoints around each builder's turn.
     case '/team': {
@@ -2237,8 +2242,9 @@ const server = http.createServer(async (req, res) => {
       if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
       // A checkpoint first, so Versions can bring the folder back.
       b.before=b.mode!=='read'?await Promise.race([ckpt.snapshot(cwd,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):null;
-      if(b.provider==='cloud'&&String(b.model).startsWith('opencode:'))return opencode.turn(b,res,json,{cwd,prompt,again,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'});
-      return harness.turn(b,res,json,{cwd,prompt,again,localSpec:spec});
+      const go=(b,res,json,p)=>b.provider==='cloud'&&String(b.model).startsWith('opencode:')?opencode.turn(b,res,json,{cwd,...p,mode:['read','check','edit','ask'].includes(b.mode)?b.mode:'read'}):harness.turn(b,res,json,{cwd,...p,localSpec:spec});
+      b.kid=undefined;b.kids=b.subs===true&&b.cwd?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,most:onPc?1:3,start:(k,res,json)=>{const c={provider:b.provider,model:b.model,mode:b.mode,effort:b.effort,chat:b.chat,max:b.max,fresh:b.fresh,think:b.think,limit:b.limit,more:b.more,notes:b.notes,can:b.can,kid:true,...k},prompt=extraPrompt(c,b.model);return go(c,res,json,{prompt,again:prompt})}}):null;
+      return go(b,res,json,{prompt,again});
     }
     case '/learn': {
       if(!local)return json({error:'Desktop only'},403);
@@ -2818,8 +2824,8 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // ---------- auto-update ----------
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-const uiVersion=()=>['index.html','draw.js','daily.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const uiVersion=()=>['index.html','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

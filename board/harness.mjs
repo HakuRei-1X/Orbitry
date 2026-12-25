@@ -5,7 +5,7 @@ import {qwenThink} from './local-chat.mjs';
 import {editDiff,stuckWatch,STUCK,failWatch,FAILED,ENOUGH} from './extras.mjs';
 import {closed,closedCommand,closedCall} from './private.mjs';
 import {trimOld,sweep} from './trim.mjs';
-import {PC,isPc,pcStep,pictures} from './pc.mjs';
+import {PC,isPc,pcStep,pictures} from './pc.mjs';import {SUB,SUB_TOOL,isSub,subStep} from './kids.mjs';
 import fs from 'node:fs';import path from 'node:path';import http from 'node:http';import readline from 'node:readline';import {randomBytes,createHash} from 'node:crypto';import {Readable,Transform} from 'node:stream';import {nda,SENDS} from './nda.mjs';import {capOf,capThinking} from './think.mjs';import {pipeline} from 'node:stream/promises';
 export const MODES=['read','check','edit','ask']; // look only · look and run commands · change files, ask before commands · ask before every change
 const TOOLS={read:'read',grep:'read',glob:'read',edit:'edit',write:'edit',bash:'run'};
@@ -48,7 +48,7 @@ export function targets(tool,input,root){
 }
 const HIDDEN=/[\\/]\.(git|omp|claude|codex)([\\/]|$)/i; // Changing these could make a program run later without a question.
 export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>false,allow,dir,guard,exe,env,connect,local,spawn,kill,about}){
-  const leaving=new Map(),runs=new Map(),bridges=new Map(),sessionEvery=new Set(),sessionLinks=new Set();let server=null,origin='';
+  const homes=new Set(),leaving=new Map(),runs=new Map(),bridges=new Map(),sessionEvery=new Set(),sessionLinks=new Set();let server=null,origin='';
   const text=async(req,max=64<<20)=>{const a=[];let n=0;for await(const c of req){n+=c.length;if(n>max)throw Error('Too large.');a.push(c)}return Buffer.concat(a).toString('utf8')};
   async function up(){
     if(server)return origin;
@@ -59,6 +59,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
         if(link&&!req.headers.origin&&req.method==='POST'&&/^\/link\/(list|call)$/.test(req.url)){
           if(req.url==='/link/list')return send(200,{tools:link.tools.map(t=>({name:t.id.slice(5),description:t.about,inputSchema:t.input}))});
           const b=JSON.parse(await text(req,4<<20)||'{}'),t=link.tools.find(t=>t.id==='mcp__'+b.tool);if(!t)return send(200,{bad:true,text:'That connector is not available.'});
+          if(t.link===SUB)return send(200,{text:await link.kids.run(b.input)});
           const g=nda.find(link.cwd)?{allow:false,reason:'This project is under NDA, so connectors are off here.'}:await link.permit(t,b.input||{});if(!g.allow||!bridges.has(key))return send(200,{bad:true,text:g.reason||'The user said no to this. Do not try it another way. Ask what they want instead.'});
           try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{bad:true,text:'Error: '+e.message})}
         }
@@ -67,6 +68,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
         const b=JSON.parse(await text(req)||'{}');
         if(req.url==='/hello'){run.hello();return send(200,{tools:run.links||[]})}
         // Only right after the gate said yes to this very call.
+        if(req.url==='/connector'&&b.tool===SUB_TOOL.id&&run.kids){const id=String(b.id||'');if(!run.kids.knows(id)&&!run.linked.delete(id+b.tool))return send(200,{text:'This was not allowed.'});return send(200,await run.kids.poll(id,b.input))}
         if(req.url==='/connector'){const id=String(b.id||''),t=run.links?.find(t=>t.id===b.tool);if(!t||!run.linked?.delete(id+t.id))return send(200,{text:'This was not allowed.'});if(t.link===PC)try{return send(200,{content:await run.pc.call(t.tool,b.input)})}catch(e){return send(200,{text:'Error: '+e.message})}try{return send(200,await connectors.use(t.link,t.tool,b.input))}catch(e){return send(200,{text:'Error: '+e.message})}}
         if(req.url==='/gate')return send(200,await gate(run,b));
         if(/^\/v1\/(chat\/completions|responses)$/.test(req.url))return await model(run,req.url.slice(3),b,res);
@@ -77,10 +79,10 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     server=s;s.unref();origin='http://127.0.0.1:'+s.address().port;return origin;
   }
   // Connectors for a program that brings its own tools (Codex, OpenCode): it starts mcp-bridge.mjs, which asks here.
-  const bridge=async cwd=>{await up();return bridgeNow(cwd)};
-  function bridgeNow(cwd){
-    if(nda.find(cwd))return null;const tools=connectors.tools?.()||[];if(!tools.length||!origin)return null;
-    const url=origin,key=randomBytes(24).toString('hex'),b={tools,cwd,names:[...new Set(tools.map(t=>t.link))],permit:async()=>({allow:false}),command:process.execPath,args:[path.join(path.dirname(guard),'mcp-bridge.mjs')],env:{TANDEM_LINK_URL:url,TANDEM_LINK_KEY:key},done(){bridges.delete(key)},
+  const bridge=async(cwd,o)=>{await up();return bridgeNow(cwd,o)};
+  function bridgeNow(cwd,{kids=null,links=true}={}){
+    const tools=[...(links&&!nda.find(cwd)?connectors.tools?.()||[]:[]),...(kids?[SUB_TOOL]:[])];if(!tools.length||!origin)return null;
+    const url=origin,key=randomBytes(24).toString('hex'),b={tools,kids,cwd,names:[...new Set(tools.map(t=>t.link))],permit:async()=>({allow:false}),command:process.execPath,args:[path.join(path.dirname(guard),'mcp-bridge.mjs')],env:{TANDEM_LINK_URL:url,TANDEM_LINK_KEY:key},done(){bridges.delete(key)},
       // Asked with the same card as every other model's.
       gated(run){Object.assign(run,{links:tools,linked:new Set(),mcp:new Set(b.names)});run.yes||=new Set();run.diffs||=new Map();b.permit=async(t,input)=>{const id='link'+randomBytes(6).toString('hex');let g;do g=await gate(run,{id,tool:t.id,input});while(g.wait&&!run.over);return g}}};
     bridges.set(key,b);return b;
@@ -145,7 +147,8 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
   // ---- may it?
   function judge(run,tool,input){
     // A connector the user added. Its calls leave the project, so they are asked for like a command.
-    if(isPc(tool))return run.pc?{ok:true}:{no:'PC control is off.'}; // The user said yes to it for this message. pc-mcp.mjs has its own limits.
+    if(isPc(tool))return run.pc?{ok:true}:{no:'PC control is off. The user can start it in Permissions, This chat, Control this PC.'}; // The user said yes to it for this message. pc-mcp.mjs has its own limits.
+    if(tool===SUB_TOOL.id)return run.kids?{ok:true}:{no:'Subagents are off. The user can turn them on in Permissions, All models.'};
     const link=/^mcp__(.+?)__(.+)$/i.exec(tool);
     if(link&&run.mcp?.has(link[1])){
       if(nda.find(run.cwd))return {no:'This project is under NDA, so connectors are off here.'};const no=closedCall('mcp__'+link[1],input||{},{cwd:run.cwd});if(no)return {no};
@@ -153,7 +156,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       return {ask:{kind:'tool',name:link[1],text:link[1]+': '+link[2]+'\n'+JSON.stringify(input||{},null,1).slice(0,3000)}};
     }
     const need=Object.hasOwn(TOOLS,tool)?TOOLS[tool]:'';if(!need)return {no:'That tool is not available in Tandem.'};
-    if(need!=='read'&&run.mode==='read')return {no:'The user only lets you look at files here. Say what you would change instead.'};
+    if(need!=='read'&&run.mode==='read')return {no:'The user only lets you look at files here. Say what you would change instead, and that they can switch you to Can work in Permissions, This chat.'};
     if(need==='edit'&&run.mode==='check')return {no:'Your job here is to check, not to change files. Say what should change instead.'};
     const t=targets(tool,input,run.cwd);if(t.no)return t;
     if(['read','grep'].includes(tool)&&run.keep&&t.paths?.length&&t.paths.every(p=>inside(run.keep,p)))return {ok:true}; // Its own long output, kept by trim.mjs.
@@ -164,9 +167,9 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     if(need==='run'){const no=closedCommand(input.command,{cwd:run.cwd});if(no)return {no}}
     for(const p of t.paths){const no=closed(p,{cwd:run.cwd,search:['grep','glob'].includes(tool),strict:true});if(no)return {no}}
     for(const p of t.paths){
-      const at=place(run,p);if(at&&need==='edit'&&!at.edit)return {no:'The user lets you look at '+at.root+', not change it.'};
-      if(!at)return {no:'That is outside the project folder ('+run.cwd+'). Stay inside it.'+(run.more?.length?' These folders are open to you too: '+run.more.map(f=>f.path).join(', ')+'.':'')+(run.scratch?' For temporary files use '+run.scratch.replace(/\\/g,'/')+', which you can open. Copy it there with a command if you need it.':'')};
-      if(need==='edit'&&HIDDEN.test(real(p).slice(real(at.root).length)))return {no:'Tandem does not let models change that folder.'};
+      const at=place(run,p);if(at&&need==='edit'&&!at.edit)return {no:'The user lets you look at '+at.root+', not change it. They can change that in Tools, More folders.'};
+      if(!at)return {no:'That is outside the project folder ('+run.cwd+'). Stay inside it. If the job needs another folder, the user can add it in Tools, More folders.'+(run.more?.length?' These folders are open to you too: '+run.more.map(f=>f.path).join(', ')+'.':'')+(run.scratch?' For temporary files use '+run.scratch.replace(/\\/g,'/')+', which you can open. Copy it there with a command if you need it.':'')};
+      if(need==='edit'&&HIDDEN.test(real(p).slice(real(at.root).length)))return {no:'Tandem does not let models change that folder. No setting changes this.'};
     }
     if(need==='run')return {ask:{kind:'command',text:input.command,where:t.paths[0]?path.relative(run.cwd,t.paths[0]):''}};
     if(need==='edit'&&run.mode==='ask'){
@@ -224,13 +227,15 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
   // ---- one turn
   async function turn(b,res,json,{cwd,prompt,again,localSpec}){
     const program=exe();if(!program)return json({error:'omp is not installed. Add it in Set up Tandem.'},409);
-    if(runs.size>=4)return json({error:'Too many models are working at once.'},429);
+    if(!b.kid&&[...runs.values()].filter(r=>!r.kid).length>=4)return json({error:'Too many models are working at once.'},429);
     const mode=MODES.includes(b.mode)?b.mode:'read',name=String(b.model||''),at=name.indexOf(':');
     let ctx=0,api='openai-completions';
     if(localSpec)ctx=localSpec.ctx||0;
     else{const l=at>0?await connect.limits(name.slice(0,at),name.slice(at+1)):{error:'Choose a model.'};if(l.error)return json({error:l.error},409);ctx=l.ctx;if(l.responses)api='openai-responses'}
-    const url=await up(),token=randomBytes(24).toString('hex'),home=path.join(dir,createHash('sha256').update((localSpec?'local:':'')+name).digest('hex').slice(0,12)),size=Math.min(ctx||32768,Number.isFinite(b.max)&&b.max>=12000?b.max:+b.fresh>=12000?+b.fresh:Infinity);
+    const url=await up(),token=randomBytes(24).toString('hex'),own=path.join(dir,createHash('sha256').update((localSpec?'local:':'')+name).digest('hex').slice(0,12)),size=Math.min(ctx||32768,Number.isFinite(b.max)&&b.max>=12000?b.max:+b.fresh>=12000?+b.fresh:Infinity);
     if(size<12000)return json({error:'This model reads '+size+' tokens at most, and tools need 12,000. Raise its context size, or switch Tools off for this chat.'},409);
+    // Subagents each get a place of their own: two programs starting in one place at once get in each other's way.
+    let home=own;if(b.kid){for(let i=1;homes.has(home=own+'-'+i);)i++;homes.add(home);res.once('close',()=>homes.delete(home));res.once('finish',()=>homes.delete(home))}
     fs.mkdirSync(home,{recursive:true});
     fs.writeFileSync(path.join(home,'models.yml'),'providers:\n  tandem:\n    baseUrl: '+url+'/v1\n    api: '+api+'\n    apiKey: HARNESS_KEY\n    compat:\n      supportsDeveloperRole: false\n      supportsStore: false\n      supportsReasoningEffort: false\n      maxTokensField: max_tokens\n    models:\n      - id: chat\n        name: '+JSON.stringify(name.slice(0,120))+'\n        contextWindow: '+size+'\n        maxTokens: '+Math.min(8192,Math.floor(size/4))+'\n        reasoning: false\n        input: '+(b.pcUse?'[text, image]':'[text]')+'\n');
     fs.writeFileSync(path.join(home,'config.yml'),'startup:\n  checkUpdate: false\nedit:\n  mode: replace\nextensionHandlers:\n  toolCallTimeoutMs: 3600000\ntools:\n  approvalMode: write\n');
@@ -242,19 +247,20 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       (sysFile==='system.md'?'':'\n\n'+String(b.character).slice(0,12000)));
     const e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|PI_|OMP_|ANTHROPIC_|OPENAI_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
     Object.assign(e,{PI_CODING_AGENT_DIR:home,HARNESS_URL:url,HARNESS_KEY:token,OMP_SKIP_SETUP:'1',PI_NO_TITLE:'1',PI_NO_PTY:'1',PI_NOTIFICATIONS:'off',OMP_LOG_LEVEL:'error'});
-    let links=mode==='read'||nda.find(cwd)?[]:connectors.tools?.()||[];if(b.pcUse)try{links=[...links,...(await b.pcUse.open()).tools]}catch{return json({error:'PC control could not start.'},500)}const add=links.map(x=>','+x.id).join('');
+    let links=mode==='read'||nda.find(cwd)?[]:connectors.tools?.()||[];if(b.pcUse)try{links=[...links,...(await b.pcUse.open()).tools]}catch{return json({error:'PC control could not start.'},500)}if(b.kids)links=[...links,SUB_TOOL];const add=links.map(x=>','+x.id).join('');
     // The last omp of this model may still be closing its database. Starting on top of it makes the new one stop with an error.
     if(leaving.has(home)){let t;await Promise.race([leaving.get(home),new Promise(r=>t=setTimeout(r,5000))]);clearTimeout(t);if(res.destroyed)return}
     let p;try{p=spawn(program,['acp','--model','tandem/chat','--no-title','--offline','--no-lsp','--no-skills','--no-rules','--no-context-files','--no-extensions','-e',guard,'--tools',(mode==='read'?'read,grep,glob':mode==='check'?'read,grep,glob,bash':'read,grep,glob,edit,write,bash')+add,'--approval-mode','write','--system-prompt',path.join(home,sysFile)],{cwd,env:e,windowsHide:true})}catch{return json({error:'Could not start omp.'},500)}
     res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
     let ready;const hello=new Promise(r=>ready=r);
     sweep(path.join(dir,'output'));
-    const run={pc:b.pcUse,more:b.more,links,linked:new Set(),mcp:new Set(links.map(x=>x.link)),id:randomBytes(8).toString('hex'),chat:String(b.chat||''),keep:path.join(dir,'output',createHash('sha256').update(String(b.chat||token)).digest('hex').slice(0,16)),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,muse:{cap:capOf(b.think),spent:0,hit:false},hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
+    const run={kid:!!b.kid,kids:b.kids,pc:b.pcUse,more:b.more,links,linked:new Set(),mcp:new Set(links.map(x=>x.link)),id:randomBytes(8).toString('hex'),chat:String(b.chat||''),keep:path.join(dir,'output',createHash('sha256').update(String(b.chat||token)).digest('hex').slice(0,16)),mode,cwd,model:at>0&&!localSpec?name.slice(at+1):name,cloud:localSpec?'':name.slice(0,at),local:localSpec?local(localSpec):null,gates:new Map(),yes:new Set(),diffs:new Map(),use:{in:0,out:0},limit:!localSpec&&+b.limit>=1000?+b.limit:0,next:+b.limit||0,name:String(b.name||'').slice(0,40),effort:String(b.effort||''),ctx,problem:'',over:false,muse:{cap:capOf(b.think),spent:0,hit:false},hello:ready,send:o=>{if(!res.writableEnded&&!res.destroyed)res.write('data: '+JSON.stringify(o)+'\n\n')}};
     if(run.pc){run.pc.onShot=shot=>run.send({shot});run.pc.onStop=()=>end({error:'You stopped PC control.'})}
+    run.kids?.wire({send:run.send,spent:(()=>{const was=new Map();return (id,u)=>{const w=was.get(id)||{in:0,out:0};run.use.in+=u.in-w.in;run.use.out+=u.out-w.out;was.set(id,{in:u.in,out:u.out});run.send({use:run.use})}})()});
     runs.set(token,run);run.send({run:run.id,...(b.before?{before:b.before}:{})});
     let n=0,said='',lastMsg='',err='',sid='';const waits=new Map(),put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')};
     const call=(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})});
-    const end=o=>{if(run.over)return;run.pc?.flush();run.over=true;clearTimeout(timer);for(const g of run.gates.values())g.done('no');runs.delete(token);if(o)run.send(o);if(sysFile!=='system.md')try{fs.unlinkSync(path.join(home,sysFile))}catch{};res.end();if(p.exitCode===null){const g=new Promise(r=>p.once('close',r)).then(()=>{if(leaving.get(home)===g)leaving.delete(home)});leaving.set(home,g);kill(p)}};
+    const end=o=>{if(run.over)return;run.pc?.flush();run.over=true;run.kids?.stop();clearTimeout(timer);for(const g of run.gates.values())g.done('no');runs.delete(token);if(o)run.send(o);if(sysFile!=='system.md')try{fs.unlinkSync(path.join(home,sysFile))}catch{};res.end();if(p.exitCode===null){const g=new Promise(r=>p.once('close',r)).then(()=>{if(leaving.get(home)===g)leaving.delete(home)});leaving.set(home,g);kill(p)}};
     const timer=setTimeout(()=>end({error:'Stopped after an hour.'}),3600000);timer.unref();
     res.once('close',()=>end());p.stdin.on('error',()=>{});p.on('error',()=>end({error:'Could not start omp.'}));p.stderr.on('data',d=>{err=(err+d).slice(-600)});
     p.on('close',()=>{const e=Error('omp stopped early.');for(const [,no] of waits.values())no(e);waits.clear();end({error:run.problem||e.message})});
@@ -264,7 +270,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
       if(u.sessionUpdate==='agent_message_chunk'&&typeof u.content?.text==='string'){const gap=said&&lastMsg&&u.messageId!==lastMsg?'\n\n':'';lastMsg=u.messageId||lastMsg;said+=gap+u.content.text;run.send({delta:gap+u.content.text})}
       else if(u.sessionUpdate==='agent_thought_chunk')run.send(typeof u.content?.text==='string'&&u.content.text?{think:u.content.text}:{note:'Thinking…'});
       else if(u.sessionUpdate==='tool_call'){
-        const i=u.rawInput||{},k=u.name||'';if(isPc(k))return run.send({step:{id:String(u.toolCallId),...pcStep(k,i)}});if(stuck(k,i))return end({error:STUCK});run.send({step:{id:String(u.toolCallId),tool:({bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob'})[k]||one(k).slice(0,30),text:one(k==='bash'?i.command:k==='grep'?i.pattern:i.path),...(k==='edit'?{add:lines(i.new_string),del:lines(i.old_string)}:k==='write'?{add:lines(i.content)}:{})}});
+        const i=u.rawInput||{},k=u.name||'';if(isPc(k)||isSub(k))return run.send({step:{id:String(u.toolCallId),...(isPc(k)?pcStep(k,i):subStep(i))}});if(stuck(k,i))return end({error:STUCK});run.send({step:{id:String(u.toolCallId),tool:({bash:'Bash',read:'Read',edit:'Edit',write:'Write',grep:'Grep',glob:'Glob'})[k]||one(k).slice(0,30),text:one(k==='bash'?i.command:k==='grep'?i.pattern:i.path),...(k==='edit'?{add:lines(i.new_string),del:lines(i.old_string)}:k==='write'?{add:lines(i.content)}:{})}});
       }else if(u.sessionUpdate==='tool_call_update'&&['completed','failed'].includes(u.status)){const k=String(u.toolCallId);run.send({stepDone:{id:k,ok:u.status==='completed',...run.diffs.get(k)}});run.diffs.delete(k);if(failing(u.status==='completed'))end({error:FAILED})}
       else if(u.sessionUpdate==='usage_update'&&u.used>0)run.send({ctx:{used:u.used,size:ctx||0}});
     }
