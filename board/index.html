@@ -1617,6 +1617,7 @@ function connect() {
       case 'discord': Disc.set(d.discord); break;
       case 'memory': Mem.set(d, true); break;
       case 'learned': window.tandemLearned?.changed(); break;
+      case 'recalled': window.tandemTabs?.recalled(d); break;
       case 'suggest': Ghost.all(d.suggestions||{});break;
       case 'publish': GH.set(d.requests); if (d.requests.some(r => r.status === 'pending')) toast('An agent is asking to publish. Open GitHub to approve.'); break;
       case 'update': { const n = $('#updNote'); if (d.error) { n.hidden = false; n.textContent = 'Update has an error, keeping the current server'; n.title = d.error; } else if (d.restarting) { n.hidden = false; n.textContent = 'Updating...'; } else if (d.pending) { n.hidden = false; n.textContent = 'Update ready, applies when agents finish'; } break; }

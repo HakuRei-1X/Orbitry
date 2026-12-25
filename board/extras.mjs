@@ -157,11 +157,11 @@ export function extraPrompt(b,local='',again=false){
   const may=mayOf(b,local),can=b.can?' '+b.can+']':may==='check'&&b.provider==='claude'?' You can read and search files in the current project folder and run commands (the user is asked first when a command does more than look). Use commands to check facts, for example git, tests or a build, instead of guessing or telling the user to do it. Do not change files.'+LONG+']'
     :may==='edit'||may==='ask'?' You have tools for the project folder: read, search, edit and create files, and run commands'+(b.provider==='claude'?' (the user is asked first when a command does more than look)':' in a sandbox without internet')+'. Do the work yourself instead of giving the user steps to follow. '+(local?'When you have what you need, make the edit instead of searching again. ':'')+'Use them when the user asks for work or for something you can check, instead of guessing. Stay inside that folder.'+(b.provider==='claude'?LONG:'')+']'
     :(may==='read'||may==='check')&&!local?' You can read and search files in the current project. Do not edit anything.]':'';
-  return [again?'':ABOUT,typeof b.notes==='string'?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
+  return [again?'':ABOUT,typeof b.notes==='string'&&!(again&&b.known)?b.notes.trim():'',intro+(can||(local?' You can read and search files in the current project (read-only: Read, Grep, Glob). You cannot edit files or run commands.]':' Chat only: you cannot read files, run commands or use tools, so do not claim to.]')),
     context?(again?'[New in the conversation since your last reply]\n':'[Conversation so far]\n')+context+'\n[End of conversation]':'',
     again?'[You still have everything you read earlier in this session. Answer from it. Open a file again only when it changed or you need a part you have not seen yet.]':'',
     again&&Array.isArray(b.moved)&&b.moved.length?'[Files changed since your last reply. Read them again before you rely on them]\n'+b.moved.filter(x=>typeof x==='string').slice(0,40).map(x=>x.slice(0,200)).join('\n'):'',
-    (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)].filter(Boolean).join('\n\n');
+    (group?'[Your turn]\n':'[Latest message from the user]\n')+String(b.text).slice(0,20000)+(b.older||'')].filter(Boolean).join('\n\n');
 }
 
 // A place of its own for each chat's temporary files, which its models may open again. Unused ones go after three days.

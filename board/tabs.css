@@ -350,6 +350,8 @@ html:not(.inTab) #tabPage{display:none}
 .cxDockCol .cxShots img{max-width:110px;max-height:80px}
 .cxMsg .turnChanges{margin-top:8px}
 /* messages waiting for the current turn */
+.cxResume{display:flex;align-items:center;gap:6px;margin:10px 12px 0;padding:5px 6px 5px 10px;border:1px solid var(--line2);border-radius:2px;font:13px var(--sans)}.cxResume[hidden]{display:none}.cxResume span{flex:1;min-width:0;color:var(--cx-text)}
+.cxResume button{height:26px;padding:0 8px;border-radius:var(--r,4px);color:var(--cx-dim);font:600 12px var(--sans);cursor:pointer}.cxResume button:hover{background:rgba(var(--acc),.14);color:var(--cx-text)}.cxResume .go{padding:0 12px;border:1px solid var(--line2);color:var(--cx-text)}
 .cxQueue{margin:10px 12px 0;border:1px solid var(--line2);border-radius:2px;font:13px var(--sans);max-height:180px;overflow:auto}
 .cxQueue header{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line)}
 .cxQueue header small{color:var(--cx-dim)}.cxQueue .sp{flex:1}

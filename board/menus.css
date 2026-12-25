@@ -127,6 +127,7 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #learned li{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.4}
 #learned li span{flex:1;min-width:0;overflow-wrap:anywhere}#learned li small{color:var(--dim);font-size:11px;white-space:nowrap;margin-top:2px}
 #learned li button{border:0;background:none;color:var(--dim);cursor:pointer;font-size:15px;line-height:1;padding:3px 5px;border-radius:var(--r,4px)}#learned li button:hover{color:var(--fg)}
+#learned li .pin{font-size:11px;opacity:0;padding:3px 4px}#learned li:hover .pin,#learned li:focus-within .pin,#learned li.pinned .pin{opacity:1}#learned li span{cursor:text}
 #learned .none{color:var(--dim)}#learned form{display:flex;gap:6px}#learned input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line2);border-radius:var(--r,4px);background:transparent;color:var(--fg);font:inherit;font-size:13px}#learned p{margin:0;font-size:12px;color:#e08a8a}
 
 #pane-perms h4{margin:18px 2px 7px;font:600 12px/1.4 var(--sans);color:var(--dim);overflow-wrap:anywhere}

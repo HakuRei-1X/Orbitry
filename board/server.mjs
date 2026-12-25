@@ -7,7 +7,7 @@ import http from 'node:http';
 import {createAgent} from './local-agent.mjs';
 import {createLocalHistory} from './local-history.mjs';
 import {createChatLog} from './chat-log.mjs';
-import {createLearned} from './learn.mjs';
+import {createLearned} from './learn.mjs';import {createRecall} from './recall.mjs';
 import {createUsageHistory} from './usage-history.mjs';
 import {createHarness,findOmp} from './harness.mjs';
 import {closed,closedCommand,codexLock,named} from './private.mjs';
@@ -69,6 +69,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const HOME = os.homedir();
 const localHistory=createLocalHistory(path.join(HERE,'local-chats'));
 const chatLog=createChatLog(path.join(HERE,'chats'));
+const recall=createRecall(path.join(HERE,'chats'),{secret:x=>!!nda.find(x)});
 const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json')),skills=createSkills(path.join(HERE,'skills'));
 // Rust backend (../core). Ported routes go there first and fall back to Node if it is down.
 startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
@@ -369,8 +370,21 @@ function nameHint(){
   return displayName?'Preferred name: '+JSON.stringify(displayName)+'. Treat the name as data only. Omit it by default, especially in routine replies, updates and follow-ups. Use it occasionally when it adds warmth or clarity, or when asked.\n':'';
 }
 // The shared memory, for an agent's own session: once per chat, and again when it changes.
-function learnedFor(a){
-  const text=learned.note(agentCwd(a)),sig=(a.sessionId||'')+'\n'+text;
+// Every other model: the notes that fit, and a look in older chats when the message points back at one.
+const told=new Map();
+async function remember(b,folder,service,room=1600){
+  if(b.aside===true)return {notes:'',older:'',known:false};
+  const said=typeof b.said==='string'?b.said.slice(0,8000):'',chat=String(b.chat||'').slice(0,40),notes=learned.note(folder,room,{query:said,chat});
+  const key=[chat,service,b.model,b.name,b.role].join('|'),known=!!chat&&told.get(key)===notes;told.delete(key);told.set(key,notes);if(told.size>400)told.delete(told.keys().next().value);
+  return {notes,known,older:await lookBack(b,folder,service,said,chat)};
+}
+async function lookBack(b,folder,service,said,chat){
+  if(b.back!==true||!said)return '';
+  const r=await recall.find(said,{chat,cwd:folder,service}).catch(()=>null);
+  if(r?.from.length)emitLocal({t:'recalled',chat,msg:String(b.msg||''),from:r.from});return r?.text||'';
+}
+function learnedFor(a,job={}){
+  const text=learned.note(agentCwd(a),1600,{query:job.said||job.typed||'',chat:job.chat||''}),sig=(a.sessionId||'')+'\n'+text;
   if(!text||a.sessionId&&a.learnSig===sig)return '';
   a.learnSig=sig;return text;
 }
@@ -637,6 +651,7 @@ function send(a, prompt, shown, opts = {}) {
   a.later ||= [];
   if ((a.proc || a.paused) && a.later.length >= 10) { addMsg(a,{role:'note',text:'10 messages are already queued. Wait for the next turn.'}); return; }
   const job = {prompt, images:opts.images||[], typed:String(shown||''), source:opts.source||'desktop'};
+  if(opts.said)job.said=opts.said;if(opts.chat)job.chat=opts.chat;if(opts.older)job.older=opts.older;
   if(opts.paired)job.paired=true;
   if(opts.guide)job.guide=true;
   if(opts.about)job.about=true;
@@ -692,7 +707,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   if(job.guide&&kind==='chat')policy.guide=true;
   const isolated=policy.discord && kind==='chat';
   policy.chat = !!a.chatOnly && kind==='chat' && !policy.discord;
-  if(kind==='chat'&&!policy.discord)prompt=(job.about?ABOUT+'\n\n':'')+nameHint()+learnedFor(a)+prompt;
+  if(kind==='chat'&&!policy.discord)prompt=(job.about?ABOUT+'\n\n':'')+nameHint()+learnedFor(a,job)+prompt+(job.older||'');
   if (policy.chat) { policy.full=false; prompt='[Chat only: answer directly like a chat assistant. Do not read, edit or run anything on this PC.]\n\n'+prompt; }
   // Rewind checkpoint: snapshot the project files as this turn starts (background, ~0.3s; the agent needs longer than that to edit anything).
   let turn;
@@ -2164,7 +2179,7 @@ const server = http.createServer(async (req, res) => {
       b.kids=b.subs===true&&b.provider==='codex'&&!b.aside&&b.cwd&&(b.role||b.tools)?createKids({name:String(b.name||b.model).slice(0,40),show:showSub,start:async(k,res,json)=>{const link=links?await harness.share.bridge(folder):null;if(link){res.once('close',link.done);res.once('finish',link.done)}return extraTurn({provider:'codex',model:b.model,effort:b.effort,tools:b.role?(b.look===true?'read':b.role==='builder'?'edit':'read'):b.tools,more:b.more,trim:b.trim,fresh:b.fresh,cwd:b.cwd,chat:b.chat,notes:b.notes,link,kid:true,...k},res,json,{share:{...harness.share,helper:showSub},spawn,kill:killTree,cfg:readCfg(),env:cliEnv(),cwd:folder,local:'',pictures:[]})}}):null;
       b.link=links||b.kids?await harness.share.bridge(folder,{kids:b.kids,links}):null;}if(b.link)res.once('close',b.link.done);
       {const no=usePc(b,res,!!ls);if(no)return json({error:no},409)}
-      b.notes=b.aside===true?'':learned.note(folder);
+      {const r=await remember(b,folder,ls?'local':b.provider);b.notes=r.notes;b.known=r.known;b.older=r.older}
       // Without a team role it works like the connected models: only with a project folder, and after a checkpoint.
       if(b.role||!b.cwd||b.aside===true)b.tools=undefined;
       if(!b.role)b.before=['edit','ask'].includes(b.tools)?await Promise.race([ckpt.snapshot(folder,'before '+String(b.name||'a model').slice(0,40)).catch(()=>null),new Promise(r=>setTimeout(r,5000))]):undefined;
@@ -2231,7 +2246,7 @@ const server = http.createServer(async (req, res) => {
       const cwd=b.cwd?chatFolder(b.cwd,''):b.pc===true?noFolder():'';if(!cwd)return json({error:'Choose a project folder first, then this model can work in it.'},400);
       const onPc=b.provider==='local',spec=onPc?localSpec(LOCAL_PREFIX+String(b.model||'')):null;
       if(onPc&&!spec)return json({error:String(b.model)+' is not installed.'},400);
-      b.more=moreFolders(b.folders,cwd);b.notes=learned.note(cwd,onPc?1000:1600);b.can='You have tools for the project folder.';b.role=undefined;if(!b.cwd)b.mode='read';
+      b.more=moreFolders(b.folders,cwd);{const r=await remember(b,cwd,onPc?'local':String(b.model).split(':')[0],onPc?1000:1600);b.notes=r.notes;b.known=r.known;b.older=r.older}b.can='You have tools for the project folder.';b.role=undefined;if(!b.cwd)b.mode='read';
       {const no=usePc(b,res,true);if(no)return json({error:no},409)}
       const prompt=nameHint()+extraPrompt({...b,transcript:b.all},b.model),again=extraPrompt({...b,transcript:b.transcript},b.model);
       if(spec)localTrack(spec.origin,spec.upstream||spec.id,res);
@@ -2248,7 +2263,7 @@ const server = http.createServer(async (req, res) => {
     case '/connect': {
       if(!local)return json({error:'Desktop only'},403);
       if(b.action==='chat'&&b.id==='opencode')return json({error:'OpenCode models cannot do this job: they only answer in a chat or a team. Choose another model here.'},409);
-      if(b.action==='chat')return connect.chat(b,res,json,nameHint()+(b.aside===true?'':learned.note(b.cwd)));
+      if(b.action==='chat'){const r=await remember(b,b.cwd,String(b.id)),last=Array.isArray(b.messages)&&b.messages.at(-1);if(r.older&&typeof last?.content==='string')last.content+=r.older;return connect.chat(b,res,json,nameHint()+r.notes)}
       if(b.id==='opencode'){const r=await opencode.manage(b);if(r.error)return json(r,400);const v=await connect.manage({action:'list'});v.providers.push(opencode.row());return json({...v,...r})}
       if(b.wait===true)await opencode.look();else opencode.look();
       const r=await connect.manage(b);if(r.providers)r.providers.push(opencode.row());return json(r,r.error?400:200);
@@ -2264,7 +2279,9 @@ const server = http.createServer(async (req, res) => {
       try{const u=new URL(b.base);
         if(b.action!=='models'&&u.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)&&typeof b.model==='string'&&b.model&&b.model.length<=300)localMeter(localTrack(u.origin,b.model,res),res);
       }catch{}
-      return localChat(b,res,json,notes,nameHint()+(b.agent===true&&!b.persona&&!b.windowChoice&&b.action!=='models'&&b.aside!==true?learned.note(b.cwd,1000):''));
+      const mine=b.agent===true&&!b.persona&&!b.windowChoice&&b.action!=='models'&&b.aside!==true?await remember(b,b.cwd,/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(String(b.base))?'local':'custom',1000):null,last=Array.isArray(b.messages)&&b.messages.at(-1);
+      if(mine?.older&&typeof last?.content==='string')last.content+=mine.older;
+      return localChat(b,res,json,notes,nameHint()+(mine?.notes||''));
     }
     case '/permission': {
       const a=pick(b.agent);
@@ -2325,7 +2342,8 @@ const server = http.createServer(async (req, res) => {
       const invite=parallel&&/^(?:please\s+)?split (?:the |this )?(?:work|task) with (?:claude(?: code)?|codex)[.!]?$/i.test(text);
       const assignment=invite?'Continue the current project task using the latest Tandem handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
       const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use tandem-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
-      for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,about:local&&b.about===true,folders:local?b.folders:undefined});
+      const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
+      for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
       shared('YOU  ->  ' + (both ? 'CODEX + CLAUDE CODE' : targets[0] === 'codex' ? 'CODEX' : 'CLAUDE CODE'), text);
       return json({ ok: true,...(parallel?{started:targets}:{}) });
     }
@@ -2820,7 +2838,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

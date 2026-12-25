@@ -202,7 +202,8 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     let g=run.gates.get(id);
     if(!g){
       if(TOOLS[tool]==='edit'&&!run.diffs.has(id))run.diffs.set(id,editDiff(tool,b.input,run.cwd)); // Before it runs, while the old code is still there.
-      const j=judge(run,tool,b.input);
+      // Told first: the same look again gets no new answer. Only when it goes on after that is it stopped.
+      const j=run.twice?.(tool,b.input)?{no:'You already did exactly this three times and nothing changed since. The answer is the same. Use what you have, or try something different.'}:judge(run,tool,b.input);
       if(j.no)return {allow:false,reason:j.no};
       if(j.ok)return {allow:true};
       if(j.ask.kind==='command'&&allow.covers(run.cwd,j.ask.where,j.ask.text)){if(!run.yes.has(id))await guardRisky(run.cwd,j.ask.text,run.name);run.yes.add(id);return {allow:true}}
@@ -265,7 +266,7 @@ export function createHarness({connectors={},guardRisky=async()=>{},trim=()=>fal
     res.once('close',()=>end());p.stdin.on('error',()=>{});p.on('error',()=>end({error:'Could not start omp.'}));p.stderr.on('data',d=>{err=(err+d).slice(-600)});
     p.on('close',()=>{const e=Error('omp stopped early.');for(const [,no] of waits.values())no(e);waits.clear();end({error:run.problem||e.message})});
     const one=s=>String(s??'').replace(/\s+/g,' ').slice(0,160),lines=s=>s?String(s).split('\n').length:0;
-    const stuck=stuckWatch(),failing=failWatch();
+    const stuck=stuckWatch(),failing=failWatch();run.twice=stuckWatch(4);
     function update(u){
       if(u.sessionUpdate==='agent_message_chunk'&&typeof u.content?.text==='string'){const gap=said&&lastMsg&&u.messageId!==lastMsg?'\n\n':'';lastMsg=u.messageId||lastMsg;said+=gap+u.content.text;run.send({delta:gap+u.content.text})}
       else if(u.sessionUpdate==='agent_thought_chunk')run.send(typeof u.content?.text==='string'&&u.content.text?{think:u.content.text}:{note:'Thinking…'});

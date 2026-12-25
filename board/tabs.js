@@ -40,7 +40,9 @@
       else{const i=t.msgs.findIndex(m=>m.id===have.msgs[0]?.id);if(i>0)have.msgs.unshift(...t.msgs.slice(0,i));for(const m of have.msgs)if(!m.shots)m.shots=t.msgs.find(x=>x.id===m.id)?.shots;els.clear();paneEls.clear()}
     }
   }
-  const slimMsgs=(t,n)=>t.msgs.filter(m=>(m.text||m.error)&&!m.streaming).slice(-n).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
+  // A reply that is still being written is kept too, so closing Tandem loses nothing. Opened again, it says it was cut off.
+  const CUTOFF='Tandem closed before this was finished.';
+  const slimMsgs=(t,n)=>t.msgs.filter(m=>m.event!=='learn'&&(m.text||m.error&&!m.streaming)).slice(-n).map(m=>m.streaming?{...m,error:CUTOFF,steps:(m.steps||[]).map(s=>s.ok===undefined?{...s,ok:false}:s)}:m).map(({id,time,who,label,provider,model,prompt,text,error,stats,to,role,dir,task,step,steps,files,before,after,cwd,undone,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,ctx,use,think,thinkMs,thinkEnd,thinks})=>({ctx,use,step,think:think||undefined,thinkMs,thinkEnd,thinks:thinks?.length?thinks:undefined,event,was,shots,app,fresh,cut,capped,subs,edits,src,from,ext,id,time,who,label,provider,model,prompt:role?undefined:prompt,text,error,stats,to,role,dir,task,steps,files,before,after,cwd,undone}));
   // The newest thinking is kept in full. In a very long chat the oldest goes first, so saving stays quick.
   const trimThinks=l=>{let left=3e6;for(let i=l.length-1;i>=0;i--){const n=(l[i].thinks||[]).reduce((n,x)=>n+x.text.length,0);if(n&&(left-=n)<0)delete l[i].thinks}return l};
   const slim=(t,n=3000)=>({...t,msgs:trimThinks(slimMsgs(t,n)),queue:t.queue?.map(({id,text,to})=>({id,text,to}))});
@@ -62,7 +64,8 @@
       try{const r=await post('/chat-log',{action:'save',chat:slim(t)});if(r.status===404||r.status===403){serverOk=false;return}}catch{dirty.add(id)}
     }
   }
-  addEventListener('pagehide',()=>{clearTimeout(saveTimer);cache();flush()});
+  addEventListener('pagehide',()=>{clearTimeout(saveTimer);for(const id of runs.keys())dirty.add(id);cache();flush()});
+  setInterval(()=>{for(const id of runs.keys())dirty.add(id);if(runs.size)flush()},20000);
   let saved={};try{saved=JSON.parse(localStorage.tandemTabs||'{}')||{}}catch{}
   adopt(saved.tabs);
 
@@ -958,8 +961,24 @@
     t.queue=t.queue.filter(x=>x!==q);if(!t.queue.length)t.held=false;
     const to=members(t).filter(m=>q.to?.includes(m.id));send(t,q.text,force,to.length?to:undefined,q.pics);paintQueue();
   }
-  const queueBox=$('.cxQueue',page);
+  const queueBox=$('.cxQueue',page),resumeBox=document.createElement('div');resumeBox.className='cxResume';resumeBox.hidden=true;queueBox.before(resumeBox);
+  // Work that stopped half way, also after Tandem was closed: one click goes on with only what is left.
+  function leftOver(t){
+    if(!t||runs.has(t.id)||!members(t).length)return null;const end=t.msgs.findLast(m=>!m.event);if(!end||t.dropped===end.id)return null;
+    if(t.mode==='team'){
+      const f=t.team?.flow?.on?t.flow:null,p=f?null:t.pipe;if(f?.goal&&['stopped','failed'].includes(f.stage)){const all=t.team.flow.nodes.length,n=all-Object.keys(f.did||{}).length;return {end,text:'Stopped with '+n+' of '+all+' roles left.',go:'continue'}}
+      if(p?.goal&&['stopped','failed'].includes(p.stage)){const fix=p.next?.length,n=(p.tasks||[]).filter(undone).length;return {end,text:fix?'Stopped with '+fix+(fix===1?' fix':' fixes')+' left.':n?'Stopped with '+n+' of '+p.tasks.length+(p.tasks.length===1?' task':' tasks')+' left.':p.tasks?.length?'Everything is built, but not checked yet.':'Stopped while it was planning.',go:'continue'}}
+    }
+    if(t.mode!=='team'&&end.error===CUTOFF){const cut=t.msgs.filter(m=>m.error===CUTOFF&&m.time>(t.msgs.findLast(x=>x.who==='you')?.time||0)),to=members(t).filter(m=>cut.some(x=>x.who===m.id));if(to.length)return {end,text:'Tandem closed before '+names(to.map(m=>m.label))+' finished.',go:'Tandem was closed while you were working on this. Look at what is already done, then finish the rest.',to}}
+    return null;
+  }
+  function paintResume(){
+    const t=cur(),x=leftOver(t);resumeBox.hidden=!x;if(!x)return resumeBox.replaceChildren();if(resumeBox.dataset.k===x.end.id+x.text&&resumeBox.firstChild)return;resumeBox.dataset.k=x.end.id+x.text;
+    resumeBox.innerHTML='<span></span><button type="button" class="go">Carry on</button><button type="button" title="Hide this" aria-label="Hide this">×</button>';resumeBox.firstChild.textContent=x.text;
+    const [go,no]=$$('button',resumeBox);go.onclick=()=>{const y=leftOver(cur());if(y)send(cur(),y.go,false,y.to)};no.onclick=()=>{const y=leftOver(cur());if(y){cur().dropped=y.end.id;persist(cur());paintResume()}};
+  }
   function paintQueue(){
+    paintResume();
     const t=cur(),list=t?.queue||[];queueBox.hidden=!list.length;if(!list.length)return queueBox.replaceChildren();
     queueBox.innerHTML='<header><b>'+(t.held?'On hold':'Up next')+'</b><small>'+list.length+(list.length===1?' message':' messages')+'</small><span class="sp"></span><button type="button" data-q="hold">'+(t.held?'Resume':'Pause')+'</button></header>'+list.map(q=>'<div data-id="'+q.id+'"><span></span><button type="button" data-q="now" title="Stop the current turn and send this">Send now</button><button type="button" data-q="edit">Edit</button><button type="button" data-q="drop">Remove</button></div>').join('');
     $$('div>span',queueBox).forEach((el,i)=>{const q=list[i],n=q.pics?.length;const to=q.to?.length&&names(members(t).filter(m=>q.to.includes(m.id)).map(m=>m.label));el.textContent=(to?'To '+to+': ':'')+strip(q.text).slice(0,160)+(n?' · '+n+(n===1?' picture':' pictures'):'');el.title=q.text});
@@ -1096,6 +1115,35 @@
     return (w.m.steps||[]).some(q=>/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||'')&&flat(q.text).split(', ').some(p=>p===f||p.endsWith('/'+f)));
   }
   const left=x=>({title:x.title,who:'Nobody',files:'',text:'LEFT OUT by the user. Do not ask for this task again.'});
+  // ---------- rescue: when a model gets stuck, goes silent or runs out, the next one takes over ----------
+  const SICK=/^(Kept repeating|Too many steps in a row|No sign of life|No answer\.$|No answer within)|out of usage|usage limit|hit your .{0,30}limit|rate.?limit|limiting requests|no credit left|out of quota|insufficient_quota|too many requests|overloaded|ended without a reply|Too many (extra answers|models are working) at once/i;
+  const EMPTY=/usage|limit|credit|quota|too many requests|overloaded/i;
+  // Codex and Claude share one allowance over all their models. A connected service counts per model.
+  const purse=m=>['codex','claude'].includes(m.provider)&&!isLocalAgent(m)?m.provider:m.id;
+  const tired=(r,m)=>!!r.rest?.has(purse(m)),ails=(r,m,why)=>{if(EMPTY.test(why))(r.rest||=new Set()).add(purse(m))};
+  // Who is next: somebody who has not tried, still has usage, and may do this job. last: only when nobody else is left.
+  function relief(r,crowd,b,tried,{edit=false,last=[]}={}){
+    const little=m=>m.kind!=='agent'&&(m.provider==='local'||isLocalAgent(m)),ok=crowd.filter(m=>!tried.includes(m.id)&&!tired(r,m)&&canBuild(m)&&!(edit&&looksOnly(m)));
+    const rank=m=>(last.includes(m.id)?4:0)+(little(m)?2:0)+(m.provider===b.provider?1:0);return ok.sort((x,y)=>rank(x)-rank(y))[0]||null;
+  }
+  const AFTER=(m,why)=>'\n\n[Another model started this before you and was stopped: '+why+']\n'+(m.text?.trim()?'What it had so far, as quoted text:\n'+m.text.trim().slice(-3000)+'\n':'')+'Check what is already there, do not repeat what failed, and finish it.';
+  // One turn of a role in a team. It is handed on until somebody finishes it.
+  async function relay(t,r,crowd,b,text,extra,o={}){
+    const tried=[];let say=text,fresh=false;
+    if(tired(r,b)){const x=relief(r,crowd,b,[b.id],o);if(x){note(t,b.label+' is still out of usage, so '+x.label+' does this.');b=x}}
+    for(;;){
+      let m=await turn(t,b,say,r,null,extra);if(o.then&&!m.error)m=await o.then(b,m);
+      const e=r.live?.turns.find(x=>x.id===m.id),why=e?.sick||m.error;if(!why||r.stopped||!e?.sick&&!SICK.test(why))return m;
+      tried.push(b.id);ails(r,b,why);let to=relief(r,crowd,b,tried,o);
+      if(!to&&!fresh&&!EMPTY.test(why)){fresh=true;to=b}if(!to)return m;
+      const had={...m};if(e){e.sick=why;saveLive()}m.error='';m.stats='';if(!/Handed over to |Starting once more/.test(m.text))m.text=(m.text?m.text+'\n\n':'')+why+' '+(to===b?'Starting once more.':'Handed over to '+to.label+'.');persist(t);
+      say=text+AFTER(had,why);b=to;
+    }
+  }
+  // Nothing heard for a long while in a team: that reply is stopped, so the next one can take over. Never while it waits for you.
+  setInterval(()=>{const q=window.tandemQuiet||0;for(const [id,r] of runs){const t=tab(id);if(!t||!r.live||!(t.pipe||t.flow))continue;for(const m of t.msgs){if(!m.streaming||!(m.role||m.step)||m.asks?.length)continue;
+    const ctl=r.by.get(m.id),s=m.steps?.at(-1),works=s&&s.ok===undefined||m.subs?.some(h=>h.state==='run'||!h.end)||m.note,min=works?20:m.provider==='local'?10:5;
+    if(ctl&&!ctl.signal.aborted&&Date.now()-(m.heard||m.time)>(q||min*60000)){ctl.one=true;ctl.sick='No sign of life for '+min+' minutes, so it was stopped.';ctl.abort()}}}},window.tandemQuiet?300:15000);
   async function teamRun(t,goal,r,pics,own){
     const L=r.live,V=window.teamView,crowd=L.members,by=id=>crowd.find(m=>m.id===id),team=structuredClone(L.setup),lead=by(team.planner),audit=by(team.auditor),crew=team.builders.map(by);
     if(!teamOk(team,crowd))throw Error('Choose a model for every role in the Work tab first.');
@@ -1136,7 +1184,7 @@
       for(const s of (team.steps||[]).filter(s=>s.when===when)){
         const b=by(s.who);let snap;if(s.edit){snap=await api({action:'snapshot',cwd:t.cwd});if(!snap.hash)throw Error(snap.error||'Could not checkpoint the project folder.')}
         if(r.stopped)return false;warm(b);
-        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?{before:snap.hash}:{})},m=await consult(b,await turn(t,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+await useSkills('s:'+s.id,s.name+'\n'+goal)+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+where()+(s.edit?'':'\n\nDo not edit files.')+SPOTS+'Reply in under 15 lines.'+HELP(b),r,null,mine),mine);
+        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?{before:snap.hash}:{})},m=await relay(t,r,crowd,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+await useSkills('s:'+s.id,s.name+'\n'+goal)+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+where()+(s.edit?'':'\n\nDo not edit files.')+SPOTS+'Reply in under 15 lines.'+HELP(b),mine,{edit:!!s.edit,then:(b,m)=>consult(b,m,mine)});
         if(snap){const c=await api({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({}));if(c.files){m.files=c.files;m.after=c.after;edits.patch+=c.patch||'';edits.n+=c.files.length;persist(t)}}
         if(r.stopped)return false;if(m.error){stage('failed');return false}
         found(m.text);remembers(t,'s:'+s.id,m.text);
@@ -1160,7 +1208,7 @@
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
     for(;boss;){
-      const m=await turn(t,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+where()+'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. Put the path:line of every place you found into the details of the task that needs it. '+TASKS,r,null,{role:'planner',dir:names,pics});
+      const m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+where()+'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. Put the path:line of every place you found into the details of the task that needs it. '+TASKS,{role:'planner',dir:names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
       tasks=deal(V.parseTasks(m.text));plan=m.text.slice(0,8000);found(m.text,tasks);remembers(t,'planner',m.text);
       if(!tasks.length){m.dir='You';t.pipe=null;return}
@@ -1179,7 +1227,7 @@
       if(round)stage('build',{round,past:[...(t.pipe.past||[]),...t.pipe.tasks.map(x=>({...x,state:x.state==='ok'?'fix':x.state}))],tasks:plan0(tasks,round)});else stage('build');
       const W=r.work,reports=W.reports;let patch='',changed=0,turnNo=0;
       while(W.open.length||W.held.size){
-        const now=V.wave(tasks,W.open,crew,turnNo,4,[...W.held]);
+        const fit=crew.filter(c=>!tired(r,c)),now=V.wave(tasks,W.open,fit.length?fit:crew,turnNo,4,[...W.held]);
         // Only stopped tasks are left, or everything else depends on one: the user decides.
         if(!now.length){stage('build',{hold:true});await new Promise(ok=>{r.wake=ok});r.wake=null;stage('build',{hold:false});if(r.stopped)return;continue}
         turnNo+=now.length;W.open=W.open.filter(i=>!now.some(w=>w.i===i));
@@ -1197,10 +1245,10 @@
           const wrote=()=>[...m.steps,...(m.subs||[]).flatMap(h=>h.log||[])].some(q=>q.ok&&/^(edit|multiedit|write|notebookedit)$/i.test(q.tool||''));
           if(!m.error&&!r.stopped&&['local','cloud'].includes(b.provider)&&x.files.length&&!looksOnly(b)&&!wrote()){await turn(t,b,m.prompt+'\n\n[Your last try changed no files]\nUse the Write or Edit tool now to make '+x.files.join(', ')+'. Then report.',r,m,{role:'builder'});if(!m.error&&!r.stopped&&!wrote())note(t,b.label+' changed no files after a retry. It may not be able to use tools.')}
           // Given to another AI while it ran: the new one takes over in the same turn.
-          // Going in circles: the next worker who has not tried this task takes over.
-          const loop=/^Kept repeating/.test(m.error||'');if(loop&&!x.move){(x.tried||=[]).push(b.id);x.move=crew.find(c=>!x.tried.includes(c.id)&&!small(c))||crew.find(c=>!x.tried.includes(c.id));
-            if(!x.move&&!x.fresh){x.fresh=true;x.move=b}} // Nobody else is left: once more with a clear head.
-          const e=L.turns.find(y=>y.id===m.id),to=x.move||(e?.moved&&by(e.moved));x.move=null;if(to&&(m.error==='Stopped'||loop||e?.moved)&&!r.stopped){if(e){e.moved=to.id;saveLive()}m.error='';m.stats='';m.text||=(loop?'Kept repeating the same step. ':'')+(to.id===b.id?'Starting this task once more.':'Handed over to '+to.label+'.');x.again=true;b=to;chip.who=b.label;chip.by=b.id;stage('build');continue}
+          // Stuck, silent or out of usage: the next worker who has not tried this task takes over, then anyone else in the team.
+          const why=SICK.test(m.error||'')&&!r.stopped?m.error:'',loop=!!why;if(loop)ails(r,b,why);if(loop&&!x.move){(x.tried||=[]).push(b.id);x.move=relief(r,crew,b,x.tried,{edit:true})||relief(r,crowd,b,x.tried,{edit:true,last:[team.auditor]});
+            if(!x.move&&!x.fresh&&!EMPTY.test(why)){x.fresh=true;x.move=b}} // Nobody else is left: once more with a clear head.
+          const e=L.turns.find(y=>y.id===m.id),to=x.move||(e?.moved&&by(e.moved));x.move=null;if(to&&(m.error==='Stopped'||loop||e?.moved)&&!r.stopped){if(e){e.moved=to.id;saveLive()}m.error='';m.stats='';m.text=(loop&&m.text?m.text+'\n\n':m.text||'')+(m.text&&!loop?'':(loop?why+' ':'')+(to.id===b.id?'Starting this task once more.':'Handed over to '+to.label+'.'));x.again=true;b=to;chip.who=b.label;chip.by=b.id;stage('build');continue}
           break}
           const e=L.turns.find(y=>y.id===m.id),held=(x.hold||e?.held)&&m.error==='Stopped'&&!r.stopped;x.hold=false;if(held&&e){e.held=true;saveLive()}if(held){W.held.add(i);x.again=true}
           chip.state=held?'held':m.error?'failed':'ok';stage('build');return {i,b,x,m,held};
@@ -1222,13 +1270,13 @@
       if(!await extras('audit',done))return;patch+=edits.patch;
       if(!audit)return finish(done);
       stage('audit');
-      let m=await turn(t,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+where()+'\n\nReview the work. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,r,null,{role:'auditor',dir:'You'});
+      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+where()+'\n\nReview the work. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));found(m.text,tasks);remembers(t,'auditor',m.text);
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
       if(!v&&tasks.length)v='fix';
       if(!v){
-        m=await turn(t,audit,m.prompt+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite the line VERDICT: PASS or VERDICT: FIX now. For FIX, add the tasks block.',r,null,{role:'auditor',dir:'You'});
+        m=await turn(t,by(m.who)||audit,m.prompt+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite the line VERDICT: PASS or VERDICT: FIX now. For FIX, add the tasks block.',r,null,{role:'auditor',dir:'You'});
         if(r.stopped)return;if(m.error)return stage('failed');v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));if(!v&&tasks.length)v='fix';
       }
       t.pipe.next=v==='pass'?[]:tasks.map(({title,details,files,after,give})=>({title,details,files,...(after?.length?{after}:{}),...(give?{who:give.id}:{})}));
@@ -1263,7 +1311,7 @@
           +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000):'')+extra
           +(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
         const mine={role:n.edit?'builder':'auditor',step:{id:n.id,name:n.name},dir:G.next(n.id).map(l=>f.nodes.find(x=>x.id===l.b).name).join(', ')||'You',cwd:t.cwd,...(snap?{before:snap.hash}:{}),...(pics&&!before.length?{pics}:{})};
-        sent.push({n:n.id,from:Date.now()});const me=sent.at(-1);m=await turn(t,b,text,r,null,mine);me.to=Date.now();
+        sent.push({n:n.id,from:Date.now()});const me=sent.at(-1);m=await relay(t,r,crowd,b,text,mine,{edit:!!n.edit});me.to=Date.now();
         if(snap){
           const ch=await once(k+'c'+tries,()=>teamApi({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({})));
           // Others changed files in the meantime: only what this role's own steps touched is its work.
@@ -1271,7 +1319,7 @@
           if(ch.files){m.files=own;m.after=ch.after;if(own.length&&ch.patch)patches=[...patches,ch.patch].slice(-4);persist(t)}
         }
         if(r.stopped)return;if(m.error)return m.error;
-        if(n.check){let v=V.verdict(m.text);if(!v){m=await turn(t,b,text+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite only the line VERDICT: PASS or VERDICT: FIX now, with what must change.',r,null,mine);if(r.stopped)return;if(m.error)return m.error;v=V.verdict(m.text)}if(!v)return n.name+' gave no clear verdict.';verdict[n.id]=v}
+        if(n.check){let v=V.verdict(m.text);if(!v){m=await turn(t,by(m.who)||b,text+'\n\n[Your review]\n'+m.text.slice(0,6000)+'\n\n[It has no verdict]\nWrite only the line VERDICT: PASS or VERDICT: FIX now, with what must change.',r,null,mine);if(r.stopped)return;if(m.error)return m.error;v=V.verdict(m.text)}if(!v)return n.name+' gave no clear verdict.';verdict[n.id]=v}
         remembers(t,'s:'+n.id,m.text);if(!n.ask||tries>=6)break;
         // One question at a time.
         const g=await(gate=gate.then(()=>r.stopped?{stop:true}:once(k+'g'+tries,()=>new Promise(done=>{r.gate={id:m.id,flow:n.name,done:x=>{r.gate=null;done(x)}};show()}))));if(g.stop||r.stopped)return;if(g.ok)break;
@@ -1428,7 +1476,7 @@
       if(!m.text)throw Error('No answer.');
       m.stats=((performance.now()-t0)/1000).toFixed(1)+'s'+(m.ctx?' · context '+ctxText(m.ctx):'');
     }catch(e){if(leaving)return new Promise(()=>{}); // The page is going away; the next one carries on.
-      m.error=e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message;if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
+      m.error=ctl.sick||(e.name==='AbortError'||ctl.signal.aborted?'Stopped':e.message);if(ctl.steer){m.error='';m.stats='redirected'}else if(m.error==='Stopped'&&!ctl.one)r.stopped=true}
     finally{r.ctls.delete(ctl);r.by.delete(m.id);if(!leaving){m.streaming=false;m.end=Date.now();m.note='';if(j){j.done=true;j.error=m.error;delete j.job}persist(t);saveLive();window.tandemPlus?.done(t,m);if(T.active===t.id){paintPage()}}}
     if(ctl.steer&&!r.stopped){
       const part=m.text;if(!part&&!m.steps.length)t.msgs.splice(t.msgs.indexOf(m),1);
@@ -1441,6 +1489,8 @@
   const group=(t,mem)=>t.type==='group'?{group:t.name,members:t.members.filter(m=>m.id!==mem?.id).map(m=>tagged(t,m))}:{};
   // Work Tandem asks for itself (summaries, memory): only the prompt goes along, not the chat.
   const aside=m=>m.event==='recap'||m.event==='learn';
+  // For the shared memory: what you asked, so the notes that fit go along. Work handed out by a planner fits its own task, and does not look back.
+  const recalls=(t,m)=>{if(aside(m))return {};const q=t.msgs.find(x=>x.id===m.ask)||t.msgs.slice(0,t.msgs.indexOf(m)+1||undefined).findLast(x=>x.who==='you');return {said:(m.role==='builder'?m.prompt:q?.text||m.prompt).slice(0,8000),chat:t.id,msg:m.id,back:m.role!=='builder'&&m.role!=='auditor'||undefined}};
   // Rules pinned in this chat go with every message, so a fresh start never loses them.
   const pins=(t,m)=>(aside(m)?'':(window.tandemPlus?.map?.(t,m)||'')+(window.tandemPlus?.brain?.(t)||'')+(window.tandemPlus?.folders?.(t)||''))+(t.rules?.length&&!aside(m)?'[Rules the user pinned in this chat. Always follow them]\n'+t.rules.map(r=>'- '+r).join('\n')+'\n[End of pinned rules]\n\n':'');
   // Past this many tokens a model writes itself a short note and goes on with that. 0: never.
@@ -1459,7 +1509,7 @@
   async function askExtra(t,mem,m,ctl){
     const local=isLocalAgent(mem),mode=own(mem)||local?m.look?'read':toolMode(t,mem):'off',hand=mode==='off'?'':mode;
     if(local){m.note='Starting '+mem.model.slice(6)+'…';draw(m)}
-    const lv=roleLevel(t,mem,m),res=await ask(m,'/extra',{...pcBody(m),think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,folders:t.folders,effort:local?effortOf(mem,lv):own(mem)&&effortOf(mem,lv)!=='auto'?effortOf(mem,lv):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,links:mem.provider==='codex'&&(mem.tools||t.tools)==='ask'||undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
+    const lv=roleLevel(t,mem,m),res=await ask(m,'/extra',{...pcBody(m),...recalls(t,m),think:thinkLimit(m),subs:!aside(m)&&localStorage.tandemSubagents==='on'||undefined,provider:local?'claude':mem.provider,model:mem.model,text:persona(mem,aside(m)?m.prompt:pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),images:!local&&m.pics?.length?m.pics.map(p=>p.src):undefined,transcript:m.role==='builder'||aside(m)?[]:chatFor(t,mem,m),max:mem.max||undefined,...(own(mem)&&!aside(m)&&t.cwd?{keep:true,limit:tokenLimit(),...goesOn(t,mem,m)}:{}),fresh:freshAt(mem)||undefined,name:mem.label,cwd:t.cwd||undefined,folders:t.folders,effort:local?effortOf(mem,lv):own(mem)&&effortOf(mem,lv)!=='auto'?effortOf(mem,lv):undefined,role:m.role,look:!!m.role&&looksOnly(mem),before:m.before,tools:hand&&!aside(m)&&t.cwd?hand:undefined,links:mem.provider==='codex'&&(mem.tools||t.tools)==='ask'||undefined,chat:t.id,...(aside(m)?{aside:true}:group(t,mem))},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to load Chats.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='';m.asks=[];const refresh=()=>{if(T.active===t.id)paintPage()};
     try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
@@ -1492,8 +1542,8 @@
       // Leave out the oldest exchanges when they no longer fit this model's context.
       if(!cloud){const fit=duo.plan(messages.slice(0,-1),last,Math.min(duo.cap(cfg),mem.max||1e9));if(!fit)throw Error('This message is too long for '+mem.label+'. Shorten it, or raise the context size in Local models.');messages=fit.messages;room=fit.reply}
     }
-    const at=mem.model.indexOf(':'),res=cloud?await ask(m,'/connect',{action:'chat',think:thinkLimit(m),id:mem.model.slice(0,at),model:mem.model.slice(at+1),messages,cwd:t.cwd,aside:aside(m),...(pics.length?{images:pics}:{})},ctl)
-      :await ask(m,'/local-chat',{...cfg,agent:true,think:thinkLimit(m),max_tokens:room,messages,cwd:t.cwd,aside:aside(m),tools:duo.tools&&!aside(m),effort:aside(m)?undefined:effortOf(mem,roleLevel(t,mem,m)),...(pics.length?{images:pics}:{})},ctl);
+    const at=mem.model.indexOf(':'),res=cloud?await ask(m,'/connect',{action:'chat',...recalls(t,m),think:thinkLimit(m),id:mem.model.slice(0,at),model:mem.model.slice(at+1),messages,cwd:t.cwd,aside:aside(m),...(pics.length?{images:pics}:{})},ctl)
+      :await ask(m,'/local-chat',{...cfg,...recalls(t,m),agent:true,think:thinkLimit(m),max_tokens:room,messages,cwd:t.cwd,aside:aside(m),tools:duo.tools&&!aside(m),effort:aside(m)?undefined:effortOf(mem,roleLevel(t,mem,m)),...(pics.length?{images:pics}:{})},ctl);
     if(!res.ok&&!res.body)throw Error('Local model did not answer.');
     const began=Date.now(),use={in:0,out:0,known:false};
     for await(const p of window.chatPackets(res)){
@@ -1530,7 +1580,7 @@
   async function askHarness(t,mem,m,ctl){
     const mode=m.look||m.role&&looksOnly(mem)?'read':m.role?m.role==='builder'?'edit':'check':toolMode(t,mem),all=past(t,m),last=all.findLastIndex(x=>x.who===mem.id),since=all.length-1-last,old=t.work?.[mem.id];
     m.note='Starting…';draw(m);
-    const res=await ask(m,'/harness',{...pcBody(m),subs:localStorage.tandemSubagents==='on'||undefined,think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem,roleLevel(t,mem,m)),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,folders:t.folders,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
+    const res=await ask(m,'/harness',{...pcBody(m),...recalls(t,m),subs:localStorage.tandemSubagents==='on'||undefined,think:thinkLimit(m),provider:mem.provider,model:String(mem.model).replace(/^local:/,''),mode,effort:effortOf(mem,roleLevel(t,mem,m)),chat:t.id,session:last>=0?old:undefined,limit:mem.provider==='cloud'?tokenLimit():0,text:persona(mem,pins(t,m)+(m.kit||'')+roster(t,mem)+withFiles(m.prompt,roomFor(mem))),name:mem.label,character:profileText(P.get(mem.id))||undefined,cwd:t.cwd||undefined,folders:t.folders,all:chatFor(t,mem,m),max:mem.max||undefined,fresh:freshAt(mem)||undefined,transcript:since>0?transcript(t,m,since):[],...group(t,mem)},ctl);
     if(!res.ok||!res.headers.get('content-type')?.includes('event-stream')){const d=await res.json().catch(()=>({}));throw Error(d.error||'Restart Tandem to use tools.')}
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',run='',base='',wrote=false;m.asks=[];
     const refresh=()=>{if(T.active===t.id)paintPage()};
@@ -1751,7 +1801,7 @@
       :!kept&&prior.length>1?'[Conversation so far]\n'+fresh+'\n[End. Answer the latest message.]':(last>=0&&prior.slice(last+1).some(x=>isSaid(x)||x.event==='who')?'[Since your last message]\n'+prior.slice(last+1).filter(x=>x.who!=='you').map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n')+'\n\n':'')+m.prompt;
     if(!sent&&mem.max>=0&&S.agents[k]?.autoCompact!==mem.max)await post('/autocompact',{agent:k,tokens:mem.max}).catch(()=>{});
     const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old};saveLive()}
-    const d=sent?{ok:true}:m.go?await m.go():await(await post('/send',{text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
+    const d=sent?{ok:true}:m.go?await m.go():await(await post('/send',{...recalls(t,m),text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
     if(!d.ok){if(m.live)delete m.live.sent;throw Error(d.error||'Could not reach '+NAMES[k]+'.')}
     const until=since+60*60000;let seen=false,idle=0;musing[k]=m;
     try{for(;;){
@@ -1892,7 +1942,7 @@
     const mem=learner(t);if(!mem)return;
     const ctl=new AbortController(),upto=Math.max(...fresh.map(m=>m.time));learning.set(t.id,ctl);
     try{
-      const d=await(await post('/learn',{action:'ask',cwd:t.cwd,said:fresh.map(m=>({who:m.who==='you'?'you':'ai',text:m.text}))})).json();if(!d.prompt)return;
+      const d=await(await post('/learn',{action:'ask',cwd:t.cwd,said:fresh.map(m=>{const ran=(m.steps||[]).filter(s=>/^bash$/i.test(s.tool)&&s.text&&typeof s.ok==='boolean').slice(-5);return {who:m.who==='you'?'you':'ai',text:m.text+(ran.length?'\n[Commands it ran: '+ran.map(s=>s.text.slice(0,120)+(s.ok?' (worked)':' (failed)')).join('; ')+']':'')}})})).json();if(!d.prompt)return;
       const m={id:uid('m'),who:mem.id,event:'learn',prompt:d.prompt,text:'',steps:[],streaming:true},x={...t,type:'model',msgs:[m]};
       if(mem.provider==='cloud'||mem.provider==='local'&&!isLocalAgent(mem))await askLocal(x,mem,m,ctl);else await askExtra(x,mem,m,ctl);
       if(ctl.signal.aborted)return;
@@ -2096,7 +2146,7 @@
     if(!mine&&!m.streaming&&m.text?.includes('BUTTON:')){const g=window.tandemGo.paint(m.text,t.cwd);if(g)meta.before(g)}
     const add=(cls,text)=>{const s=document.createElement('span');s.className=cls;s.textContent=text;meta.append(s)};
     const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;meta.append(b)};
-    add('cxTime',hhmm(m.time));if(m.from)add('cxToNote','from '+m.from);
+    add('cxTime',hhmm(m.time));if(m.from)add('cxToNote','from '+m.from);if(m.recall){add('cxToNote','looked in '+(m.recall.length>40?m.recall.slice(0,38)+'…':m.recall));meta.lastChild.title='Tandem found parts of these older chats and gave them to this model: '+m.recall}
     if(mine&&m.to&&t.type==='group'&&view==='log')add('cxToNote','to '+m.to.map(id=>members(t).find(x=>x.id===id)?.label||'').filter(Boolean).join(', '));
     if(m.streaming){btn('Stop',()=>stopOne(t,m));meta.lastChild.className='cxStopOne';if(m.text)btn('Copy',()=>navigator.clipboard.writeText(m.text).then(()=>toast('Copied')))}
     else{
@@ -2441,7 +2491,8 @@ const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?M
     const i=t.msgs.indexOf(m);if(T.active!==t.id||i<0)return;feed.stick=false;feed.win={from:Math.max(0,i-10),to:Math.min(t.msgs.length,i+11),tail:false};paintPage();
     const e=els.get('log|'+m.id);if(!e?.isConnected)return;feed.stick=false;e.scrollIntoView({block:'center'});e.classList.add('cxFound');setTimeout(()=>e.classList.remove('cxFound'),2500);
   };
-  window.tandemTabs={kit:{room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,drop,redraw:()=>{els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
+  const recalled=d=>{const t=tab(d.chat),m=t?.msgs.find(x=>x.id===d.msg);if(!m)return;m.recall=d.from.join(', ').slice(0,200);draw(m)};
+  window.tandemTabs={recalled,kit:{room:roomFor,mode:toolMode,send,turn,newRun,runs,stopOne,doing,edit:workEdit,repaint:paintPage,past:goOn,members,openMenu,choices,plain,haiku,takeFiles,jumpTo,setFolder,agentMember,feed,jump,addText,unread,mark:id=>{if(tab(id)){unread.add(id);paintSide()}},side:paintSide,closeChat,drop,redraw:()=>{els.clear();paneEls.clear();col.replaceChildren();paintPage()}},hue,doing,permits,attach,computer,box,showPanel:()=>{if(panelOff('cxLog'))setPanel('cxLog',true)},working:k=>[...runs.keys()].some(id=>tab(id)&&members(tab(id)).some(m=>m.provider===k&&m.kind==='agent')),get cwd(){return cur()?.cwd||''},get waiting(){return [...clips.values()].some(a=>a.pics.length||a.files.length||a.texts.length||a.wait)},has:k=>!!cur()&&members(cur()).some(m=>m.kind==='agent'&&m.provider===k),invite:k=>{const t=cur();if(t&&!busyChat(t))addModel(t,agentMember(k))},newChat,setMembers,persist,paint:paintPage,uses:paintUses,get unified(){return cxView()==='unified'},find:tab,open,enter,older,get active(){return showing()?T.active:''},tabs:()=>T.tabs,create,combine,flush,markdown};
 
   // Opens the chat used last (or a new one). Never closes the main menu if that is showing.
   const begin=()=>{const id=[T.active,saved.active].find(x=>x&&tab(x))||sorted().find(t=>!t.closed)?.id;if(id)open(id);else newChat()};

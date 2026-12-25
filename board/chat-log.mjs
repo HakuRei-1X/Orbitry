@@ -55,6 +55,7 @@ const extra = m => ({
   ...(Array.isArray(m.thinks) && m.thinks.length ? { thinks: m.thinks.slice(-200).filter(x => x && typeof x.text === 'string' && x.text).map(x => ({ text: x.text.slice(0, 200000), after: str(x.after, 80) || '', from: +x.from || 0, to: +x.to || 0 })) } : {}),
   ...(['who', 'sum', 'recap'].includes(m.event) ? { event: m.event } : {}),
   ...(Array.isArray(m.subs) && m.subs.length ? { subs: m.subs.slice(-20).filter(h => h && typeof h.id === 'string').map(h => ({ id: str(h.id, 120), from: str(h.from, 80), target: str(h.target, 80), native: true, name: str(h.name, 80), prompt: str(h.prompt, 4000), state: ['done', 'stopped', 'failed'].includes(h.state) ? h.state : 'stopped', start: +h.start || 0, end: +h.end || +h.start || 0, result: str(h.result, 8000), log: (Array.isArray(h.log) ? h.log : []).slice(-60).filter(Boolean).map(x => typeof x.say === 'string' ? { say: x.say.slice(0, 4000) } : { id: str(x.id, 80), tool: str(x.tool, 30), text: str(x.text, 200), ok: x.ok !== false }) })) } : {}),
+  ...(typeof m.recall === 'string' && m.recall ? { recall: m.recall.slice(0, 200) } : {}),
   ...(m.saved === true ? { saved: true } : {}),
   ...(+m.capped > 0 ? { capped: +m.capped } : {}),
   ...(+m.cut?.n > 0 ? { cut: { n: Math.min(9999, +m.cut.n), tokens: +m.cut.tokens || 0 } } : {}),
@@ -89,6 +90,7 @@ export function cleanChat(c) {
     ...(c.arena && FID.test(String(c.arena.id)) ? { arena: { id: c.arena.id, from: str(c.arena.from, 400) || '', chat: str(c.arena.chat, 40) || '', task: str(c.arena.task, 8000) || '', at: +c.arena.at || 0, ...(c.arena.won === true ? { won: true } : {}) } } : {}),
     ...(c.saver && typeof c.saver.first === 'string' ? { saver: { on: c.saver.on === true, first: str(c.saver.first, 260), then: str(c.saver.then, 260) || '' } } : {}),
     ...(c.flow ? { flow: flowRun(c.flow) } : {}),
+    ...(c.dropped ? { dropped: str(c.dropped, 40) } : {}),
     ...(c.testDone === true ? { testDone: true } : {}), ...(c.auto && typeof c.auto.goal === 'string' ? { auto: { goal: c.auto.goal.slice(0, 8000), left: Math.min(30, Math.max(0, +c.auto.left || 0)), n: +c.auto.n || 0 } } : {}),
     off: (Array.isArray(c.off) ? c.off : []).filter(x => typeof x === 'string' && members.some(m => m.id === x)),
     created: +c.created || Date.now(), updated: +c.updated || Date.now(), msgs };

@@ -75,7 +75,7 @@
 // What your AIs remember: the small memory every model reads. They add to it while you chat; you can add to it or remove things.
 (()=>{
   const box=$('#learned');if(!box)return;
-  box.innerHTML='<header><b>What your AIs remember</b><small>Every model reads this and adds to it as you chat, including connected ones. Remove anything you do not want kept.</small></header><ul></ul><form><input maxlength="200" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn" type="submit">Add</button></form><p role="alert" hidden></p>';
+  box.innerHTML='<header><b>What your AIs remember</b><small>Every model reads the notes that fit and adds to them as you chat. Say "like last time" and Tandem also looks in your older chats. Click a note to change it.</small></header><ul></ul><form><input maxlength="200" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn" type="submit">Add</button></form><p role="alert" hidden></p>';
   const ul=$('ul',box),input=$('input',box),err=$('p',box);let last='';
   const cwd=()=>window.tandemTabs?.find(window.tandemTabs.active)?.cwd||S.agents?.codex?.cwd||'';
   async function call(b){
@@ -87,8 +87,12 @@
     const sig=JSON.stringify(items);if(sig===last)return;last=sig;
     ul.replaceChildren(...items.map(x=>{
       const li=document.createElement('li');li.innerHTML='<span></span><small></small><button type="button" title="Forget this">×</button>';
-      $('span',li).textContent=x.text;$('small',li).textContent=x.project?'This project':'You';$('button',li).setAttribute('aria-label','Forget: '+x.text);
-      $('button',li).onclick=()=>call({action:'remove',id:x.id});return li}));
+      $('span',li).textContent=x.text;$('small',li).textContent=x.kind==='lesson'?'Lesson':x.project?'This project':'You';
+      const p=document.createElement('button');p.type='button';p.className='pin';p.textContent=x.pin?'Unpin':'Pin';p.title=x.pin?'Stop sending this every time':'Always send this one';p.onclick=()=>call({action:'pin',id:x.id,on:!x.pin});$('small',li).after(p);li.classList.toggle('pinned',!!x.pin);
+      const span=$('span',li);span.tabIndex=0;span.setAttribute('role','button');span.title='Click to change';
+      const edit=()=>{const i=document.createElement('input');i.maxLength=200;i.value=x.text;i.setAttribute('aria-label','Change this note');let off=false;const end=async keep=>{if(off)return;off=true;if(!keep||i.value.trim()===x.text||!await call({action:'edit',id:x.id,text:i.value})){last='';call({action:'list'})}};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.stopPropagation();end(false)}};i.onblur=()=>end(true);span.replaceWith(i);i.focus()};
+      span.onclick=edit;span.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();edit()}};const del=$('button:last-child',li);del.setAttribute('aria-label','Forget: '+x.text);
+      del.onclick=()=>call({action:'remove',id:x.id});return li}));
     if(!items.length){const li=document.createElement('li');li.className='none';li.textContent='Nothing yet. It fills in as you chat.';ul.append(li)}
   }
   $('form',box).onsubmit=async e=>{e.preventDefault();if(input.value.trim()&&await call({action:'add',text:input.value}))input.value=''};
