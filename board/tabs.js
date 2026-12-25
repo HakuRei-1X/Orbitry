@@ -1478,7 +1478,7 @@
       else await askExtra(t,mem,m,ctl);
       break;
       }catch(e){ // The connection dropped, not the model: a reload is starting or the server blinked. Pick the answer up again.
-        if(!(e instanceof TypeError)||!j||!(j.job||j.sent)||ctl.signal.aborted||tries++>4)throw e;
+        if(!(e instanceof TypeError)||!j||!(j.job||j.sent||/fetch|network/i.test(e.message))||ctl.signal.aborted||tries++>4)throw e;
         await sleep(1000);if(leaving)return new Promise(()=>{});if(ctl.signal.aborted)throw aborted();
         Object.assign(m,{text:'',steps:[],think:'',thinkMs:0,thinkEnd:0,thinks:[],note:'',asks:[]});
       }
@@ -1800,7 +1800,7 @@
     while(!sent&&(a()?.busy||a()?.queued)&&!ctl.signal.aborted){m.note='Waiting for '+NAMES[k]+' to finish its current turn…';draw(m);await sleep(500)}
     if(ctl.signal.aborted)throw aborted();
     if(!sent&&a().paused)await post('/pause',{target:k,paused:false}).catch(()=>{}); // Holding messages is done in the chat now.
-    m.note='';const old=sent?sent.old:a().sessionId,key=sid(mem),kept=sent||await bind(t,k,ctl,key);
+    m.note='';const old=sent?sent.old:a().sessionId,key=sid(mem),kept=sent?sent.kept!==false:await bind(t,k,ctl,key);
     const prior=past(t,m),last=kept?prior.map(x=>x.who).lastIndexOf(mem.id):-1;
     // The message that asked can sit above this member's last reply when both answered at once.
     const line=x=>x.label+': '+x.text.slice(0,6000),news=prior.filter((x,i)=>i>last||x.id===m.ask),cut=!kept&&news.length>9,top=cut&&news.slice(0,-8).find(x=>x.who==='you'); // A new session gets the first request and the latest messages.
@@ -1809,8 +1809,11 @@
       :t.type==='group'?'[Tandem group chat "'+t.name+'" with the user, '+t.members.filter(x=>x.id!==mem.id).map(x=>tagged(t,x)).join(', ')+'. '+(last<0?'You are joining now. ':'')+'New messages since your last turn:]\n\n'+fresh+'\n\n[Reply to the group as '+mem.label+'. Speak only as yourself. Keep it brief unless the user asked for work. '+AT+']'
       :!kept&&prior.length>1?'[Conversation so far]\n'+fresh+'\n[End. Answer the latest message.]':(last>=0&&prior.slice(last+1).some(x=>isSaid(x)||x.event==='who')?'[Since your last message]\n'+prior.slice(last+1).filter(x=>x.who!=='you').map(x=>x.label+': '+x.text.slice(0,6000)).join('\n\n')+'\n\n':'')+m.prompt;
     if(!sent&&mem.max>=0&&S.agents[k]?.autoCompact!==mem.max)await post('/autocompact',{agent:k,tokens:mem.max}).catch(()=>{});
-    const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old};saveLive()}
-    const d=sent?{ok:true}:m.go?await m.go():await(await post('/send',{...recalls(t,m),text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(()=>({}));
+    const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old,kept:!!kept,once:m.go?'':crypto.randomUUID()};saveLive()}
+    // Until the server says it has the message, it is sent again after a reload. The server takes each one only once.
+    const mine=m.live?.sent,got=sent&&(sent.got||!sent.once);
+    const d=got?{ok:true}:m.go?await m.go():await(await post('/send',{once:mine?.once||undefined,...recalls(t,m),text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(e=>{if(e instanceof TypeError)throw e;return {}});
+    if(d.ok&&mine&&!mine.got){mine.got=true;saveLive()}
     if(!d.ok){if(m.live)delete m.live.sent;throw Error(d.error||'Could not reach '+NAMES[k]+'.')}
     const until=since+60*60000;let seen=false,idle=0;musing[k]=m;
     try{for(;;){

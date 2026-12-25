@@ -1615,6 +1615,7 @@ function lanIp() { for (const [name, list] of Object.entries(os.networkInterface
 const phonePub = () => ({ mode: phoneMode, ts: { installed: tsInstalled(), ip: tsIp() }, on: phoneOn, listening: !!phoneSrv, ip: phoneIp, port: PHONE_PORT, devices: devices.map(d => ({ id: d.id, name: d.name, created: d.created, seen: d.seen })), pairing: pairing && pairing.state !== 'used' ? { state: pairing.state, code: pairing.state === 'waiting' ? pairing.code : null, expires: pairing.expires, url: pairing.state === 'new' ? pairing.url : null } : null });
 const emitPhone = () => emit({ t: 'phone', phone: phonePub() });
 function cookieDev(req) { const m = (req.headers.cookie || '').match(/(?:^|;\s*)tandem_dev=([a-f0-9]{64})/); if (!m) return null; const h = sha(m[1]); return devices.find(d => d.hash === h) || null; }
+const sentOnce=new Set();
 const PHONE_GET = ['/events', '/mini', '/github', '/history'], PHONE_POST = ['/send', '/stop', '/compact', '/model', '/effort', '/github/act', '/github/decline', '/handoff', '/usagecheck'];
 function proxy(req, res, pathname) {
   const p = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: req.method, headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-tandem-phone':'1' } }, r => { res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store' }); r.pipe(res); });
@@ -2321,6 +2322,7 @@ const server = http.createServer(async (req, res) => {
     }
     case '/send': {
       const text = String(b.text || '').trim(); if (!text) return json({ ok: false });
+      const once=local&&typeof b.once==='string'?b.once.slice(0,60):'';if(once&&sentOnce.has(once))return json({ok:true}); // The window reloaded before it heard back and asks again.
       const unified=local&&b.unified===true;
       let targets = b.target === 'both' ? ['codex', 'claude'] : [b.target];
       if(b.parallel===true&&!local)return json({error:'Split work from the desktop app.'},403);
@@ -2343,6 +2345,7 @@ const server = http.createServer(async (req, res) => {
       const assignment=invite?'Continue the current project task using the latest Tandem handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
       const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use tandem-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
+      if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
       for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
       shared('YOU  ->  ' + (both ? 'CODEX + CLAUDE CODE' : targets[0] === 'codex' ? 'CODEX' : 'CLAUDE CODE'), text);
       return json({ ok: true,...(parallel?{started:targets}:{}) });

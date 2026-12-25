@@ -2,7 +2,7 @@ import {start} from './launch.mjs';import {open} from './page.mjs';
 const t=await start({port:+process.argv[2]}),part=process.argv[3];let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+JSON.stringify(x)?.slice(0,1200)))},sl=ms=>new Promise(r=>setTimeout(r,ms)),cur="tandemTabs.find(tandemTabs.active)";
 const p=await open(t,{}),A=k=>`{id:'agent:${k}',kind:'agent',provider:'${k}',model:'${k}',label:'${k}'}`,M=(k,x)=>`{id:'${k}|${x}',kind:'model',provider:'${k}',model:'${x}',label:'${x}'}`,L="{id:'lagent|Test-Local',kind:'model',provider:'local',model:'local:Test-Local',label:'Test-Local'}";
 const mk=(l,x='')=>p.eval(`(()=>{tandemTabs.newChat();const t=${cur};tandemTabs.setMembers(t,[${l}]);t.mode='together';t.cwd=${JSON.stringify(t.project)};${x};tandemTabs.persist(t);tandemTabs.paint()})()`);
-const say=async x=>{await p.click('.cxComposer textarea');await p.type('',x);await p.key('Enter');await sl(300)},idle=()=>p.waitFor("document.querySelector('.cxStop').hidden",30000),running=()=>p.eval("!document.querySelector('.cxStop').hidden");
+let pause=300;const say=async x=>{await p.click('.cxComposer textarea');await p.type('',x);await p.key('Enter');await sl(pause)},idle=()=>p.waitFor("document.querySelector('.cxStop').hidden",30000),running=()=>p.eval("!document.querySelector('.cxStop').hidden");
 const back=async()=>{await p.reload();await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN&&"+cur+".msgs.length");await sl(500)},said=()=>p.eval(cur+".msgs.filter(m=>m.who!=='you'&&!m.event).map(m=>[m.label,m.error||'',m.text.slice(0,60)].join('|'))"),asked=x=>t.calls().filter(c=>JSON.stringify(c).includes(x)).length;
 try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(700);
  if(part==='chat'){
@@ -11,6 +11,7 @@ try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(700)
   await back();ok((await said()).length===4&&!await running(),'and it does not start again');
   await mk(M('claude','claude-opus-5-6')+','+L,"t.mode='turns'");await say('SLOW one by one');await sl(1200);await back();await idle();const y=await said();ok(y.length===2&&y.every(s=>!s.split('|')[1]),'In turn: the ones still waiting get their turn',y);
  }
+ if(part==='quick'){for(const ms of [0,40,120,300]){pause=ms;await mk([A('claude'),M('claude','claude-opus-5-6'),L,A('codex')].join());await say('quick '+ms+' hello');await back();await idle();const x=await said();ok(x.length===4&&x.every(s=>!s.split('|')[1]),'reload '+ms+' ms after sending: nothing is lost',x);ok(asked('quick '+ms+' hello')===4,'and nobody is asked twice',asked('quick '+ms+' hello'))}}
  if(part==='stop'){
   await mk(M('claude','claude-opus-5-6')+','+A('claude'));await say('SLOW stop me');await sl(1500);await back();await p.click('.cxStop');await sl(600);ok(!await running(),'Stop works after a reload');await back();ok(!await running()&&(await said()).every(s=>/Stopped/.test(s)||!s.split('|')[2]),'and it stays stopped',await said());
   await mk(M('claude','claude-opus-5-6')+','+L);await say('SLOW settings');await sl(400);
