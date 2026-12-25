@@ -254,4 +254,6 @@ async function main(argv){
   }
   return HELP;
 }
-if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main(process.argv.slice(2)).then(s=>console.log(s),e=>{console.error(e.message);process.exitCode=1});
+// The Orbitry folder may be a link to another place, so the real files are compared.
+const same=(a,b)=>{try{return fs.realpathSync.native(a).toLowerCase()===fs.realpathSync.native(b).toLowerCase()}catch{return false}};
+if(process.argv[1]&&same(process.argv[1],fileURLToPath(import.meta.url)))main(process.argv.slice(2)).then(s=>console.log(s),e=>{console.error(e.message);process.exitCode=1});
