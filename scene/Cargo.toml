@@ -1,8 +1,8 @@
 [package]
-name = "orbitry-scene"
+name = "tandem-scene"
 version = "0.1.0"
 edition = "2021"
-description = "Shows a Wallpaper Engine window underneath Orbitry's page without leaving the graphics card."
+description = "Shows a Wallpaper Engine window underneath Tandem's page without leaving the graphics card."
 
 [lib]
 crate-type = ["cdylib"]

@@ -1,8 +1,8 @@
-// OpenCode (opencode.ai): its models work in Orbitry when it is installed. Orbitry starts it with its own rules:
+// OpenCode (opencode.ai): its models work in Tandem when it is installed. Tandem starts it with its own rules:
 // everything it wants to change or run comes here first, and you say yes or no. Anything not listed is refused.
 import {PC,isPc,pcStep} from './pc.mjs';import {isSub,subStep} from './kids.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import readline from 'node:readline';import {nda,SENDS} from './nda.mjs';import {randomBytes} from 'node:crypto';
 import {closedCall,closed} from './private.mjs';
-export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,spawn,kill,about,home,share,file='',dpapi=()=>'',tmp=path.join(os.tmpdir(),'orbitry-opencode')}){
+export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,spawn,kill,about,home,share,file='',dpapi=()=>'',tmp=path.join(os.tmpdir(),'tandem-opencode')}){
   const {runs,allow,inside,hidden}=share;let known={at:0,models:[]},asking=null;
   // ---------- the user's own keys for services OpenCode can use ----------
   // Encrypted with Windows here. OpenCode gets them in a file that is gone again once it has started, never in its
@@ -48,9 +48,9 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
   const rules=(mode,more=[],pc)=>mode==='chat'?{'*':'deny',todowrite:'allow'}:{'*':'deny',read:{'*':'allow','*.env':'deny','*.env.*':'deny'},glob:'allow',grep:'allow',list:'allow',todowrite:'allow',external_directory:more.length?Object.fromEntries([['*','deny'],...more.map(f=>[f.path.replace(/\\/g,'/')+'/**','allow'])]):'deny',webfetch:'ask','connectors_*':'allow',...(pc?{[PC+'_*']:'allow'}:{}),...(mode==='read'?{}:mode==='check'?{bash:'ask'}:{edit:'ask',bash:'ask'})};
   function open(cwd,mode,more,pc){
     if(mode!=='chat'&&closed(cwd,{search:true,strict:true}))throw Error('This folder also holds private files. Choose a smaller project folder.');
-    const permission=rules(mode,more,pc),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(ORBITRY_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
+    const permission=rules(mode,more,pc),e=Object.fromEntries(Object.entries(env()).filter(([k])=>!/^(TANDEM_|HARNESS_|OPENCODE_|CLAUDE)|_API_KEY$|_TOKEN$/i.test(k)));
     // The project's own OpenCode settings are left out: a folder must not be able to loosen the rules.
-    Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,...(trim()?{compaction:{prune:true}}:{}),permission,default_agent:'orbitry',agent:{orbitry:{mode:'primary',description:'Works in Orbitry',permission}}})});
+    Object.assign(e,{OPENCODE_DISABLE_PROJECT_CONFIG:'1',OPENCODE_CONFIG_CONTENT:JSON.stringify({share:'disabled',autoupdate:false,...(trim()?{compaction:{prune:true}}:{}),permission,default_agent:'tandem',agent:{tandem:{mode:'primary',description:'Works in Tandem',permission}}})});
     const keys=keyFile();if(keys)e.OPENCODE_CONFIG=keys.f;
     let p;try{p=spawn(exe(),['acp'],{cwd,env:e,windowsHide:true})}catch(x){keys?.done();throw x}p.once('close',()=>keys?.done());const waits=new Map(),on={};let n=0;
     const put=o=>{if(p.stdin.writable)p.stdin.write(JSON.stringify({jsonrpc:'2.0',...o})+'\n')},fail=m=>{for(const [,no] of waits.values())no(Error(m));waits.clear();on.end?.(m)};
@@ -64,7 +64,7 @@ export function createOpencode({guardRisky=async()=>{},trim=()=>false,exe,env,sp
       put({id:o.id,error:{code:-32601,message:'Not available.'}});
     });
     return {p,on,started(){keys?.done()},call:(method,params)=>new Promise((ok,no)=>{waits.set(++n,[ok,no]);put({id:n,method,params})}),
-      hello(){return this.call('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'orbitry',version:'1'}})}};
+      hello(){return this.call('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'tandem',version:'1'}})}};
   }
   const modelsOf=r=>(r?.configOptions?.find(x=>x.id==='model')?.options||[]).map(x=>x.value).filter(x=>typeof x==='string'&&x.length<=200).slice(0,1500);
   // Which models it offers. Asked in the background and kept for an hour.

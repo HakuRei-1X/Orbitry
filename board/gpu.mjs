@@ -13,8 +13,8 @@ import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
 const run = promisify(execFile);
 
-// Models live in D:/Models/Orbitry on the PC that already has them; elsewhere in %LOCALAPPDATA%/Orbitry/models.
-export const HOME = process.env.ORBITRY_MODELS_DIR || (['D:/Models/Orbitry','D:/Models/Tandem'].find(p => fs.existsSync(p)) || path.join(place(process.env.LOCALAPPDATA || '.', 'Orbitry'), 'models').replaceAll('\\', '/'));
+// Models live in D:/Models/Tandem on the PC that already has them; elsewhere in %LOCALAPPDATA%/Tandem/models.
+export const HOME = process.env.TANDEM_MODELS_DIR || (['D:/Models/Tandem','D:/Models/Orbitry'].find(p => fs.existsSync(p)) || path.join(place(process.env.LOCALAPPDATA || '.', 'Tandem'), 'models').replaceAll('\\', '/'));
 
 const BUILD = 'b13565', REL = `https://github.com/ggml-org/llama.cpp/releases/download/${BUILD}/`;
 export const ENGINES = {

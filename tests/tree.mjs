@@ -1,11 +1,11 @@
 import {start} from './launch.mjs';import {open} from './page.mjs';import path from 'node:path';
-const t=await start({port:+process.argv[2]});let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+JSON.stringify(x)))},sl=ms=>new Promise(r=>setTimeout(r,ms)),cur="orbitryTabs.find(orbitryTabs.active)";
+const t=await start({port:+process.argv[2]});let n=0,bad=0;const ok=(v,l,x='')=>{v?n++:bad++;console.log((v?'PASS ':'FAIL ')+l+(v?'':' '+JSON.stringify(x)))},sl=ms=>new Promise(r=>setTimeout(r,ms)),cur="tandemTabs.find(tandemTabs.active)";
 const p=await open(t,{}),part=process.argv[3]||'all';
 const A=k=>`{id:'agent:${k}',kind:'agent',provider:'${k}',model:'${k}',label:'${k}'}`,M=(k,x)=>`{id:'${k}|${x}',kind:'model',provider:'${k}',model:'${x}',label:'${x}'}`,L="{id:'lagent|Test-Local',kind:'model',provider:'local',model:'local:Test-Local',label:'Test-Local'}";
-const mk=(l,x='')=>p.eval(`(()=>{orbitryTabs.newChat();const t=${cur};orbitryTabs.setMembers(t,[${l}]);t.mode='together';t.cwd=${JSON.stringify(t.project)};${x};orbitryTabs.persist(t);orbitryTabs.paint()})()`);
+const mk=(l,x='')=>p.eval(`(()=>{tandemTabs.newChat();const t=${cur};tandemTabs.setMembers(t,[${l}]);t.mode='together';t.cwd=${JSON.stringify(t.project)};${x};tandemTabs.persist(t);tandemTabs.paint()})()`);
 const say=async x=>{await p.click('.cxComposer textarea');await p.type('',x);await p.key('Enter');await sl(300)},idle=()=>p.waitFor("document.querySelector('.cxStop').hidden",25000),work=()=>p.eval("document.querySelector('#logDock [data-tab=work]').click()");
 const put=(sel,v)=>p.eval(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('change',{bubbles:true}))})()`),has=s=>p.eval(`!!document.querySelector(${JSON.stringify(s)})`),calls=()=>JSON.stringify(t.calls());
-try{await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN");await sl(700);
+try{await p.waitFor("window.tandemTabs&&tandemTabs.active&&TOKEN");await sl(700);
  if(part!=='ctx'){
  await mk(A('claude')+','+L);await work();await sl(300);await p.screenshot('shots/300-tree-chat.png');
  ok(!await has('.cxTalk,.cxRecap,.cxRounds,.cxComposer .cxRole')&&await has('[data-node=talk]')&&await has('[data-node=sum]'),'talking and the summary are in Work, not in the box');
@@ -20,7 +20,7 @@ try{await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN");await sl(70
  await say('ALLPASS build it');await p.click('.cxGate button','Build it');await p.waitFor(cur+".pipe?.stage==='done'",30000);await idle();await sl(300);
  const run=await p.eval(cur+".msgs.slice(6).filter(m=>m.who!=='you'&&!m.event).map(m=>m.step?.name||m.role)");ok(run.find(Boolean)==='planner'&&run.at(-3)==='Tester'&&run.at(-2)==='auditor'&&run.at(-1)==='Poet','everyone works in that order',run);ok(/MARK_POET/.test(calls())&&/From the other roles/.test(calls()),'instructions reach it and its notes reach the others');
  ok(await p.eval(`document.querySelectorAll('[data-node="s:${own}"] .tvCard').length`)===1&&await has('[data-node=builder] .tvKan'),'each result hangs on its own branch');await p.screenshot('shots/302-tree-done.png');
- await sl(900);await p.reload();await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&"+cur+".msgs.length");ok(await p.eval(cur+".team.steps.length===2&&"+cur+".team.names.planner==='Boss'&&"+cur+".msgs.some(m=>m.step?.name==='Poet')"),'it is saved');
+ await sl(900);await p.reload();await p.waitFor("window.tandemTabs&&tandemTabs.active&&"+cur+".msgs.length");ok(await p.eval(cur+".team.steps.length===2&&"+cur+".team.names.planner==='Boss'&&"+cur+".msgs.some(m=>m.step?.name==='Poet')"),'it is saved');
  // own tasks, each with a model, without a planner or a checker
  await mk(A('claude')+','+L,"t.mode='team';t.team={planner:'agent:claude',builders:['lagent|Test-Local','agent:claude'],auditor:'agent:claude',fixes:1,approve:true}");await work();await sl(300);
  for(const k of ['planner','auditor']){await p.click('[data-node='+k+'] .tnX');await sl(150)}ok(!await has('[data-node=planner]')&&!await has('[data-node=auditor]')&&await p.eval(cur+".mode==='team'"),'the planner and checker can be removed');
@@ -36,7 +36,7 @@ try{await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&TOKEN");await sl(70
  await p.key('Escape');await p.eval(`(()=>{const t=${cur};for(let i=0;i<60;i++)t.msgs.push({id:'x'+i,time:Date.now(),who:'you',label:'You',text:'LINE'+i+' '+'word '.repeat(300)})})()`);await say('@claude-opus-5-6 again');await idle();const last=JSON.stringify(t.calls().at(-1));const lines=(last.match(/LINE\d+/g)||[]);ok(lines.includes('LINE59')&&!lines.includes('LINE0')&&last.length<46000,'only what fits is sent',[lines.length,last.length]);
  const few=lines.length;await p.key('Escape');await p.eval(`${cur}.members[1].max=200000`);await say('@claude-opus-5-6 more');await idle();const l2=(JSON.stringify(t.calls().at(-1)).match(/LINE\d+/g)||[]).length;ok(l2===0&&t.calls().at(-1).args.includes("--resume"),'then it goes on from its own memory',[few,l2,await p.eval(cur+'.msgs.slice(-2).map(m=>[m.label,m.error,m.text.slice(0,200)])'),t.calls().slice(-1)]);
  await p.click('.cxTo [data-id="agent:claude"] .cxRing');await sl(300);await put('#ringSize','100000');await sl(300);ok(await p.eval("S.agents.claude.autoCompact")===100000,'for the full agent it sets when to shorten',await p.eval("S.agents.claude.autoCompact"));await p.screenshot('shots/307-ring-agent.png');await p.key('Escape');await sl(100);ok(await p.eval("document.querySelector('#pop').hidden"),'Esc closes it');
- await sl(900);await p.reload();await p.waitFor("window.orbitryTabs&&orbitryTabs.active&&"+cur+".msgs.length");ok((await mx()).join()==='100000,200000,','sizes are saved',await mx());
+ await sl(900);await p.reload();await p.waitFor("window.tandemTabs&&tandemTabs.active&&"+cur+".msgs.length");ok((await mx()).join()==='100000,200000,','sizes are saved',await mx());
  }
 }catch(e){bad++;console.log('FAIL',e.message);await p.screenshot('shots/309-fail.png').catch(()=>{})}
 console.log('errors',JSON.stringify(p.errors.filter(x=>!/40[39]/.test(x)).slice(0,5)));console.log(n+' passed, '+bad+' failed');await p.close();await t.stop();process.exit();

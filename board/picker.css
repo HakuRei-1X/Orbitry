@@ -39,7 +39,7 @@ dialog .pickMenu button:hover,.pickMenu button.spellActive{background-color:#fff
 .tdFiles{width:min(560px,calc(100vw - 16px))}.tdFiles .tdList{height:min(340px,48vh)}.tdFiles .tdFind{flex:0 1 150px}.tdFiles .tdRow{min-height:36px}.tdFiles .tdRow img{width:44px;height:44px;object-fit:cover;flex:none;border-radius:2px;background:#ffffff0d}.tdFiles .tdRow>svg{margin:0 5px}
 .tdFiles .tdRow span{flex:1 1 auto}.tdFiles .tdRow small{flex:0 0 auto}.tdFiles .tdRow[aria-pressed=true]{background:rgba(var(--acc),.2)}.tdCount{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mn-dim,#a3a5af);font:12px var(--sans)}
 .tdNeed{position:fixed;inset:auto;margin:0;z-index:2147483000;padding:6px 10px;border:1px solid #ffb4ab66;border-radius:var(--r,4px);background:var(--mn-bg,#1b1b1f);color:#ffb4ab;font:13px var(--sans,system-ui);box-shadow:var(--mn-shadow,0 8px 24px #000a)}
-/* The browser's own boxes, arrows, bars and sliders, in Orbitry's style. */
+/* The browser's own boxes, arrows, bars and sliders, in Tandem's style. */
 :where(input[type=checkbox]){appearance:none;box-sizing:border-box;flex:none;display:inline-grid;place-items:center;width:16px;height:16px;margin:0;border:1px solid #ffffff4d;border-radius:3px;background:#0003;cursor:pointer;vertical-align:-3px}
 :where(input[type=checkbox]:not(.motionSetting *,.pfSwitch *))::before{content:'';width:9px;height:9px;clip-path:polygon(14% 47%,0 62%,40% 100%,100% 20%,85% 6%,38% 70%);background:#141418;opacity:0}
 :where(input[type=checkbox]:checked){border-color:transparent;background:rgb(var(--acc))}:where(input[type=checkbox]:checked)::before{opacity:1}:where(input[type=checkbox]:disabled){opacity:.45;cursor:default}

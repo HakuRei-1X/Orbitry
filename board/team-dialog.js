@@ -128,11 +128,11 @@
   function paint(b,t,ctx,parts){
     const E=ctx.edit,busy=!!ctx.busy,lock=false,team=t.mode==='team'&&t.team,list=t.type==='group'?t.members:[t.member],by=id=>list.find(m=>m.id===id),out=[],names=team?.names||{},P=m=>m&&[m.id,m.label,m.effort,E.ring(m)];
     const again=()=>E.paint(),use=(key,sig,fill,cards=[])=>{const n=node(b,key);n.again=again;n.classList.toggle('live',cards.some(c=>c?.dataset.s==='now'));n.classList.toggle('ok',cards.some(c=>c?.dataset.s==='ok')&&cards.every(c=>!c||!['now','failed'].includes(c.dataset.s)));n.classList.toggle('bad',cards.some(c=>c?.dataset.s==='failed'));settle(n,[busy,...sig],()=>fill(n));kids(n,cards);out.push(n);return n};
-    use('how',[t.mode,list.length,E.folder,busy?'':window.orbitryPlus?.coachKey?.(t)],()=>{
+    use('how',[t.mode,list.length,E.folder,busy?'':window.tandemPlus?.coachKey?.(t)],()=>{
       const seg=el('div','tnSeg');seg.setAttribute('role','group');seg.setAttribute('aria-label','How they work');
       for(const [k,l,tip] of [['together',list.length>1?'Together':'Chat','Everyone answers at once'],...(list.length>1?[['turns','In turn','Each sees the last reply']]:[]),['team','Team','One plans, others build, one checks']]){const x=btn('',l,()=>E.mode(k),tip);x.disabled=lock;x.setAttribute('aria-pressed',String(t.mode===k));seg.append(x)}
       const f=btn('tnFolder',E.folder||'Add a folder',b=>E.pickFolder(b),'Project folder');f.disabled=lock;
-      return [row(el('b','','How they work'),seg),row(el('small','','Project folder'),f),...(busy?[]:[window.orbitryPlus?.coach?.(t,E)].filter(Boolean))];
+      return [row(el('b','','How they work'),seg),row(el('small','','Project folder'),f),...(busy?[]:[window.tandemPlus?.coach?.(t,E)].filter(Boolean))];
     });
     const kit=(k,...more)=>[!!skillList,team.skills?.[k],team.memory?.[k],team.learns?.[k],team.effort?.[k],...more];
     const step=s=>use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>{
@@ -143,7 +143,7 @@
     },parts.cards.get('s:'+s.id)||[]);
     const steps=k=>{for(const s of team.steps||[])if(s.when===k)step(s)};
     if(team?.flow?.on){
-      use('flow',[team.flow.nodes.length],()=>{const o=btn('tnGo','Open the flow',()=>window.orbitryFlow.open(t)),x=btn('tnAdd','Use the simple order',()=>E.team(v=>{v.flow.on=false}));x.disabled=busy;return [el('b','','Flow'),el('p','','This team works in the order of the lines in its flow.'),row(o,x)]});
+      use('flow',[team.flow.nodes.length],()=>{const o=btn('tnGo','Open the flow',()=>window.tandemFlow.open(t)),x=btn('tnAdd','Use the simple order',()=>E.team(v=>{v.flow.on=false}));x.disabled=busy;return [el('b','','Flow'),el('p','','This team works in the order of the lines in its flow.'),row(o,x)]});
       for(const s of [...team.flow.nodes].sort((a,b)=>a.x-b.x||a.y-b.y))use('s:'+s.id,[s,P(by(s.who)),kit('s:'+s.id)],n=>[row(el('b','',s.name)),row(who(E,by(s.who),busy,a=>E.pick(a,[],c=>E.team(v=>{v.flow.nodes.find(x=>x.id===s.id).who=c.id},c)),null,'s:'+s.id)),folds(skillsFold(n,E,'s:'+s.id,team.skills?.['s:'+s.id]||[],busy),memoryFold(n,E,t,'s:'+s.id,s.name,busy))],parts.cards.get('s:'+s.id)||[]);
     }else if(team){
       const no=team.no||{},core=(k,extra)=>{const [label,does]=CORE[k],m=by(team[k]);use(k,[names[k],P(m),team.fixes,team.approve,!!texts,kit(k)],n=>{
@@ -160,7 +160,7 @@
       steps('audit');
       if(!no.auditor)core('auditor',()=>{const s=pickBox(String(team.fixes??0),[['auto','Auto'],...[0,1,2,3,4,5].map(i=>[String(i),String(i)])],v=>E.team(o=>{o.fixes=v==='auto'?v:+v}),'Fix rounds');s.title='Auto: until the auditor is happy, 8 rounds at most';s.disabled=lock;return row(el('small','','Fix rounds'),s)});
       steps('end');
-      use('add',[no.planner,no.auditor,(team.steps||[]).length],()=>{const a=btn('tnAdd','+ Add a role',a=>E.addRole(a)),f=btn('tnAdd','Open as a flow',()=>window.orbitryFlow.open(t),'Boxes and lines: work side by side, branches and loops');a.disabled=lock;return [row(a,f)]}).classList.add('tnPlus');
+      use('add',[no.planner,no.auditor,(team.steps||[]).length],()=>{const a=btn('tnAdd','+ Add a role',a=>E.addRole(a)),f=btn('tnAdd','Open as a flow',()=>window.tandemFlow.open(t),'Boxes and lines: work side by side, branches and loops');a.disabled=lock;return [row(a,f)]}).classList.add('tnPlus');
     }else use('models',[list.length],()=>{const a=btn('tnAdd','+ Add a model',a=>E.addModel(a));a.disabled=lock;return [row(el('b','',list.length>1?'Models':'Model'),a)]},parts.cards.get('models')||[]);
     if(list.length>1&&!team)use('talk',[!!t.talk,t.rounds],()=>{
       const c=check(!!t.talk,'After every message',v=>E.talk({talk:v})),r=pickBox(String(t.rounds||2),[1,2,3,4,5].map(i=>[String(i),i===1?'1 round':i+' rounds']),v=>E.talk({rounds:+v}),'Rounds'),g=btn('tnSmall','Talk now',()=>E.talkNow());g.disabled=busy;

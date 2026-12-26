@@ -17,7 +17,7 @@ class PopOut : Form {
     try{ int dark=1,caption=0x151212; DwmSetWindowAttribute(Handle,20,ref dark,4); DwmSetWindowAttribute(Handle,35,ref caption,4); }catch{}
   }
   public PopOut(CoreWebView2Environment env,string placeFile,Icon icon) {
-    place=placeFile; Text="Orbitry chat"; BackColor=BG; StartPosition=FormStartPosition.Manual; MinimumSize=new Size(320,320); TopMost=true;
+    place=placeFile; Text="Tandem chat"; BackColor=BG; StartPosition=FormStartPosition.Manual; MinimumSize=new Size(320,320); TopMost=true;
     if(icon!=null)Icon=icon;
     var area=Screen.PrimaryScreen.WorkingArea; Bounds=new Rectangle(area.Right-440,area.Bottom-640,420,620);
     try{ var p=File.ReadAllText(place).Trim().Split(','); int x=int.Parse(p[0]),y=int.Parse(p[1]),w=int.Parse(p[2]),h=int.Parse(p[3]); var r=new Rectangle(x,y,Math.Max(320,w),Math.Max(320,h));
@@ -29,7 +29,7 @@ class PopOut : Form {
   void Ready(CoreWebView2 core) {
     string page=Api.Base+"/pop.html";
     core.AddWebResourceRequestedFilter(Api.Base+"/*",CoreWebView2WebResourceContext.All);
-    core.WebResourceRequested+=(o,e)=>{ if(e.Request.Uri.StartsWith(Api.Base+"/",StringComparison.Ordinal))e.Request.Headers.SetHeader("X-Orbitry-Session",Api.Session); };
+    core.WebResourceRequested+=(o,e)=>{ if(e.Request.Uri.StartsWith(Api.Base+"/",StringComparison.Ordinal))e.Request.Headers.SetHeader("X-Tandem-Session",Api.Session); };
     var st=core.Settings; st.AreDefaultContextMenusEnabled=false; st.AreDevToolsEnabled=false; st.IsStatusBarEnabled=false; st.IsZoomControlEnabled=false; st.AreDefaultScriptDialogsEnabled=false;
     st.AreBrowserAcceleratorKeysEnabled=false; st.IsGeneralAutofillEnabled=false; st.IsPasswordAutosaveEnabled=false;
     Quiet.Apply(core,Api.Base);

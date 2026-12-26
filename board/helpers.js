@@ -58,10 +58,10 @@
   // Only the clocks move every second, so nothing you read or select is redrawn away.
   setInterval(()=>{for(const el of document.querySelectorAll('.hlpCard.running,#helperBox .hlp.running,#helperBox.chatting')){
     const h=find(el===box?open:el.dataset.id||el.querySelector('.hlpOpen')?.dataset.id),s=el.querySelector('.hlpState');if(h?.state==='running'&&s)s.textContent=(el.matches('.hlpCard')?'':nm(h.from)+' · ')+state(h)}},1000);
-  addEventListener('orbitry',e=>{const d=e.detail;
+  addEventListener('tandem',e=>{const d=e.detail;
     if(d.t==='helper'){list.set(d.helper.id,d.helper);if(d.helper.state!=='running')wait.delete(d.helper.id);draw()}
     else if(d.t==='snapshot')load();
   });
   function load(){post('/helpers',{}).then(r=>r.json()).then(r=>{if(!Array.isArray(r.helpers))return;for(const h of r.helpers)list.set(h.id,h);draw()}).catch(()=>{})}
-  window.orbitrySubs={since:(who,from,to=Infinity)=>[...list.values()].filter(h=>h.from===who&&h.start>=from&&h.start<to).sort((a,b)=>a.start-b.start),paint(el,subs){el.subs=subs;paint(el,subs)}};
+  window.tandemSubs={since:(who,from,to=Infinity)=>[...list.values()].filter(h=>h.from===who&&h.start>=from&&h.start<to).sort((a,b)=>a.start-b.start),paint(el,subs){el.subs=subs;paint(el,subs)}};
 })();

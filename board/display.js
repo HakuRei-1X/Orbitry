@@ -42,8 +42,8 @@ const Display = (() => {
     else { const dropped = t.hist.splice(t.hi + 1); t.hist.push(src); if (t.hist.length > 30) dropped.push(...t.hist.splice(0, t.hist.length - 30)); releaseFiles(dropped); t.hi = t.hist.length - 1; t.src = src; t.name = opts.name; t.dir = t.code = false; }
     cur = t.id; save();
     if (!isBlob(src)) localStorage.dispRecent = JSON.stringify([src, ...read('dispRecent', []).filter(x => !same(x, src))].slice(0, 12));
-    if (opts.focus && tab !== 'display') { if (opts.fromAgent) $('#dispbadge').hidden = false; else { window.orbitryTabs?.showPanel(); return $('[data-tab="display"]').click(); } }
-    else if (opts.focus && !opts.fromAgent) window.orbitryTabs?.showPanel();
+    if (opts.focus && tab !== 'display') { if (opts.fromAgent) $('#dispbadge').hidden = false; else { window.tandemTabs?.showPanel(); return $('[data-tab="display"]').click(); } }
+    else if (opts.focus && !opts.fromAgent) window.tandemTabs?.showPanel();
     render();
   }
   function close(ids) {
@@ -117,7 +117,7 @@ const Display = (() => {
     mute.onclick = () => { el.muted = !el.muted; if (!el.muted && !el.volume) el.volume = .5; }; vol.oninput = () => { el.volume = vol.value / 100; el.muted = !+vol.value; };
     for (const n of ['play', 'pause', 'timeupdate', 'volumechange', 'loadedmetadata', 'ended']) el.addEventListener(n, paint); el.after(bar); paint();
   }
-  const home = () => window.orbitryTabs?.cwd || S.agents.codex?.cwd || S.root;
+  const home = () => window.tandemTabs?.cwd || S.agents.codex?.cwd || S.root;
 
   // ---------- websites (a native page above the board) and pictures of them ----------
   let native = null, activeUrl = '', ready = false, taking = null, pendingResize = 0, grab = null;
@@ -129,7 +129,7 @@ const Display = (() => {
   add.onclick = async () => {
     if (add.disabled) return; if (native) return capture(false); const t = current(), what = grab; if (!what || !t) return;
     add.disabled = true;
-    try { const pic = what === 'file' ? null : await what(); added(await window.orbitryTabs.attach(pic ? { pics: [pic] } : { files: [t.src] })); }
+    try { const pic = what === 'file' ? null : await what(); added(await window.tandemTabs.attach(pic ? { pics: [pic] } : { files: [t.src] })); }
     catch (e) { toast('Could not add this: ' + (e.message || e)); } updateShots();
   };
   // Any picture source, as a JPEG no larger than 2000 pixels.
@@ -145,7 +145,7 @@ const Display = (() => {
     const {overlay}=taking;
     taking=null;overlay?.remove();pane.classList.remove('cropping');updateShots();schedule();
     if(!frames)return;
-    window.orbitryTabs.attach({pics:frames}).then(added);
+    window.tandemTabs.attach({pics:frames}).then(added);
   }
   // The page stands still as a picture: point at parts of it, draw, write, or cut a piece out. Then it goes to the chat.
   const MARK = '#ff4d3d', TOOLS = [
@@ -192,8 +192,8 @@ const Display = (() => {
         if (taking !== shot) return;
         // What was clicked, by number, is written into your message where you can still change it.
         const list = marks.filter(m => m.t === 'pick').map((m, i) => (i + 1) + '. ' + m.name + (m.note ? ': ' + m.note : ''));
-        if (list.length) { const box = window.orbitryTabs.box, where = /^https?:/i.test(activeUrl) ? activeUrl.split(/[?#]/)[0].slice(0, 200) : ''; box.value = (box.value.trim() ? box.value.trimEnd() + '\n\n' : '') + (where ? 'On ' + where + '\n' : '') + list.join('\n'); box.dispatchEvent(new Event('input', { bubbles: true })); }
-        endShot(pics); if (list.length) window.orbitryTabs.box.focus();
+        if (list.length) { const box = window.tandemTabs.box, where = /^https?:/i.test(activeUrl) ? activeUrl.split(/[?#]/)[0].slice(0, 200) : ''; box.value = (box.value.trim() ? box.value.trimEnd() + '\n\n' : '') + (where ? 'On ' + where + '\n' : '') + list.join('\n'); box.dispatchEvent(new Event('input', { bubbles: true })); }
+        endShot(pics); if (list.length) window.tandemTabs.box.focus();
       } catch { if (taking === shot) { endShot(); toast('The picture could not be made.'); } }
     }
     // A small field on the picture: a note for a clicked part, or text to write on it.
@@ -308,7 +308,7 @@ const Display = (() => {
   $('#dback').onclick = () => native?.hasBack ? hostPage('back') : step(-1);
   $('#dfwd').onclick = () => native?.hasForward ? hostPage('forward') : step(1);
   $('#dreload').onclick = () => native ? hostPage('refresh') : render();
-  $('#dwide').onclick = () => window.orbitryDockFull?.();
+  $('#dwide').onclick = () => window.tandemDockFull?.();
   const openBlob = f => open(URL.createObjectURL(f), { name: f.name, focus: true });
   $('#dpick').onchange = e => { const f = e.target.files[0]; if (f) openBlob(f); e.target.value = ''; };
   dv.addEventListener('dragover', e => { e.preventDefault(); dv.classList.add('drop'); });
@@ -339,7 +339,7 @@ const Display = (() => {
     if (kind === 'audio') { v.innerHTML = '<div class="dsMedia"><audio></audio></div>'; controls($('audio', v)); $('audio', v).src = url; grab = attachable; return updateShots(); }
     if (kind === 'model') { grab = attachable; updateShots(); let at = url, ext = extOf(t.name || src);
       // Blender turns its own file into one the viewer can show. A second look is instant.
-      if (ext === 'blend') { if (!attachable) return msg(v, 'Save this Blender file on your PC first.'); msg(v, 'Blender is opening it…'); stamp(await fetch(url, { method: 'HEAD' }).catch(() => new Response())); const r = await post('/studio', { action: 'glb', file: src }).then(r => r.json()).catch(() => ({ error: 'Orbitry did not answer.' })); if (!live()) return; if (r.error) return msg(v, r.error, 'Open with its own app', outside); at = fileSrc(r.file); ext = 'glb'; }
+      if (ext === 'blend') { if (!attachable) return msg(v, 'Save this Blender file on your PC first.'); msg(v, 'Blender is opening it…'); stamp(await fetch(url, { method: 'HEAD' }).catch(() => new Response())); const r = await post('/studio', { action: 'glb', file: src }).then(r => r.json()).catch(() => ({ error: 'Tandem did not answer.' })); if (!live()) return; if (r.error) return msg(v, r.error, 'Open with its own app', outside); at = fileSrc(r.file); ext = 'glb'; }
       return model(v, at, ext); }
     if (!keep) msg(v, 'Loading…');
     try {
@@ -363,7 +363,7 @@ const Display = (() => {
     footer(lines.length.toLocaleString() + (lines.length === 1 ? ' line' : ' lines') + ' · ' + bytes(size || text.length), [['Wrap', b => { const on = $('pre', v).classList.toggle('wrap'); localStorage.dispWrap = on ? 'on' : 'off'; b.setAttribute('aria-pressed', on); }, { on: wrap }], ['Copy', () => copy(text)], ...seg]);
   }
   // A page made of several files: its own styles, scripts and pictures are put inside it, because the sealed frame cannot read files.
-  // Pages here are closed off from Orbitry, so they have no storage of their own. This one lasts as long as the page is open.
+  // Pages here are closed off from Tandem, so they have no storage of their own. This one lasts as long as the page is open.
   const STORE = `for(const k of ['localStorage','sessionStorage'])try{window[k]}catch{const m=new Map,api={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem(k,v){m.set(String(k),String(v))},removeItem(k){m.delete(String(k))},clear(){m.clear()},key:i=>[...m.keys()][i]??null};Object.defineProperty(window,k,{configurable:true,value:new Proxy(api,{get:(o,p)=>p==='length'?m.size:p in o?o[p]:m.get(p),set:(o,p,v)=>(m.set(p,String(v)),true),deleteProperty:(o,p)=>(m.delete(p),true),has:(o,p)=>p in o||m.has(p),ownKeys:()=>[...m.keys()],getOwnPropertyDescriptor:(o,p)=>m.has(p)?{value:m.get(p),enumerable:true,configurable:true,writable:true}:undefined})})}`;
   async function whole(text, src) {
     if (isUrl(src)) return text; const dir = parentOf(src).replace(/\\/g, '/'), doc = new DOMParser().parseFromString(text, 'text/html');

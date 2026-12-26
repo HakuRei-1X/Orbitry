@@ -1,7 +1,7 @@
 'use strict';
 // Flow: a team as boxes with lines between them. The lines say who gets whose work and when. tabs.js runs it (flowRun).
 (()=>{
-  const P=window.orbitryPlus,{el,btn}=P,T=()=>window.orbitryTabs,K=()=>T().kit,MAX=12;
+  const P=window.tandemPlus,{el,btn}=P,T=()=>window.tandemTabs,K=()=>T().kit,MAX=12;
   const W=196,H=86,GX=250,GY=116;
   // ---------- the graph ----------
   // A line that leads back to an earlier role is a loop: it only counts when a check asks for fixes.
@@ -43,9 +43,9 @@
     if(!flow()){if(busy())return toast('Wait for this turn, or press Stop.');E().team(v=>{const x=from(v);v.flow=x.flow;for(const [id,k] of Object.entries(x.kits))for(const w of ['skills','memory','learns','effort'])if(v[w]?.[k])v[w]['s:'+id]=structuredClone(v[w][k])})}
     else if(!flow().on)change(f=>{f.on=true});
     if(!flow())return;
-    sel='';fitted=false;pg=window.orbitryPage.open('flowPage','Flow',{sub:t.name,back:()=>{pg=null;clearInterval(timer);K().repaint()}});
+    sel='';fitted=false;pg=window.tandemPage.open('flowPage','Flow',{sub:t.name,back:()=>{pg=null;clearInterval(timer);K().repaint()}});
     const add=btn('+ Role',()=>K().openMenu(add,{wide:true,items:TEMPLATES.map(([n])=>({id:n,label:n})),done:x=>addRole(x.id)})),r=el('label','fpPick','Fix rounds '),s=el('select','plPick');s.dataset.plain='1';for(const i of [1,2,3,4,5])s.append(new Option(i,i));s.value=flow().rounds||2;s.onchange=()=>change(f=>{f.rounds=+s.value});r.append(s);
-    pg.acts.append(r,add,btn('Tidy up',()=>{change(f=>{tidy(f)});fit()}),btn('Use the simple order',()=>{if(busy())return toast('Wait for this turn, or press Stop.');E().team(v=>{v.flow.on=false});window.orbitryPage.close();toast('The Work tab order counts again. Your flow is kept.')}));
+    pg.acts.append(r,add,btn('Tidy up',()=>{change(f=>{tidy(f)});fit()}),btn('Use the simple order',()=>{if(busy())return toast('Wait for this turn, or press Stop.');E().team(v=>{v.flow.on=false});window.tandemPage.close();toast('The Work tab order counts again. Your flow is kept.')}));
     const b=pg.body;b.classList.add('flBody');const area=el('div','flArea');area.tabIndex=0;area.setAttribute('aria-label','Roles and the lines between them');world=el('div','flWorld');svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.classList.add('flLines');world.append(svg);area.append(world);side=el('aside','flSide');
     const form=el('form','flGoal'),i=el('textarea');i.rows=1;i.placeholder='Give the flow a goal';i.setAttribute('aria-label','Goal');const go=el('button','btn go','Run');go.type='submit';const stop=btn('Stop',()=>K().runs.get(t.id)?.stop(true));stop.classList.add('flStop');form.append(i,stop,go);
     i.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
@@ -103,8 +103,8 @@
     world.querySelectorAll('.flNode').forEach(x=>x.remove());
     for(const n of flow().nodes){
       const m=K().members(t).find(x=>x.id===n.who),msg=t.msgs.findLast(x=>x.step?.id===n.id&&x.time>=(t.flow?.at||0)),s=t.flow?.stage?st[n.id]||'':'',c=el('div','flNode '+s+(sel===n.id?' sel':''));c.dataset.id=n.id;c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label',n.name+', '+(m?.label||'no model'));c.style.left=n.x+'px';c.style.top=n.y+'px';
-      const h=el('b','',n.name),w=el('span','flWho');w.innerHTML=m?window.orbitryAI?.badge(m)||'':'';w.append(el('span','',m?.label||'Choose a model'));
-      c.append(h,w,el('small','',msg?.streaming?(K().doing(msg)||'').replace(/^is /,''):s==='ok'?'Done'+(msg?.use?' · '+window.orbitryPage.big(window.orbitryPage.tokens([msg]))+' tokens':''):s==='failed'?'Stopped with a problem':s==='skip'?'Not needed':[n.edit&&'changes files',n.check&&'checks',n.ask&&'asks you'].filter(Boolean).join(' · ')||'reads and answers'));
+      const h=el('b','',n.name),w=el('span','flWho');w.innerHTML=m?window.tandemAI?.badge(m)||'':'';w.append(el('span','',m?.label||'Choose a model'));
+      c.append(h,w,el('small','',msg?.streaming?(K().doing(msg)||'').replace(/^is /,''):s==='ok'?'Done'+(msg?.use?' · '+window.tandemPage.big(window.tandemPage.tokens([msg]))+' tokens':''):s==='failed'?'Stopped with a problem':s==='skip'?'Not needed':[n.edit&&'changes files',n.check&&'checks',n.ask&&'asks you'].filter(Boolean).join(' · ')||'reads and answers'));
       const port=el('i','flPort');port.title='Drag to the role that comes next';c.append(port);world.append(c);
     }
     if(had)world.querySelector('[data-id="'+had+'"]')?.focus({preventScroll:true});lines();
@@ -120,9 +120,9 @@
     const box=(k,label,tip)=>{const l=el('label','flCheck'),c=el('input');c.type='checkbox';c.checked=!!n[k];c.disabled=lock;c.dataset.k=k;c.onchange=()=>set(k,c.checked);const w=el('span');w.append(el('b','',label),el('small','',tip));l.append(c,w);return l};
     side.append(i,who,a,box('edit','May change files','Otherwise it only reads and answers.'),box('check','Checks the work','Ends with pass or fix, and can send work back.'),box('ask','Ask me before going on','You see the answer first and can ask for changes.'));
     const others=flow().nodes.filter(x=>x.id!==n.id);if(others.length){side.append(el('h3','','Goes on to'));for(const o of others){const l=el('label','flCheck'),c=el('input');c.type='checkbox';c.disabled=lock;c.checked=flow().links.some(x=>x.a===n.id&&x.b===o.id);c.dataset.k='to'+o.id;c.onchange=()=>join(n.id,o.id,c.checked);l.append(c,el('span','',o.name));side.append(l)}}
-    const bar=el('div','plBar'),x=btn('Remove',()=>remove(n.id)),msg=t.msgs.findLast(x=>x.step?.id===n.id);x.disabled=lock;bar.append(x);if(msg)bar.append(btn('Show its answer',()=>{window.orbitryPage.close();P.show(t,msg)}));side.append(bar);
+    const bar=el('div','plBar'),x=btn('Remove',()=>remove(n.id)),msg=t.msgs.findLast(x=>x.step?.id===n.id);x.disabled=lock;bar.append(x);if(msg)bar.append(btn('Show its answer',()=>{window.tandemPage.close();P.show(t,msg)}));side.append(bar);
     if(keep)[...side.querySelectorAll('[aria-label],[data-k]')].find(e=>(e.getAttribute('aria-label')||e.dataset.k)===keep)?.focus();
   }
-  window.orbitryFlow={graph,wrong,from,tidy,open};
+  window.tandemFlow={graph,wrong,from,tidy,open};
   P.top.push(['flow','Flow','your team as connected boxes',x=>open(x)]);
 })();

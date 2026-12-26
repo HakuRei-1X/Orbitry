@@ -1,5 +1,5 @@
-// Starts orbitry-core (the Rust backend in ../core) and forwards ported routes to it.
-// If the binary is missing or down, callers fall back to the Node handlers, so Orbitry never breaks.
+// Starts tandem-core (the Rust backend in ../core) and forwards ported routes to it.
+// If the binary is missing or down, callers fall back to the Node handlers, so Tandem never breaks.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -8,14 +8,14 @@ import path from 'node:path';
 let port = 0, key = '', ready = false, child = null, tries = 0;
 
 export function startCore(here, corePort, env = {}) {
-  // Packaged builds put orbitry-core.exe at the app root; dev builds leave it in core/target/release.
-  const exe = [process.env.ORBITRY_CORE_EXE, path.join(here, '..', 'orbitry-core.exe'), path.join(here, '..', 'core', 'target', 'release', 'orbitry-core.exe')].find(p => p && fs.existsSync(p));
-  if (!exe) return console.log('orbitry-core not built; using Node routes');
+  // Packaged builds put tandem-core.exe at the app root; dev builds leave it in core/target/release.
+  const exe = [process.env.TANDEM_CORE_EXE, path.join(here, '..', 'tandem-core.exe'), path.join(here, '..', 'core', 'target', 'release', 'tandem-core.exe')].find(p => p && fs.existsSync(p));
+  if (!exe) return console.log('tandem-core not built; using Node routes');
   port = corePort; key = crypto.randomBytes(24).toString('hex');
   const launch = () => {
     ready = false;
-    // stdin stays open: when this Node process exits, orbitry-core sees EOF and exits too.
-    child = spawn(exe, [], { env: { ...process.env, ORBITRY_CHECKPOINTS: path.join(here, "checkpoints"), ...env, ORBITRY_CORE_PORT: String(port), ORBITRY_CORE_KEY: key }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    // stdin stays open: when this Node process exits, tandem-core sees EOF and exits too.
+    child = spawn(exe, [], { env: { ...process.env, TANDEM_CHECKPOINTS: path.join(here, "checkpoints"), ...env, TANDEM_CORE_PORT: String(port), TANDEM_CORE_KEY: key }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     child.stdout.on('data', d => { if (/ready/.test(d)) { ready = true; tries = 0; } });
     child.stderr.on('data', d => console.error('[core]', String(d).trim()));
     child.on('error', e => console.error('[core]', e.message));
@@ -29,7 +29,7 @@ export function startCore(here, corePort, env = {}) {
   launch();
 }
 
-// Returns {status, body} from orbitry-core, or null when the caller should use the Node handler.
+// Returns {status, body} from tandem-core, or null when the caller should use the Node handler.
 export async function core(route, body) {
   if (!ready) return null;
   try {

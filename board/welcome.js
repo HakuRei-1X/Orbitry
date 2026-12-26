@@ -1,8 +1,8 @@
 // The welcome screen: what this PC already has, and one button for each thing that is missing. setup.mjs does the checking.
 (()=>{
   // ---------- an installer or a sign-in, line by line. Resolves when its window closes ----------
-  const post2=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Orbitry did not answer.'}));
-  window.orbitrySteps=({job,title,kind,id})=>new Promise(done=>{
+  const post2=b=>post('/setup',b).then(r=>r.json()).catch(()=>({error:'Tandem did not answer.'}));
+  window.tandemSteps=({job,title,kind,id})=>new Promise(done=>{
     const d=document.createElement('dialog');d.className='stepDlg';d.setAttribute('aria-label',title);
     d.innerHTML='<header><i aria-hidden="true"></i><b></b><span role="status"></span></header><div class="stCode" hidden><code></code><button type="button">Copy</button></div><div class="stLink" hidden><button type="button" class="primary">Open the sign-in page</button></div><pre tabindex="0" aria-label="Output"></pre><form><input spellcheck="false" autocomplete="off" aria-label="Answer" placeholder="Type an answer"><button>Send</button></form><footer><button type="button" class="stWin">Use a separate window</button><span></span><button type="button" class="stEnd">Stop</button></footer>';
     document.body.append(d);const q=s=>d.querySelector(s),say=q('header span'),out=q('pre'),end=q('.stEnd'),login=kind==='login';
@@ -37,7 +37,7 @@
   ];
   const dlg=document.createElement('dialog');dlg.id='welcomeDlg';dlg.setAttribute('aria-labelledby','wlTitle');document.body.append(dlg);
   let state={},first=false,folder='',timer=0,busy=false,waiting='';
-  const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Orbitry did not answer.'}));if(d.error)throw Error(d.error);return d};
+  const call=async b=>{const r=await post('/setup',b),d=await r.json().catch(()=>({error:'Tandem did not answer.'}));if(d.error)throw Error(d.error);return d};
   const ready=id=>{const s=state[id];return !!s&&!s.failed&&(id==='cloud'?s.names?.length>0:id==='local'?s.ready:s.installed&&(id==='git'||id==='omp'||s.signedIn!==false))};
   function view(r){
     const s=state[r.id];
@@ -59,7 +59,7 @@
     const n=ROWS.filter(r=>r.ai&&ready(r.id)).length,known=ROWS.every(r=>state[r.id]);
     $('.wlCount',dlg).textContent=!known?'':n?n+(n===1?' AI is ready':' AIs are ready'):'You can look around first and connect an AI later';
     const go=$('.wlGo',dlg);go.textContent=!first?'Done':known&&!n?'Skip for now':'Start';go.classList.add('primary');
-    $('.wlFolder',dlg).textContent=folder||(S.agents?.codex?.cwd||'').replace(/^.*[\\/](?:Orbitry|Tandem)[\\/]no-folder$/i,'')||'None';
+    $('.wlFolder',dlg).textContent=folder||(S.agents?.codex?.cwd||'').replace(/^.*[\\/](?:Tandem|Orbitry)[\\/]no-folder$/i,'')||'None';
   }
   async function check(only){const mine=state;try{Object.assign(mine,await call({action:'status',only}))}catch(e){if(!mine[only]||mine[only].failed)mine[only]={failed:true};if(mine===state)fail(e)}if(mine===state)paint()}
   const checkAll=()=>{for(const r of ROWS)check(r.id)}; // One request each, so a slow tool never holds up the others.
@@ -76,23 +76,23 @@
     if(!state[id])return;
     if(id==='cloud'||id==='local'){
       const d=id==='cloud'?$('#connectDlg'):$('#localChat');d.addEventListener('close',()=>check(id),{once:true});
-      return id==='cloud'?window.orbitryConnect.show():window.openLocalLLM(true);
+      return id==='cloud'?window.tandemConnect.show():window.openLocalLLM(true);
     }
     if(waiting===id){clearTimeout(timer);waiting='';return check(id)}
     const s=state[id],r=await call({action:s.installed?'login':'install',id});
     if(r.page){post('/openext',{target:r.page});return fail(Error('Windows Package Manager is not on this PC, so the download page is opening instead.'))}
     if(!r.job)return watch(id);
-    waiting=id;paint();const how=await window.orbitrySteps({...r,kind:s.installed?'login':'install',id});
+    waiting=id;paint();const how=await window.tandemSteps({...r,kind:s.installed?'login':'install',id});
     if(how==='window')return watch(id);
     waiting='';delete state[id];paint();await check(id);if(id==='gh')GH.load(true);
   }
   async function choose(){
     const known=[...new Set([S.agents?.codex?.cwd,S.agents?.claude?.cwd].filter(p=>p&&!/[\\/]no-folder$/i.test(p)))].map(p=>({path:p}));
-    const to=await window.orbitryFolder.pick({anchor:$('.wlDir button',dlg),title:'Project folder',value:folder,known,none:'No project'});if(to===null)return;
-    if(!to){folder='';const t=orbitryTabs.find(orbitryTabs.active);if(t&&!t.msgs.length){t.cwd=orbitryTabs.kit.home();t.sessions={};orbitryTabs.persist(t);orbitryTabs.paint()}return paint()}
+    const to=await window.tandemFolder.pick({anchor:$('.wlDir button',dlg),title:'Project folder',value:folder,known,none:'No project'});if(to===null)return;
+    if(!to){folder='';const t=tandemTabs.find(tandemTabs.active);if(t&&!t.msgs.length){t.cwd=tandemTabs.kit.home();t.sessions={};tandemTabs.persist(t);tandemTabs.paint()}return paint()}
     const d=await(await post('/newin',{agents:['codex','claude'],cwd:to})).json();if(!d.ok)throw Error(d.error||'Could not use that folder.');
-    folder=to;const t=orbitryTabs.find(orbitryTabs.active);
-    if(t&&!t.msgs.length){t.cwd=folder;t.sessions={};orbitryTabs.persist(t);orbitryTabs.paint()}
+    folder=to;const t=tandemTabs.find(tandemTabs.active);
+    if(t&&!t.msgs.length){t.cwd=folder;t.sessions={};tandemTabs.persist(t);tandemTabs.paint()}
     paint();
   }
   async function finish(){
@@ -107,7 +107,7 @@
   window.showWelcome=(isFirst=false)=>{
     if(dlg.open)return;first=isFirst;state={};waiting='';folder='';
     const row=r=>'<li data-row="'+r.id+'"><i aria-hidden="true"></i><span class="wlText"><b>'+r.name+'</b><small>'+r.about+'</small></span><span class="wlState" role="status"></span><button type="button"></button></li>';
-    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Orbitry':'Set up Orbitry')+'</h2><p>Chat with your AIs one at a time, or let them work as a team. Everything here is optional.</p></header><div class="wlBody">'+
+    dlg.innerHTML='<header><h2 id="wlTitle">'+(first?'Welcome to Tandem':'Set up Tandem')+'</h2><p>Chat with your AIs one at a time, or let them work as a team. Everything here is optional.</p></header><div class="wlBody">'+
       '<label class="wlField">What should we call you?<input class="wlName" maxlength="48" placeholder="Your name" autocomplete="nickname"></label>'+
       '<h3>Your AIs <small>Pick any, or none</small></h3><ul>'+ROWS.filter(r=>r.ai).map(row).join('')+'</ul><h3>Let them work <small>Optional</small></h3><ul>'+ROWS.filter(r=>r.hands).map(row).join('')+'</ul><h3>Keep your work safe <small>Optional</small></h3><ul>'+ROWS.filter(r=>!r.ai&&!r.hands).map(row).join('')+'</ul>'+
       '<h3>Project folder (optional)</h3><div class="wlDir"><span class="wlText"><b class="wlFolder"></b><small>For reading and changing files</small></span><button type="button">Choose</button></div><p class="wlErr" role="alert" hidden></p></div>'+

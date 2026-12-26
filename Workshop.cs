@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 // Search and download Wallpaper Engine wallpapers through Steam, with the account that is signed in to Steam on this PC.
-// Orbitry starts itself a second time for this ("Orbitry.exe --workshop"), only while the Workshop list is in use:
+// Tandem starts itself a second time for this ("Tandem.exe --workshop"), only while the Workshop list is in use:
 // Steam ties a program to one app for as long as it runs. No password or key is involved.
 sealed class Workshop : IDisposable {
   readonly Control ui;readonly Action<object> post;
@@ -21,7 +21,7 @@ sealed class Workshop : IDisposable {
       if(helper==null||helper.HasExited){
         var start=new ProcessStartInfo(Application.ExecutablePath,"--workshop"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8};
         start.EnvironmentVariables["SteamAppId"]=start.EnvironmentVariables["SteamGameId"]=Steam.App.ToString();
-        start.EnvironmentVariables["ORBITRY_WALLPAPER_ENGINE"]=app;
+        start.EnvironmentVariables["TANDEM_WALLPAPER_ENGINE"]=app;
         var p=helper=Process.Start(start);
         p.OutputDataReceived+=(o,e)=>{if(e.Data!=null)Say(Api.Parse(e.Data));};
         p.BeginOutputReadLine();
@@ -78,7 +78,7 @@ sealed class Workshop : IDisposable {
       closed=true;
     }){IsBackground=true}.Start();
     try{
-      var bin=Path.Combine(Environment.GetEnvironmentVariable("ORBITRY_WALLPAPER_ENGINE")??"","bin","steam_api64.dll");
+      var bin=Path.Combine(Environment.GetEnvironmentVariable("TANDEM_WALLPAPER_ENGINE")??"","bin","steam_api64.dll");
       if(!File.Exists(bin)||Steam.LoadLibrary(bin)==IntPtr.Zero){Out(new {type="shopError",error="Install Wallpaper Engine in Steam to browse its Workshop."});return;}
       if(!Steam.SteamAPI_IsSteamRunning()&&!StartSteam()){Out(new {type="shopError",error="Steam could not be started."});return;}
       int state=-1;

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Runtime.InteropServices;
 
-// Only touch a verified renderer started by Orbitry, never the user's Wallpaper Engine desktop or settings.
+// Only touch a verified renderer started by Tandem, never the user's Wallpaper Engine desktop or settings.
 public static class SceneWindow {
   [ComImport,Guid("56FDF342-FD6D-11D0-958A-006097C9A090"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface ITaskbarList {
@@ -17,8 +17,8 @@ public static class SceneWindow {
   [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string cls,string title);
   const int Extended=-20, Tool=0x80, App=0x40000, NoActivate=0x08000000;
   public static bool KeepInTray(IntPtr h,string path,string expected) {
-    if(h==IntPtr.Zero||!expected.StartsWith("Orbitry-",StringComparison.Ordinal)||expected.Length!=40)return false;
-    Guid id;if(!Guid.TryParseExact(expected.Substring(8),"N",out id))return false;
+    if(h==IntPtr.Zero||!expected.StartsWith("Tandem-",StringComparison.Ordinal)||expected.Length!=39)return false;
+    Guid id;if(!Guid.TryParseExact(expected.Substring(7),"N",out id))return false;
     uint pid;GetWindowThreadProcessId(h,out pid);
     var title=new StringBuilder(128);GetWindowText(h,title,title.Capacity);
     if(title.ToString()!=expected || FindWindow(null,expected)!=h || pid==0)return false;

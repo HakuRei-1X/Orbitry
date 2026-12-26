@@ -1,4 +1,4 @@
-// Orbitry server: runs Codex and Claude Code headless and serves the web UI.
+// Tandem server: runs Codex and Claude Code headless and serves the web UI.
 // Start: node board/server.mjs [--x N --y N --w N --h N] [--no-window]
 import {place} from './names.mjs';
 import {createConnect} from './connect.mjs';
@@ -31,7 +31,7 @@ import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
 import * as cp from 'node:child_process';
-// Everything Orbitry starts runs hidden (no console windows) unless a call asks to be seen with windowsHide: false.
+// Everything Tandem starts runs hidden (no console windows) unless a call asks to be seen with windowsHide: false.
 const hidden = o => Object.assign({ windowsHide: true }, o || {});
 const spawn = (c, a, o) => cp.spawn(c, a, hidden(o)), spawnSync = (c, a, o) => cp.spawnSync(c, a, hidden(o));
 import { fileURLToPath } from 'node:url';
@@ -50,8 +50,8 @@ import { closeAfterExit, cliEnv, dpapi, runPolicy, clean, discordRoute, suggestR
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
-const PORT = Number(process.env.ORBITRY_PORT || 47821), FILE_PORT = PORT+1;
-const TOOLS_KEY = crypto.randomUUID(); // orbitry-tools.mjs only; never the board token
+const PORT = Number(process.env.TANDEM_PORT || 47821), FILE_PORT = PORT+1;
+const TOOLS_KEY = crypto.randomUUID(); // tandem-tools.mjs only; never the board token
 const asks = new Map(); // ask/plan cards waiting for the user
 const showSub=(view,stop)=>{if(!helpers.has(view.id)){helpers.set(view.id,{view,stop});while(helpers.size>60)helpers.delete(helpers.keys().next().value)}emitLocal({t:'helper',helper:view})};
 const helpers = new Map(); // helper agents for the Helpers panel: id -> {view, controller}
@@ -59,9 +59,9 @@ function helperEnd(id,state,text){const h=helpers.get(id);if(!h||h.view.state!==
 const todos = {}; // live to-do list per agent
 // Commands need this token (only the board page receives it), and local files are served on a
 // separate port under it, so other websites open in a browser can neither drive the agents nor read files.
-const SESSION=process.env.ORBITRY_SESSION;
-delete process.env.ORBITRY_SESSION;
-if(!/^[a-f0-9]{64}$/.test(SESSION||''))throw Error('Start Orbitry from Orbitry.exe');
+const SESSION=process.env.TANDEM_SESSION;
+delete process.env.TANDEM_SESSION;
+if(!/^[a-f0-9]{64}$/.test(SESSION||''))throw Error('Start Tandem from Tandem.exe');
 const DESKTOP='desktop';
 const TOKEN = 'board'; // UI marker only. Native session header authenticates requests.
 const BOARD_ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -73,8 +73,8 @@ const chatLog=createChatLog(path.join(HERE,'chats'));
 const recall=createRecall(path.join(HERE,'chats'),{secret:x=>!!nda.find(x)});
 const team=createTeam(path.join(HERE,'skills')),profiles=createProfiles(path.join(HERE,'profiles.json')),connect=createConnect(path.join(HERE,'connections.json'),dpapi),learned=createLearned(path.join(HERE,'learned.json')),skills=createSkills(path.join(HERE,'skills'));
 // Rust backend (../core). Ported routes go there first and fall back to Node if it is down.
-startCore(HERE,PORT+4,{ORBITRY_LOCAL_CHATS:path.join(HERE,'local-chats')});
-const localAgent=createAgent(path.join(place(process.env.LOCALAPPDATA||HOME,'Orbitry'),'local-agent-'+PORT+'.json'));
+startCore(HERE,PORT+4,{TANDEM_LOCAL_CHATS:path.join(HERE,'local-chats')});
+const localAgent=createAgent(path.join(place(process.env.LOCALAPPDATA||HOME,'Tandem'),'local-agent-'+PORT+'.json'));
 
 // ---------- config ----------
 function readCfg() {
@@ -96,8 +96,8 @@ function readCfg() {
 }
 // A chat without a project folder works in an empty folder of its own, never in whichever project was used last.
 // One folder for every chat without a project of its own, so its models can always make files. It comes back when somebody deletes it.
-const sharedFolder=()=>{const d=place(path.join(HOME,'Documents'),'Orbitry files');try{fs.mkdirSync(d,{recursive:true});return d}catch{return ''}};
-const noFolder = () => { const d = path.join(place(process.env.LOCALAPPDATA || HOME, 'Orbitry'), 'no-folder'); fs.mkdirSync(d, { recursive: true }); return d; };
+const sharedFolder=()=>{const d=place(path.join(HOME,'Documents'),'Tandem files');try{fs.mkdirSync(d,{recursive:true});return d}catch{return ''}};
+const noFolder = () => { const d = path.join(place(process.env.LOCALAPPDATA || HOME, 'Tandem'), 'no-folder'); fs.mkdirSync(d, { recursive: true }); return d; };
 const splitArgs = s => (s.match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/^"|"$/g, ''));
 const readText = f => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, ''); } catch { return ''; } };
 const writeText = (f, s) => { try { fs.writeFileSync(path.join(ROOT, f), s); } catch {} };
@@ -142,7 +142,7 @@ if(mcp.names().length)harness.share.up().catch(()=>{}); // So that Codex can use
 const work=createWork({run:(...x)=>run(...x),gh:(args,cwd)=>run('gh',args,cwd),folder:project.folder});
 // More folders for one message: {path,edit}. A folder under NDA only joins a chat whose project is under NDA too.
 function moreFolders(list,cwd){const out=[];for(const f of (Array.isArray(list)?list:[]).slice(0,5)){if(typeof f?.path!=='string')continue;let p;try{p=project.folder(f.path)}catch{continue}if(!nda.find(cwd)&&nda.find(p)||closed(p,{search:true,strict:true}))continue;out.push({path:p,edit:f.edit===true})}return out}
-const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','orbitry.ico')});
+const plus=createPlus({spawn,env:cliEnv,icon:path.join(HERE,'icon','tandem.ico')});
 const opencode=createOpencode({guardRisky:(...x)=>care.guard(...x),trim:()=>trimOn,exe:()=>{const f=readCfg().opencode_exe||findTool('opencode');return f&&path.isAbsolute(f)&&fs.existsSync(f)?f:''},env:cliEnv,spawn,about:ABOUT,home:path.join(HERE,'harness','opencode'),file:path.join(HERE,'opencode-keys.json'),dpapi,share:harness.share,
   kill:p=>{try{spawn('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'})}catch{}}});
 const localModelList = () => installedModels().filter(m => m.agent).map(m => ({ id: LOCAL_PREFIX + m.id, label: m.id + ' (local)', efforts: ['low', 'medium', 'high'] }));
@@ -237,7 +237,7 @@ try{
 for (const k of ['codex','claude']) for (const m of hist[k]) delete m.current;
 // Saved queues resume after a restart; only badges with no saved job are stale.
 for (const k of ['codex', 'claude']) { const live = new Set((saved[k]?.queue || []).map(j => j?.msgId).filter(Boolean));
-  for (const m of hist[k] || []) if (m.queued && !live.has(m.id)) { m.queued = false; m.cancelled = true; m.note = (m.note || 'You') + ' · not sent (Orbitry restarted)'; } }
+  for (const m of hist[k] || []) if (m.queued && !live.has(m.id)) { m.queued = false; m.cancelled = true; m.note = (m.note || 'You') + ' · not sent (Tandem restarted)'; } }
 
 function mkAgent(key) {
   const s = saved[key] || {};
@@ -354,7 +354,7 @@ function usePc(b,res,list){
   b.pcUse=pcControl.begin(b.name||b.model,list);res.once('close',b.pcUse.done);b.text=PC_NOTE+b.text;return '';
 }
 const pub = a => ({ computerUse:!!a.computerUse, parentId:hmeta.parents?.[a.sessionId||a.draft]||null, blockedUntil:blockedUntil(a), chatId:a.sessionId||a.draft,title:hmeta.names[a.sessionId||a.draft]||'',permission:a.permission, source:a.proc ? a.run.policy.source : null, waiting:a.run?.approvals?.size || 0, ram: a.proc ? a.ram || 0 : 0, cwd: agentCwd(a), key: a.key, name: a.name, sessionId: a.sessionId, model: a.model, effort: a.effort, liveModel: a.liveModel, usage: a.usage, state: a.state, stateText: a.stateText, started: a.started, tokens: a.tokens, busy: !!a.proc, chatOnly: !!a.chatOnly, queued: !!a.queue, queuedCount: (a.queue ? 1 : 0) + (a.later?.length || 0), paused: !!a.paused, hasReply: !!a.lastReply, handTokens: a.lastReply ? Math.ceil(trimReply(a.lastReply).length / 4) : 0, activity: a.activity, ctx: a.ctx, autoCompact: a.autoCompact, compacting: !!a.proc && a.kind !== 'chat', carry: !!a.carry, sessionEvery:chatEvery(a) });
-// "Allow all for this chat" belongs to the chat that was open, until Orbitry restarts.
+// "Allow all for this chat" belongs to the chat that was open, until Tandem restarts.
 const chatEvery=a=>!!(a.run?.every||a.everyIn?.has(a.sessionId||a.draft));
 const anyEvery=()=>harness.session()||Object.values(agents).some(a=>a.run?.every||a.everyIn?.size);
 
@@ -491,7 +491,7 @@ setInterval(() => {
 function setUsage(a, u) { a.usage = Object.assign({}, a.usage || {}, u, { seen: Date.now() }); emitAgent(a); }
 // ---------- light wallpaper video ----------
 // Wallpaper Engine videos are often 1440p+ at 60-120 fps, which decodes on the CPU and redraws under every
-// blurred panel. Orbitry plays a one-time high-quality 1080p copy capped at 60 fps instead (made in the background at low priority).
+// blurred panel. Tandem plays a one-time high-quality 1080p copy capped at 60 fps instead (made in the background at low priority).
 const WALL_CACHE = path.join(HERE, 'wall-cache'), wallUsed = new Set(); const liteJobs = new Map();
 function ffmpegPath() { for (const d of String(process.env.PATH || '').split(';')) { const p = path.join(d, 'ffmpeg.exe'); if (d && fs.existsSync(p)) return p; } return null; }
 // Only videos heavier than 1080p / 60 fps / 25 Mbit/s get a light copy; lighter ones play as they are.
@@ -590,12 +590,12 @@ function agentCwd(a) { const cfg = readCfg(); return a.cwd || (a.key === 'codex'
 // ---------- shared memory ----------
 // One markdown file per project that both agents read at the start of a session and keep up to date.
 // It lives in the folder both agents share (their common parent folder), or in board\memory when they share none.
-const MEM_TEMPLATE = '# Orbitry shared memory\n\nShared by Codex and Claude Code. Keep it short: durable facts only, no chat history.\n\n## Project\n\n## Decisions\n\n## Conventions\n\n## Open tasks\n\n## Gotchas\n';
+const MEM_TEMPLATE = '# Tandem shared memory\n\nShared by Codex and Claude Code. Keep it short: durable facts only, no chat history.\n\n## Project\n\n## Decisions\n\n## Conventions\n\n## Open tasks\n\n## Gotchas\n';
 function memPath() {
   const a = path.resolve(agentCwd(agents.codex)).split(path.sep), b = path.resolve(agentCwd(agents.claude)).split(path.sep);
   let i = 0; while (i < a.length && i < b.length && a[i].toLowerCase() === b[i].toLowerCase()) i++;
   const common = a.slice(0, i).join(path.sep), home = os.homedir().toLowerCase();
-  if (i >= 3 && common.toLowerCase() !== home && !home.startsWith(common.toLowerCase() + path.sep)) return place(common, 'ORBITRY.md');
+  if (i >= 3 && common.toLowerCase() !== home && !home.startsWith(common.toLowerCase() + path.sep)) return place(common, 'TANDEM.md');
   return path.join(HERE, 'memory', path.basename(agentCwd(agents.codex)).replace(/[^\w.-]+/g, '_') + '.md');
 }
 function memEnsure() { const p = memPath(); try { if (!fs.existsSync(p)) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, MEM_TEMPLATE); } } catch {} return p; }
@@ -617,14 +617,14 @@ function preface(a, both, sharedId) {
 }
 function preface0(a, both, sharedId) {
   const other = a.key === 'codex' ? 'Claude Code' : 'Codex';
-  const shared=both ? `[Also sent to ${other}. Task ${sharedId.slice(0,8)}. Start independent work immediately. While the plan is being written, inspect the task and run independent checks. Run orbitry-sync who with this message to get the lead; the lead runs plan <id> into parts; both run take <id> and done <id> <n>. Parts suit Codex (UI) or Claude (debugging/backend). User assignments override. Claim files before edits; tag handoffs with this ID.]\n\n` : "";
+  const shared=both ? `[Also sent to ${other}. Task ${sharedId.slice(0,8)}. Start independent work immediately. While the plan is being written, inspect the task and run independent checks. Run tandem-sync who with this message to get the lead; the lead runs plan <id> into parts; both run take <id> and done <id> <n>. Parts suit Codex (UI) or Claude (debugging/backend). User assignments override. Claim files before edits; tag handoffs with this ID.]\n\n` : "";
   const toolkit='[Optional math, units, time, text stats and RAM tools: node '+JSON.stringify(path.join(HERE,'model-tools.mjs'))+' help]\n';
   if (a.sessionId && a.prefaced === a.sessionId) {
     if(a.toolsSession===a.sessionId)return shared;
     a.toolsSession=a.sessionId;return toolkit+shared;
   }
   a.prefacePending = true;
-  return toolkit+`[Orbitry in ${agentCwd(a)}. Be brief. Use orbitry-sync every turn (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'orbitry-sync','sync.mjs'))?path.join(ROOT,'orbitry-sync'):place(path.join(HOME,'Documents','Codex'),'orbitry-sync'),'sync.mjs'))}). Claim tasks/files before edits. Log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
+  return toolkit+`[Tandem in ${agentCwd(a)}. Be brief. Use tandem-sync every turn (node ${JSON.stringify(path.join(fs.existsSync(path.join(ROOT,'tandem-sync','sync.mjs'))?path.join(ROOT,'tandem-sync'):place(path.join(HOME,'Documents','Codex'),'tandem-sync'),'sync.mjs'))}). Claim tasks/files before edits. Log short handoffs. Only read ${path.join(ROOT,"notes.txt")} if needed. Append display paths/URLs to ${path.join(HERE,"show.txt")}. Never push/release. For approval append "push | <folder>" or "release | <folder> | <tag> | <title>" to ${path.join(HERE,"publish.txt")}.]\n\n` + shared;
 }
 
 // Keep large JPEGs out of chat snapshots and the model context.
@@ -743,7 +743,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   }
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
-    policy.tools = { mcp: path.join(HERE, 'orbitry-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key, noPlan: !!job.team }; // A team has its own question about the plan. Two would look as if it got stuck.
+    policy.tools = { mcp: path.join(HERE, 'tandem-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key, noPlan: !!job.team }; // A team has its own question about the plan. Two would look as if it got stuck.
   if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude();else if(isCodex){policy.link=harness.share.bridgeNow(cwd);if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
@@ -766,7 +766,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   } catch(e) {
     a.state='error'; a.stateText='Cannot start'; a.discordRun=false;
     addMsg(a,{role:'error',text:'Cannot start '+a.name+' in '+cwd+'. '+e.message}); emitAgent(a);
-    if(policy.discord)dsay(AG[a.key]+' could not start. Check the project folder in Orbitry.');
+    if(policy.discord)dsay(AG[a.key]+' could not start. Check the project folder in Tandem.');
     return;
   }
   Object.assign(a,{proc:p,computerUse:!!policy.pc,ram:0,started:Date.now(),tokens:0,reply:'',stopping:false,limitMsg:null,errTail:'',lastErr:'',
@@ -854,7 +854,7 @@ function requestApproval(a,id,title,details,answer,cmd) {
   }
   if (a.run.policy.chat || a.stopping || requests.has(id)) return answer(false);
   if(cmd&&closedCommand(cmd,{cwd:agentCwd(a)})){addMsg(a,{role:'note',text:'Refused: this would open private files.'});return answer(false)}
-  if(a.run.policy.pc&&/^mcp__orbitry-pc__/.test(title))return answer(true); // The user confirmed this one task.
+  if(a.run.policy.pc&&/^mcp__tandem-pc__/.test(title))return answer(true); // The user confirmed this one task.
   const link=/^mcp__(.+?)__/.exec(title)?.[1];if(link&&mcp.names().includes(link)&&(mcp.free(link)||harness.every()==='all')&&a.run.policy.source!=='discord'&&!nda.find(agentCwd(a)))return answer(true); // A connector you said need not ask.
   const rule=ruleFor(title,cmd,details,agentCwd(a));
   if (a.run.policy.source!=='discord' && (cmd&&harness.every()==='all' || rule.id==='all-commands'&&(harness.every()||chatEvery(a)) || ruleAllowed(allowRules[ruleKey(a)]||[],rule))) { autoNote(a,rule.label); if(!cmd)return answer(true); return void care.guard(agentCwd(a),cmd,a.name).catch(()=>{}).then(()=>answer(true)); }
@@ -1152,7 +1152,7 @@ function onExit0(a, p, code) {
     if (!a.stopping) {
       const recent = hist[a.key].filter(m => m.role === 'user' || m.role === 'agent' || m.role === 'assistant').slice(-8).map(m => (m.role === 'user' ? 'User: ' : 'Codex: ') + String(m.text || '').slice(0, 400)).join('\n\n');
       a.carry = trimReply(recent); a.sessionId = null; a.lastErr = '';
-      addMsg(a, { role: 'note', text: 'That chat is open in the Codex app, so Orbitry continued it in a new thread.' });
+      addMsg(a, { role: 'note', text: 'That chat is open in the Codex app, so Tandem continued it in a new thread.' });
       a.state = 'working'; emitAgent(a); return start(a, job);
     }
   }
@@ -1340,10 +1340,10 @@ const boardVisible = () => [...views.values()].some(v => v.visible && Date.now()
 const histCache = new Map(); // file -> { mtime, item }
 function readHead(file, bytes) { try { const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(bytes); const n = fs.readSync(fd, buf, 0, bytes, 0); fs.closeSync(fd); return buf.slice(0, n).toString('utf8'); } catch { return ''; } }
 const MEM_RX = /^\[Shared memory for this project[\s\S]*?Do not log chat there\.\]\s*/, MEM_RX2 = /^\[Shared memory \S[^\n]*? was updated since your last turn[^\]]*\]\s*/;
-const cleanTitle = t => String(t || '').replace(MEM_RX, '').replace(MEM_RX2, '').replace(/^\[(?:Orbitry|Tandem|Agent board):[\s\S]*?\]\s*/, '').replace(/^\[Also sent to[^\]]*\]\s*/, '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+const cleanTitle = t => String(t || '').replace(MEM_RX, '').replace(MEM_RX2, '').replace(/^\[(?:Tandem|Orbitry|Agent board):[\s\S]*?\]\s*/, '').replace(/^\[Also sent to[^\]]*\]\s*/, '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
 const SKIP_DIR = /\\Temp\\claude\\s\\/i;
 function codexNames() { const m = new Map(); try { for (const l of fs.readFileSync(path.join(HOME, '.codex/session_index.jsonl'), 'utf8').split('\n')) { try { const o = JSON.parse(l); if (o.thread_name) m.set(o.id, o.thread_name); } catch {} } } catch {} return m; }
-// names, pins and hidden chats you set in the history list (Orbitry only; the chats themselves are untouched)
+// names, pins and hidden chats you set in the history list (Tandem only; the chats themselves are untouched)
 const HMETA = path.join(HERE, 'history-meta.json');
 let hmeta = { parents:{}, drafts:{}, names: {}, pinned: {}, hidden: {} }; try { hmeta = Object.assign(hmeta, JSON.parse(fs.readFileSync(HMETA, 'utf8'))); } catch {}
 function saveNames() {
@@ -1409,7 +1409,7 @@ function codexMessage(o) {
 }
 function userText(raw) {
   return raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g,'')
-    .replace(MEM_RX,'').replace(MEM_RX2,'').replace(/^\[(?:Orbitry|Tandem|Agent board):[\s\S]*?\]\s*/,'')
+    .replace(MEM_RX,'').replace(MEM_RX2,'').replace(/^\[(?:Tandem|Orbitry|Agent board):[\s\S]*?\]\s*/,'')
     .replace(/^\[Also sent to[^\]]*\]\s*/,'').trim();
 }
 function parseSessionLines(agent,text,tracker={}) {
@@ -1465,7 +1465,7 @@ function followTick() {
       if(a.follow?.id!==a.sessionId || !a.follow?.file || !fs.existsSync(a.follow.file)) {
         const file=findSessionFile(a.key,a.sessionId);
         if(!file)continue;
-        // Catch up after Orbitry was closed without duplicating its own messages.
+        // Catch up after Tandem was closed without duplicating its own messages.
         const lastTime=Math.max(0,...hist[a.key].map(m=>m.time||0));
         a.follow={id:a.sessionId,file,pos:0,since:lastTime};
         if(a.proc || fs.statSync(file).mtimeMs<=lastTime)a.follow.pos=fileSize(file);
@@ -1481,7 +1481,7 @@ function followTick() {
       const cut=buf.lastIndexOf(10);
       fl.part=cut===buf.length-1?null:Buffer.from(buf.subarray(cut+1));
       if(cut<0)continue;
-      // Skip what Orbitry showed in the last 3 minutes: a run's own reply is written to the log again when the turn ends.
+      // Skip what Tandem showed in the last 3 minutes: a run's own reply is written to the log again when the turn ends.
       const recent=hist[a.key].slice(-30);
       const seen=m=>recent.some(h=>Date.now()-(h.time||0)<180000&&h.role===m.role&&String(h.text||'').trim()===String(m.text||'').trim());
       const messages=parseSessionLines(a.key,buf.subarray(0,cut).toString('utf8'),fl).filter(m=>(!fl.since||m.time>fl.since)&&!seen(m));
@@ -1574,7 +1574,7 @@ function ghRefresh(force) {
   })().catch(() => {}).finally(() => { ghLook = null; });
 }
 const versions = createVersions({ run });
-const orbitryHub = makeGitHub({ root: ROOT, board: HERE, run });
+const tandemHub = makeGitHub({ root: ROOT, board: HERE, run });
 const askVersion = () => { try { cp.execFile(readCfg().claude_exe, ['--version'], { windowsHide: true, timeout: 20000 }, (e, out) => { if (!e) learnClaude(out); }); } catch {} };
 setTimeout(askVersion, 300);
 const setup = createSetup({ cleanEnv: cliEnv,
@@ -1619,11 +1619,11 @@ const isPrivate = ip => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(Stri
 function lanIp() { for (const [name, list] of Object.entries(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && isPrivate(n.address) && !/vEthernet|VirtualBox|VMware|WSL|Hyper-V/i.test(name)) return n.address; return null; }
 const phonePub = () => ({ mode: phoneMode, ts: { installed: tsInstalled(), ip: tsIp() }, on: phoneOn, listening: !!phoneSrv, ip: phoneIp, port: PHONE_PORT, devices: devices.map(d => ({ id: d.id, name: d.name, created: d.created, seen: d.seen })), pairing: pairing && pairing.state !== 'used' ? { state: pairing.state, code: pairing.state === 'waiting' ? pairing.code : null, expires: pairing.expires, url: pairing.state === 'new' ? pairing.url : null } : null });
 const emitPhone = () => emit({ t: 'phone', phone: phonePub() });
-function cookieDev(req) { const m = (req.headers.cookie || '').match(/(?:^|;\s*)(?:orbitry|tandem)_dev=([a-f0-9]{64})/); if (!m) return null; const h = sha(m[1]); return devices.find(d => d.hash === h) || null; }
+function cookieDev(req) { const m = (req.headers.cookie || '').match(/(?:^|;\s*)(?:tandem|orbitry)_dev=([a-f0-9]{64})/); if (!m) return null; const h = sha(m[1]); return devices.find(d => d.hash === h) || null; }
 const sentOnce=new Set();
 const PHONE_GET = ['/events', '/mini', '/github', '/history'], PHONE_POST = ['/send', '/stop', '/compact', '/model', '/effort', '/github/act', '/github/decline', '/handoff', '/usagecheck'];
 function proxy(req, res, pathname) {
-  const p = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: req.method, headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-orbitry-phone':'1' } }, r => { res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store' }); r.pipe(res); });
+  const p = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: req.method, headers: { 'content-type': 'application/json', 'x-board': TOKEN, 'x-tandem-phone':'1' } }, r => { res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store' }); r.pipe(res); });
   p.on('error', () => { try { res.writeHead(502); res.end(); } catch {} }); req.pipe(p); res.on('close', () => p.destroy());
 }
 function phoneHandler(req, res) {
@@ -1647,7 +1647,7 @@ function phoneHandler(req, res) {
         const key = crypto.randomBytes(32).toString('hex'); const ua = pairing.ua;
         devices = [{ id: crypto.randomBytes(6).toString('hex'), hash: sha(key), name: /iPhone/i.test(ua) ? 'iPhone' : /Android/i.test(ua) ? ((ua.match(/Android[^;]*;\s*([^;)]+)/) || [])[1] || 'Android phone') : 'Phone', created: Date.now(), seen: Date.now(), ip }];
         saveDevices(); pairing.state = 'used'; emitPhone();
-        res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': `orbitry_dev=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=15552000` }); return res.end('{"ok":true}');
+        res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': `tandem_dev=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=15552000` }); return res.end('{"ok":true}');
       }
       if (pairing.state === 'waiting' && o.poll === pairing.poll) { res.writeHead(202, { 'content-type': 'application/json' }); return res.end('{"waiting":true}'); }
       if (pairing.state === 'rejected' && o.poll === pairing.poll) return deny(403, 'Pairing was declined on the PC.');
@@ -1715,7 +1715,7 @@ function dcStart() {
     if (m.op === 10) {
       dcAck = true; clearInterval(dcHb);
       dcHb = setInterval(() => { if (!dcAck) { try { ws.close(4000); } catch {} return; } dcAck = false; try { ws.send(JSON.stringify({ op: 1, d: dcSeq })); } catch {} }, m.d.heartbeat_interval);
-      ws.send(JSON.stringify({ op: 2, d: { token: tok, intents: (1 << 0) | (1 << 9) | (1 << 15), properties: { os: 'windows', browser: 'orbitry', device: 'orbitry' } } }));
+      ws.send(JSON.stringify({ op: 2, d: { token: tok, intents: (1 << 0) | (1 << 9) | (1 << 15), properties: { os: 'windows', browser: 'tandem', device: 'tandem' } } }));
     } else if (m.op === 11) dcAck = true;
     else if (m.op === 1) { try { ws.send(JSON.stringify({ op: 1, d: dcSeq })); } catch {} }
     else if (m.op === 7) { try { ws.close(4000); } catch {} }
@@ -1743,7 +1743,7 @@ const chunks = t => { const out = []; t = String(t || '').trim(); while (t.lengt
 const dsay = (content, extra) => dc.channelId ? dapi('POST', `/channels/${dc.channelId}/messages`, Object.assign({ content: String(content).slice(0, 2000), allowed_mentions: { parse: [] } }, extra || {})) : Promise.resolve(null);
 const pct = v => v == null ? '--' : Math.round(v * 100) + '%';
 function usageLine(k) { const a = agents[k], u = a.usage || {}; return `${AG[k]} · ${a.proc ? 'working' : (u.limited || a.stateText)} · 5h ${pct(u.five)} · week ${pct(u.week)} · context ${a.ctx && a.ctx.window ? a.ctx.pct + '%' : '--'} · ${discordModel(k)} / low`; }
-const HELP = ['**Orbitry** · low effort on Discord.', '`!status` · `!usage` · `codex hi` · `claude update` answer locally.', '`!models` · `!model claude sonnet` · `!model codex default` · `!model reset`', '`claude: <message>` · `codex: <message>` · `both: <message>`', 'A plain message goes to whoever you messaged last (now: **{t}**).', '`!stop [codex|claude|both]` · `!usage` · `!compact [codex|claude|both]` · `!new [codex|claude|both]` · `!help`'].join('\n');
+const HELP = ['**Tandem** · low effort on Discord.', '`!status` · `!usage` · `codex hi` · `claude update` answer locally.', '`!models` · `!model claude sonnet` · `!model codex default` · `!model reset`', '`claude: <message>` · `codex: <message>` · `both: <message>`', 'A plain message goes to whoever you messaged last (now: **{t}**).', '`!stop [codex|claude|both]` · `!usage` · `!compact [codex|claude|both]` · `!new [codex|claude|both]` · `!help`'].join('\n');
 async function dcOnMessage(m) {
   if (!dc.enabled || !m.author || m.author.bot || m.webhook_id) return;
   const text = String(m.content || '').trim();
@@ -1781,7 +1781,7 @@ async function dcOnMessage(m) {
     const a = agents[k];
     if (a.queue) { await dsay(AG[k] + ' already has a queued message. Try again when it finishes.'); continue; }
     const busy = !!a.proc;
-    send(a, '[Orbitry Discord. Answer briefly. Do not publish, share secrets or contact others.' +
+    send(a, '[Tandem Discord. Answer briefly. Do not publish, share secrets or contact others.' +
       (both ? ' Both agents received this. Avoid overlapping edits.' : '') + ']\n' + body, body, { note:'From Discord', source:'discord' });
     if (busy) await dsay(AG[k] + ' queued your request.');
   }
@@ -1808,7 +1808,7 @@ function discordModelCommand(text) {
 }
 function localStatus(k) {
   const a = agents[k];
-  const waiting = a.run?.approvals?.size ? ' · waiting for permission in Orbitry' : '';
+  const waiting = a.run?.approvals?.size ? ' · waiting for permission in Tandem' : '';
   const status = a.proc ? 'working · ' + Math.max(0,Math.floor((Date.now()-a.started)/1000)) + 's' : a.stateText;
   const progress = a.proc && a.activity ? ' · ' + activityLabel(a.activity) : '';
   return AG[k] + ' · ' + status + progress + waiting + (a.queue ? ' · queued' : '') + ' · ' + discordModel(k) + ' / low on Discord';
@@ -1839,7 +1839,7 @@ async function discordFinished(a, info) {
   if(info.channel!==dc.channelId)return;
   const secs=Math.round((Date.now()-info.started)/1000);
   const head=info.stopping ? '■ '+AG[a.key]+' stopped.' : info.limit ? '⚠ '+AG[a.key]+': '+clean(info.limit,220)
-    : info.code!==0 ? '✕ '+AG[a.key]+' failed. See Orbitry on the PC for details.'
+    : info.code!==0 ? '✕ '+AG[a.key]+' failed. See Tandem on the PC for details.'
     : (info.kind!=='chat'?'✓ Compacted · ':'')+AG[a.key]+' · '+secs+'s';
   if(msg) await dapi('PATCH','/channels/'+dc.channelId+'/messages/'+msg,{content:head, allowed_mentions:{parse:[]}});
   else await dsay(head);
@@ -1866,7 +1866,7 @@ async function dcOnInteraction(i) {
 
 // ---------- window ----------
 function winSend(c) { const had = winWaiters.size; for (const w of winWaiters) { clearTimeout(w.t); try { w.res.writeHead(200); w.res.end(c); } catch {} } winWaiters.clear(); return had > 0; }
-// The launcher (Orbitry.exe) shows the board in its own window. The server never opens a browser window.
+// The launcher (Tandem.exe) shows the board in its own window. The server never opens a browser window.
 function openWindow() { winSend('show'); }
 function quit() {
   for (const a of Object.values(agents)) stop(a);
@@ -1877,7 +1877,7 @@ function quit() {
 }
 
 // ---------- local models (for the mini pop-up) ----------
-// Only facts: who is answering (requests passing through Orbitry), speed and context reported by the last reply, and
+// Only facts: who is answering (requests passing through Tandem), speed and context reported by the last reply, and
 // llama.cpp's /props. /props never loads or wakes a model, unlike /slots, so it is the only thing polled.
 const localUse=new Map(); // origin|model -> {origin,model,busy,tps,used}
 const codeRunner=createRunner();process.once('exit',()=>codeRunner.stopAll());
@@ -1913,7 +1913,7 @@ async function scanLocal(){
   localBusy=true;localAt=Date.now();
   try{
     const installed=new Set(installedModels()),want=new Map();
-    // Orbitry's own servers, also when another program or "Start Qwen" runs them; then servers used in Local.
+    // Tandem's own servers, also when another program or "Start Qwen" runs them; then servers used in Local.
     for(const m of portableModels){const name=m.endpoint?m.upstream||m.id:m.id;want.set(m.origin+'|'+name,{origin:m.origin,id:m.id,installed:installed.has(m)})}
     for(const u of localUse.values()){const k=u.origin+'|'+u.model;if(!want.has(k))want.set(k,{origin:u.origin,id:u.model,installed:true})}
     const probes=new Map(await Promise.all([...new Set([...want.values()].map(x=>x.origin))].map(async o=>[o,await localProbe(o)])));
@@ -1938,7 +1938,7 @@ const server = http.createServer(async (req, res) => {
   if(req.url==='/ping' && req.method==='GET'){res.writeHead(200,{'content-type':'application/json'});return res.end('{"ok":true}')}
   // The local MCP process has only the tools key. All desktop routes still require the session.
   const toolCall = req.method === 'POST' && url.pathname === '/agent-tool';
-  if(toolCall ? req.headers['x-tools-key'] !== TOOLS_KEY : req.headers['x-orbitry-session'] !== SESSION){
+  if(toolCall ? req.headers['x-tools-key'] !== TOOLS_KEY : req.headers['x-tandem-session'] !== SESSION){
     res.writeHead(403);return res.end();
   }
   res.setHeader('Cache-Control','no-store');
@@ -1989,7 +1989,7 @@ const server = http.createServer(async (req, res) => {
     res.write('data: ' + JSON.stringify({ t: 'snapshot', ui:uiStamp, style:styleStamp, suggestions, ...(phone?{}:{desktop:DESKTOP,displayName,approvals:[...approvalViews.values()],outputs:Object.fromEntries(outputs)}), discord: dcPub(), phone: phonePub(), root: ROOT, token: TOKEN, fileBase: `http://127.0.0.1:${FILE_PORT}/files/`, agents: { codex: pub(agents.codex), claude: pub(agents.claude) }, hist, files, models: modelLists(), defaults: { codexEffort: codexModels().defEffort } }) + '\n\n');
     return;
   }
-  // Calls from orbitry-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
+  // Calls from tandem-tools.mjs (any agent). Ask/plan hold the request open until the user answers.
   if (toolCall) {
     const b = await body(req), agent = b.agent === 'codex' || b.agent === 'claude' ? b.agent : null, args = b.args || {};
     if (!agent) return json({ error: 'Unknown agent.' }, 400);
@@ -2049,9 +2049,9 @@ const server = http.createServer(async (req, res) => {
   const fromLauncher = req.headers['x-launcher'] === '1' && url.pathname === '/quit';
   if (url.pathname !== '/open' && !fromLauncher && req.headers['x-board'] !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
   const b = await body(req);
-  if(typeof b?.cwd==='string'&&/[\\/]Orbitry files[\\/]?$/.test(b.cwd))sharedFolder();
+  if(typeof b?.cwd==='string'&&/[\\/]Tandem files[\\/]?$/.test(b.cwd))sharedFolder();
   const pick = k => k==='codex'||k==='claude' ? agents[k] : null;
-  const local=!phone && req.headers['x-orbitry-desktop']===DESKTOP;
+  const local=!phone && req.headers['x-tandem-desktop']===DESKTOP;
   const source=local?'desktop':'phone';
   // Model answers keep going while the page reloads.
   if(local&&b.job&&['/extra','/harness','/connect','/local-chat'].includes(url.pathname))res=jobs.open(b.job,res);
@@ -2137,7 +2137,7 @@ const server = http.createServer(async (req, res) => {
     case '/work': {if(!local)return json({error:'Desktop only'},403);return json(await work(b))}
     case '/picture': {
       if(!local)return json({error:'Desktop only'},403);const mine=id=>!nda.refuse(b.cwd,id);if(b.action==='models')return json(await connect.pictureModels(mine));if(b.action!=='make')return json({error:'Unknown action.'},400);{const no=nda.refuse(b.cwd,String(b.id));if(no)return json({error:no})}
-      const r=await connect.picture(b);if(r.error)return json(r);const dir=place(path.join(HOME,'Pictures'),'Orbitry'),d=new Date(),f=path.join(dir,(String(b.prompt).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'picture')+'-'+d.toISOString().slice(0,19).replace(/\D/g,'')+'.'+r.ext);
+      const r=await connect.picture(b);if(r.error)return json(r);const dir=place(path.join(HOME,'Pictures'),'Tandem'),d=new Date(),f=path.join(dir,(String(b.prompt).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'picture')+'-'+d.toISOString().slice(0,19).replace(/\D/g,'')+'.'+r.ext);
       try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(f,r.data,{flag:'wx'})}catch{return json({error:'Could not save the picture in '+dir+'.'})}return json({path:f,src:'data:image/'+(r.ext==='jpg'?'jpeg':r.ext)+';base64,'+r.data.toString('base64')});
     }
     case '/shell': {if(!local)return json({error:'Desktop only'},403);return json(await shells.handle(b))}
@@ -2166,7 +2166,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     case '/extra': {
-      // Claude Code brings subagents itself. GPT models you pick get Orbitry's own.
+      // Claude Code brings subagents itself. GPT models you pick get Tandem's own.
       if(!local)return json({error:'Desktop only'},403);
       const killTree=p=>{try{spawnSync('taskkill',['/PID',String(p.pid),'/T','/F'],{windowsHide:true})}catch{}};
       const ls=localSpec(b.model),env=cliEnv();
@@ -2208,11 +2208,11 @@ const server = http.createServer(async (req, res) => {
       if(!b.cwd||!cwd)return json({error:'Choose an existing project folder.'},400);
       if(b.action==='snapshot'){
         // Without a checkpoint the team still builds, like a chat does. It only says that there is no Undo.
-        const hash=await ckpt.before(cwd,'team build',+process.env.ORBITRY_TEAM_WAIT||45000);
+        const hash=await ckpt.before(cwd,'team build',+process.env.TANDEM_TEAM_WAIT||45000);
         return json(hash?{hash}:{hash:'',why:{'folder too broad':'this is a whole drive or a main folder such as Desktop or Downloads','git unavailable':'Git is not installed'}[ckpt.why(cwd)]||'saving a copy of this folder took too long'});
       }
       if(b.action==='changes'){
-        const after=validHash(b.after)?b.after:validHash(b.before)?await ckpt.before(cwd,'team build end',+process.env.ORBITRY_TEAM_WAIT||45000):'';
+        const after=validHash(b.after)?b.after:validHash(b.before)?await ckpt.before(cwd,'team build end',+process.env.TANDEM_TEAM_WAIT||45000):'';
         const r=await ckpt.changes(cwd,b.before,after);return json({...r,after},r.error?409:200);
       }
       if(b.action==='undo'){
@@ -2301,7 +2301,7 @@ const server = http.createServer(async (req, res) => {
       // A turn keeps the rules it started with, so changing them is fine while one runs. Full access is for one message only and must not land on another.
       if (b.mode==='full' && (a.proc || a.queue)) return json({error:'Full access is for one message. Turn it on once this turn has finished.'},409);
       if(b.mode==='full') {
-        if(b.confirmed!==true)return json({error:'Confirm full access in Orbitry.'},403);
+        if(b.confirmed!==true)return json({error:'Confirm full access in Tandem.'},403);
         a.previousPermission=a.permission==='full'?'ask':a.permission;
       }
       a.permission=b.mode; emitAgent(a); return json({ok:true});
@@ -2318,7 +2318,7 @@ const server = http.createServer(async (req, res) => {
     case '/allowrules': {
       if(!local)return json({error:'Use the desktop app.'},403);
       if(typeof b.every==='boolean'||b.every==='all'){
-        if(b.every&&b.confirmed!==true)return json({error:'Confirm this in Orbitry.'},403);
+        if(b.every&&b.confirmed!==true)return json({error:'Confirm this in Tandem.'},403);
         harness.every(b.every);
         if(b.every)for(const a of Object.values(agents))if(a.run&&a.run.policy.source!=='discord')for(const r of [...a.run.approvals.values()])if(r.rule.id==='all-commands'||b.every==='all'&&r.view.cmd)dismissApproval(a,r,true);
       }
@@ -2348,13 +2348,13 @@ const server = http.createServer(async (req, res) => {
       const images=b.images??[];
       if(!Array.isArray(images) || images.length>3 || images.length && !local ||
         images.some(x=>typeof x!=='string' || x.length>5500000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(x)))
-        return json({error:'Invalid capture. Retake the page in Orbitry.'},400);
+        return json({error:'Invalid capture. Retake the page in Tandem.'},400);
       if(targets.some(k=>!pick(k)||(pick(k).later?.length||0)>=10))return json({error:'10 messages are already waiting. Try again after the next turn starts.'},409);
       const thumbs=Array.isArray(b.thumbs)?b.thumbs.filter(x=>typeof x==='string'&&x.length<40000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x)).slice(0,3):[];
       const fullPaths=images.length?cacheImages(images):undefined,sharedId=both||unified?crypto.randomUUID():undefined;
       const invite=parallel&&/^(?:please\s+)?split (?:the |this )?(?:work|task) with (?:claude(?: code)?|codex)[.!]?$/i.test(text);
-      const assignment=invite?'Continue the current project task using the latest Orbitry handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
-      const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use orbitry-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
+      const assignment=invite?'Continue the current project task using the latest Tandem handoff and active claims. If the scope is unclear, limit work to read-only verification and report what is missing.':text;
+      const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use tandem-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
       if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
       for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
@@ -2577,7 +2577,7 @@ case '/turn-changes': {
     }
     case '/canvas': {
       if(!local)return json({error:'Desktop only'},403);
-      const dir=place(path.join(HOME,'Documents'),'Orbitry Canvas');
+      const dir=place(path.join(HOME,'Documents'),'Tandem Canvas');
       const valid=ext=>/^(txt|js|ts|py|rs|html|css|json|md|sh|ps1|cpp|c|cs|java|go|lua|sql|xml|yaml|rb|php|swift|kt|bat|toml)$/.test(ext);
       if(b.action==='save'){
         if(typeof b.ext!=='string'||!valid(b.ext)||typeof b.text!=='string')return json({error:'Invalid snippet'},400);
@@ -2641,7 +2641,7 @@ case '/turn-changes': {
     case '/compact': for (const k of b.target === 'both' ? ['codex', 'claude'] : [b.target]) if (pick(k)) compact(pick(k),source); return json({ ok: true });
     case '/pcmode': {
       const a=pick(b.agent);
-      if(!local || !a || b.confirmed!==true)return json({error:'Confirm this task in Orbitry on this PC.'},403);
+      if(!local || !a || b.confirmed!==true)return json({error:'Confirm this task in Tandem on this PC.'},403);
       const task=typeof b.task==='string'?b.task.trim():'';
       if(!task || task.length>500)return json({error:'Enter a task of up to 500 characters.'},400);
       if(a.proc || a.queue || a.paused || a.chatOnly || restartPending)
@@ -2702,14 +2702,14 @@ case '/turn-changes': {
       if (!local) return json({ error: 'Desktop only' }, 403);
       try { const r = await setup(b); if (/^(?:job|answer|files|folders)$/.test(b.action)) return json(r); if (b.only === 'gh' || !b.only) ghChecked = 0; if (b.only === 'claude' || !b.only && !b.action) askVersion(); return json(r); } catch (e) { return json({ error: e.message }); }
     }
-    case '/orbitry-github': {
+    case '/tandem-github': {
       if (!local) return json({ error: 'Desktop only' }, 403);
       try {
-        if (b.action === 'photo') return json(await orbitryHub.photo(await ghStatus(b.force) || String(b.login || '')));
-        if (b.action === 'check') return json(await orbitryHub.check(!!b.force));
-        if (b.action === 'releases') return json(await orbitryHub.releases());
-        if (b.action === 'installVersion') return json(await orbitryHub.install(String(b.version || ''), true));
-        if (b.action === 'install') return json(await orbitryHub.install(b.version));
+        if (b.action === 'photo') return json(await tandemHub.photo(await ghStatus(b.force) || String(b.login || '')));
+        if (b.action === 'check') return json(await tandemHub.check(!!b.force));
+        if (b.action === 'releases') return json(await tandemHub.releases());
+        if (b.action === 'installVersion') return json(await tandemHub.install(String(b.version || ''), true));
+        if (b.action === 'install') return json(await tandemHub.install(b.version));
         return json({ error: 'Unknown action' }, 400);
       } catch (e) { return json({ error: e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'Could not reach GitHub.' : e.message }); }
     }
@@ -2817,8 +2817,8 @@ const fileServer = http.createServer((req, res) => {
   const cors = { 'access-control-allow-origin': BOARD_ORIGIN, 'access-control-expose-headers': 'x-board-mtime, content-length', 'cache-control': 'no-store' };
   let u;try{u=new URL(req.url,'http://x')}catch{res.writeHead(400);return res.end()} const pre = '/files/';
   // The browser asks first whether the board may read a file. The answer holds no data, and only the board gets a yes.
-  if(req.method==='OPTIONS'&&req.headers.origin===BOARD_ORIGIN&&req.headers.host==='127.0.0.1:'+FILE_PORT){res.writeHead(204,{'access-control-allow-origin':BOARD_ORIGIN,'access-control-allow-headers':'x-orbitry-session','access-control-allow-methods':'GET, HEAD'});return res.end()}
-  if(req.headers['x-orbitry-session']!==SESSION||req.headers.host!=='127.0.0.1:'+FILE_PORT||req.headers.origin&&req.headers.origin!==BOARD_ORIGIN){res.writeHead(403);return res.end()}
+  if(req.method==='OPTIONS'&&req.headers.origin===BOARD_ORIGIN&&req.headers.host==='127.0.0.1:'+FILE_PORT){res.writeHead(204,{'access-control-allow-origin':BOARD_ORIGIN,'access-control-allow-headers':'x-tandem-session','access-control-allow-methods':'GET, HEAD'});return res.end()}
+  if(req.headers['x-tandem-session']!==SESSION||req.headers.host!=='127.0.0.1:'+FILE_PORT||req.headers.origin&&req.headers.origin!==BOARD_ORIGIN){res.writeHead(403);return res.end()}
   res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -2846,7 +2846,7 @@ const fileServer = http.createServer((req, res) => {
 fileServer.on('error', () => {});
 fileServer.listen(FILE_PORT, '127.0.0.1');
 // Once per list of private folders: Windows then refuses them to the accounts Codex runs its commands under.
-if(PORT===47821)setTimeout(()=>{const x=readCfg().codex_exe;if(x&&fs.existsSync(x))codexLock(spawn,x,path.join(place(process.env.LOCALAPPDATA||HOME,'Orbitry'),'private-lock.json')).then(r=>{if(r==='failed')console.warn('Codex could not lock the private folders.')})},8000);
+if(PORT===47821)setTimeout(()=>{const x=readCfg().codex_exe;if(x&&fs.existsSync(x))codexLock(spawn,x,path.join(place(process.env.LOCALAPPDATA||HOME,'Tandem'),'private-lock.json')).then(r=>{if(r==='failed')console.warn('Codex could not lock the private folders.')})},8000);
 server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) openWindow(); });
 
 // ---------- auto-update ----------
@@ -2873,7 +2873,7 @@ setInterval(() => { for (const a of Object.values(agents)) {
 } }, 700);
 // After a restart, carry on with messages that were waiting.
 setTimeout(() => { for (const a of Object.values(agents)) if (!a.proc && !a.paused && a.queue) { const q = nextJob(a); emitAgent(a); if (q) start(a, q); } }, 2500);
-// New models show up while Orbitry is open: Claude Code's and Codex's own lists every minute, connected services twice a day.
+// New models show up while Tandem is open: Claude Code's and Codex's own lists every minute, connected services twice a day.
 let modelStamp = JSON.stringify(modelLists());
 setInterval(() => { try { const m = modelLists(), now = JSON.stringify(m); if (now !== modelStamp) { modelStamp = now; emit({ t: 'models', models: m }); } } catch {} }, 60000).unref();
 const freshModels = () => connect.refresh().then(changed => { if (changed) emit({ t: 'models', connected: true }); }).catch(() => {});
@@ -2897,7 +2897,7 @@ function selfRestart() {
     server.close(); fileServer.close();
     const keep = argv.filter(x => x !== '--no-window');
     const args = [path.join(HERE, 'server.mjs'), ...keep, '--no-window'];
-    setTimeout(() => { spawn(process.execPath, args, { env:{...process.env,ORBITRY_SESSION:SESSION}, detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT }).unref(); process.exit(0); }, 400);
+    setTimeout(() => { spawn(process.execPath, args, { env:{...process.env,TANDEM_SESSION:SESSION}, detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT }).unref(); process.exit(0); }, 400);
   }, 600);
 }
 process.on('SIGINT', quit);

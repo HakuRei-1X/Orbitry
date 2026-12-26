@@ -1,4 +1,4 @@
-// First-run setup: finds Codex, Claude Code, Git and the GitHub CLI, and runs their own installer or sign-in, shown line by line in Orbitry.
+// First-run setup: finds Codex, Claude Code, Git and the GitHub CLI, and runs their own installer or sign-in, shown line by line in Tandem.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {execFile,spawn,spawnSync} from 'node:child_process';import {StringDecoder} from 'node:string_decoder';
 const isFile=f=>{try{return fs.lstatSync(f).isFile()||fs.lstatSync(f).isSymbolicLink()}catch{return false}};
 const PACKAGE={codex:'@openai',claude:'@anthropic-ai',opencode:'opencode-ai'};
@@ -20,7 +20,7 @@ export function findTool(name,env=process.env){
   if(keep)hit?seen.set(name,hit):seen.delete(name);
   return hit||name;
 }
-// Programs installed while Orbitry is open are on the saved PATH, not on the one Orbitry started with.
+// Programs installed while Tandem is open are on the saved PATH, not on the one Tandem started with.
 async function freshPath(exec,env){
   const key=Object.keys(env).find(k=>k.toUpperCase()==='PATH')||'PATH',have=new Set((env[key]||'').split(';').map(x=>x.toLowerCase().replace(/\\$/,'')));
   for(const k of ['HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment','HKCU\\Environment']){
@@ -42,7 +42,7 @@ INSTALL.ffmpeg={line:'winget install --id Gyan.FFmpeg -e --source winget',title:
 INSTALL.blender={line:'winget install --id BlenderFoundation.Blender -e --source winget',title:'Install Blender',winget:true,page:'https://www.blender.org/download/'};
 INSTALL.opencode={line:'npm install -g opencode-ai',title:'Install OpenCode',npm:true,page:'https://opencode.ai/download'};
 const LOGIN={opencode:['auth','login'],codex:['login'],claude:['auth','login'],gh:['auth','login','--web','-h','github.com','-p','https']};
-// ---------- Orbitry's own folder window: which folders are there, and making a new one ----------
+// ---------- Tandem's own folder window: which folders are there, and making a new one ----------
 const within=(p,ms)=>Promise.race([p.catch(()=>null),new Promise(ok=>setTimeout(()=>ok(null),ms))]); // A lost network drive must not hold up the rest.
 const isDir=f=>fs.promises.stat(f).then(s=>s.isDirectory(),()=>false);
 async function places(env){
@@ -59,7 +59,7 @@ async function folders(p,env){
   if(/^[a-z]:$/i.test(p))p+='\\';
   if(!/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(p))return {error:'Type a full path, like D:\\Projects\\app.'};
   p=path.resolve(p);let list;
-  try{list=await fs.promises.readdir(p,{withFileTypes:true})}catch(e){return {error:e.code==='ENOENT'?'That folder does not exist.':e.code==='ENOTDIR'?'That is a file, not a folder.':'Windows does not let Orbitry open that folder.'}}
+  try{list=await fs.promises.readdir(p,{withFileTypes:true})}catch(e){return {error:e.code==='ENOENT'?'That folder does not exist.':e.code==='ENOTDIR'?'That is a file, not a folder.':'Windows does not let Tandem open that folder.'}}
   const dirs=(await Promise.all(list.filter(e=>!/^\$|^System Volume Information$/i.test(e.name)).map(async e=>e.isDirectory()||e.isSymbolicLink()&&await within(isDir(path.join(p,e.name)),1500)?e.name:''))).filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const up=path.dirname(p);return {path:p,parent:up===p?'':up,more:dirs.length>1000,dirs:dirs.slice(0,1000).map(name=>({name,path:path.join(p,name)}))};
 }
@@ -78,10 +78,10 @@ async function newFolder(p,name){
   name=String(name||'').trim().replace(/[. ]+$/,'');
   if(!name||name.length>100||/[<>:"/\\|?*\x00-\x1f]/.test(name)||/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name))return {error:'Windows does not allow that name.'};
   if(!path.isAbsolute(String(p||''))||!await isDir(p))return {error:'Open a folder first.'};
-  const to=path.join(p,name);try{await fs.promises.mkdir(to);return {folder:to}}catch(e){return {error:e.code==='EEXIST'?'There is already something with that name.':'Windows does not let Orbitry make a folder here.'}}
+  const to=path.join(p,name);try{await fs.promises.mkdir(to);return {folder:to}}catch(e){return {error:e.code==='EEXIST'?'There is already something with that name.':'Windows does not let Tandem make a folder here.'}}
 }
 const execute=env=>(cmd,args,ms=45000)=>new Promise(ok=>execFile(cmd,args,{env,windowsHide:true,timeout:ms,encoding:'utf8',maxBuffer:4e6},(e,out,err)=>ok({code:e?(typeof e.code==='number'?e.code:-1):0,missing:e?.code==='ENOENT',out:String(out||''),err:String(err||'')})).stdin?.end());
-// ---------- installers and sign-ins, shown in Orbitry ----------
+// ---------- installers and sign-ins, shown in Tandem ----------
 const plain=s=>s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g,'').replace(/\x1b[@-_]/g,'')
   .split('\n').map(l=>l.replace(/\r+$/,'').split('\r').pop().trimEnd()).filter((l,i,a)=>!/^[\s\-\\|\/]+$/.test(l)&&(l||a[i-1])).join('\n').replace(/[\x00-\x08\x0b-\x1f]/g,'');
 export function createJobs(){
@@ -115,7 +115,7 @@ const visible=env=>(title,line)=>new Promise((ok,no)=>{
   p.once('error',no);p.once('spawn',()=>{p.unref();ok()});
 });
 export function createSetup({tools,cloud,local,env=process.env,cleanEnv=x=>x,exec=execute(env),open}){
-  const outside=()=>Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k])=>!/^ORBITRY_/i.test(k)));
+  const outside=()=>Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k])=>!/^TANDEM_/i.test(k)));
   const show=(...a)=>(open||visible(outside()))(...a),jobs=createJobs();
   // A tool that is on disk counts as installed even when its first start is too slow to answer (virus scans can take 15 s or more).
   const version=async exe=>{const r=await exec(exe,['--version']);return {ok:path.isAbsolute(exe)&&isFile(exe)||!r.missing&&r.code===0,version:/\d+(?:\.\d+)+/.exec(r.out)?.[0]||''}};

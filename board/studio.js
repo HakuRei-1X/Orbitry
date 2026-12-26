@@ -1,8 +1,8 @@
 'use strict';
 // Tools > Video tools, Blender and Safe copies. The work is done on this PC by studio.mjs, without a model and without tokens.
 (()=>{
-  const P=window.orbitryPlus,{el,btn,dialog,oneLine}=P,T=()=>window.orbitryTabs,K=()=>T().kit,cur=()=>T().find(T().active),Pg=window.orbitryPage;
-  const call=async b=>{try{return await(await post('/studio',b)).json()}catch{return {error:'Orbitry did not answer.'}}},sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const P=window.tandemPlus,{el,btn,dialog,oneLine}=P,T=()=>window.tandemTabs,K=()=>T().kit,cur=()=>T().find(T().active),Pg=window.tandemPage;
+  const call=async b=>{try{return await(await post('/studio',b)).json()}catch{return {error:'Tandem did not answer.'}}},sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const size=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(n<1e7?1:0)+' MB':Math.max(1,Math.round(n/1e3))+' KB',clock=s=>{const m=Math.floor(s/60);return (m>=60?Math.floor(m/60)+':'+String(m%60).padStart(2,'0'):m)+':'+(s%60).toFixed(1).padStart(4,'0')},base=p=>String(p).split(/[\\/]/).pop();
   const needs=t=>{if(t?.cwd)return true;toast('Choose a project folder for this chat first.');return false};
   let st={};const status=async()=>{const r=await call({action:'status'});if(!r.error)st=r;return st};(function early(){if(!TOKEN)return setTimeout(early,300);setTimeout(status,1500)})();
@@ -30,7 +30,7 @@
     };
     const rel=f=>f.replace(/\\/g,'/').slice(t.cwd.replace(/[\\/]+$/,'').length+1),bad=m=>{bar.hidden=false;bar.className='stJob bad';bar.replaceChildren(el('span','',m),btn('Close',()=>{bar.hidden=true}))};
     F.want=(text,...b)=>{const d=el('div','stNeed');d.append(el('span','',text),...b);need.append(d)};
-    F.install=(id,name)=>btn('Install '+name,async()=>{const r=await(await post('/setup',{action:'install',id})).json().catch(()=>({}));if(r.page){toast('Get it from its own website, then open this again.');return window.open(r.page)}if(r.job)await window.orbitrySteps({...r,kind:'install',id});await status();F.setup()},'btn go');
+    F.install=(id,name)=>btn('Install '+name,async()=>{const r=await(await post('/setup',{action:'install',id})).json().catch(()=>({}));if(r.page){toast('Get it from its own website, then open this again.');return window.open(r.page)}if(r.job)await window.tandemSteps({...r,kind:'install',id});await status();F.setup()},'btn go');
     return F;
   }
   const made=r=>'Made '+base(r.file)+(r.seconds?' · '+clock(r.seconds):'')+(r.saved?' · '+r.saved.toFixed(1)+' s of silence taken out':'')+(r.lines?' · '+r.lines+' lines':'')+(r.size?' · '+size(r.size):'');
@@ -71,7 +71,7 @@
   // ---------- Blender ----------
   async function blend(t=cur()){
     if(!needs(t))return;const F=frame('blenderPage','Blender',t,['3d'],'looks and exports use no tokens');await status();if(!F.alive)return;
-    F.setup=()=>{F.need.replaceChildren();if(!st.blender)F.want('Blender is free. Orbitry uses it in the background; its window stays closed.',F.install('blender','Blender'))};F.setup();
+    F.setup=()=>{F.need.replaceChildren();if(!st.blender)F.want('Blender is free. Tandem uses it in the background; its window stays closed.',F.install('blender','Blender'))};F.setup();
     const ask=(text)=>{Pg.close();T().open(t.id);const b=T().box;b.value=text;b.dispatchEvent(new Event('input',{bubbles:true}));b.focus();const k=b.value.indexOf('…');b.setSelectionRange(k<0?b.value.length:k,k<0?b.value.length:k+1)};
     const fresh=btn('New scene with a model',()=>ask('Make a new Blender scene, scene.blend: …\nLook at the picture after each step and fix what is wrong.'));F.pg.acts.append(fresh);
     F.view.append(el('p','plNote','Choose a 3D file on the left, or let a model make a new scene.'));

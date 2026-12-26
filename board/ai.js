@@ -1,11 +1,11 @@
 // Who is answering: a colour, a mark, a working signal and wording for each AI family, found from the model's name.
-// Marks are Orbitry's own simple shapes. Claude and Codex keep the icons they already had.
+// Marks are Tandem's own simple shapes. Claude and Codex keep the icons they already had.
 // tools: words while working / when done, for reading, searching, editing and running.
 (()=>{
   const A=(id,name,maker,open,rgb,anim,rx,mark,verbs,tools)=>({id,name,maker,open,rgb,anim,rx,mark,verbs,tools});
   const W=(r,f,e,x)=>({read:r.split('|'),find:f.split('|'),edit:e.split('|'),run:x.split('|')});
   const LIST=[
-    // Coding apps: look and wording only, Orbitry does not run them. Before the models, whose names they can carry.
+    // Coding apps: look and wording only, Tandem does not run them. Before the models, whose names they can carry.
     A('antigravity','Antigravity','Google',null,'196,150,255','678345012',/antigravity/i,'<path d="M10 3l5 8H5z" fill="currentColor"/><path d="M6 14.500h8M8 17.500h4"/>',['Lifting off','Hovering over it','Touching down'],W('Orbiting|Orbited','Scouting|Scouted','Lifting|Lifted','Launching|Launched')),
     A('cursor','Cursor','Anysphere',null,'232,226,205','0--12-345',/cursor|composer/i,'<path d="M4 3l12 6-5 2-2 5z" fill="currentColor"/>',['Pointing','Following along','Placing'],W('Selecting|Selected','Jumping through|Jumped through','Typing|Typed','Entering|Entered')),
     A('copilot','Copilot','GitHub',null,'126,231,165','024135246',/copilot/i,'<path d="M3 11c0-4 3-6.500 7-6.500s7 2.500 7 6.500v2c-2 2-4.500 3-7 3s-5-1-7-3z"/><path d="M7.500 10.500v2M12.500 10.500v2"/>',['Taxiing','Cruising','On approach'],W('Checking|Checked','Charting|Charted','Steering|Steered','Flying|Flew')),
@@ -38,7 +38,7 @@
   // anim: when each of the 9 cells lights up, row by row; "-" stays dark.
   const grid=x=>'<span class="aiGrid" aria-hidden="true">'+[...x.anim].map(n=>n==='-'?'<i class="off"></i>':'<i style="--n:'+n+'"></i>').join('')+'</span>';
   const verb=(x,since)=>x.verbs[Math.floor(Math.max(0,Date.now()-since)/6000)%x.verbs.length];
-  window.orbitryAI={list:LIST,of,
+  window.tandemAI={list:LIST,of,
     badge(m){const x=of(m);return x?'<span class="aiBadge" style="--ai:'+x.rgb+'" title="'+x.name+' · '+x.maker+'">'+mark(x)+'</span>':''},
     thinking(m){const x=of(m);return x?'<span class="aiThink" data-ai="'+x.id+'" style="--ai:'+x.rgb+'">'+grid(x)+'<span class="aiVerb">'+verb(x,m.time)+'…</span></span>':''},
     verb(m){const x=of(m);return x?verb(x,m.time)+'…':'Thinking…'},

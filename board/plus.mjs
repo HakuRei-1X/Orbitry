@@ -3,7 +3,7 @@ import fs from 'node:fs';import os from 'node:os';import path from 'node:path';i
 const NOTE=`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $n=New-Object System.Windows.Forms.NotifyIcon
 $n.Icon=if(Test-Path $env:TN_ICON){New-Object System.Drawing.Icon $env:TN_ICON}else{[System.Drawing.SystemIcons]::Information}
-$n.Text='Orbitry';$n.Visible=$true;$n.ShowBalloonTip(8000,$env:TN_TITLE,$env:TN_TEXT,'None');Start-Sleep 9;$n.Dispose()`;
+$n.Text='Tandem';$n.Visible=$true;$n.ShowBalloonTip(8000,$env:TN_TITLE,$env:TN_TEXT,'None');Start-Sleep 9;$n.Dispose()`;
 // Waits for a new picture on the clipboard, which is where the Windows snipping bar puts it.
 const SNIP=`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -Name C -Namespace T -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();'
@@ -17,10 +17,10 @@ export function createPlus({spawn,env,icon}){
   const line=(v,n)=>String(v||'').replace(/[\p{Cc}]+/gu,' ').trim().slice(0,n);
   return {
     async handle(b){
-      if(b.action==='notify'){const text=line(b.text,200);if(!text)return {error:'Nothing to say.'};ps(NOTE,{TN_ICON:icon,TN_TITLE:line(b.title,60)||'Orbitry',TN_TEXT:text}).on('error',()=>{});return {ok:true}}
+      if(b.action==='notify'){const text=line(b.text,200);if(!text)return {error:'Nothing to say.'};ps(NOTE,{TN_ICON:icon,TN_TITLE:line(b.title,60)||'Tandem',TN_TEXT:text}).on('error',()=>{});return {ok:true}}
       if(b.action==='snip'){
         if(snipping)return {error:'Already waiting for a snip.'};
-        const file=path.join(os.tmpdir(),'orbitry-snip-'+randomBytes(6).toString('hex')+'.png');
+        const file=path.join(os.tmpdir(),'tandem-snip-'+randomBytes(6).toString('hex')+'.png');
         try{
           await new Promise((ok,no)=>{const p=snipping=ps(SNIP,{TN_FILE:file});p.on('error',no);p.on('close',ok)});
           if(!fs.existsSync(file))return {none:true};

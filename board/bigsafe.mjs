@@ -2,7 +2,7 @@
 // so this keeps whole copies next to them: one when a file is new or changed, just before a model starts to work.
 import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';
 export const WORKS=/\.(blend|psd|psb|kra|clip|aep|prproj|drp|c4d|max|ma|mb|ztl|zpr|spp|mogrt|veg|fcpxml)$/i,MEDIA=/\.(mp4|mov|mkv|avi|webm|m4v|mxf|wav|mp3|flac|aif|aiff|m4a|ogg)$/i;
-export const SKIP=/^(\.git|node_modules|\.venv|venv|__pycache__|\.next|dist|build|out|target|obj|webview-data|attachment-cache|wall-cache|checkpoints|\.orbitry|.*-profile)$/i;
+export const SKIP=/^(\.git|node_modules|\.venv|venv|__pycache__|\.next|dist|build|out|target|obj|webview-data|attachment-cache|wall-cache|checkpoints|\.tandem|.*-profile)$/i;
 const GB=1024**3,MOST=60000,MARKS=300,HASH=/^[0-9a-f]{40}$/;
 const read=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return d}};
 export function createBig(root,{free=dir=>{const s=fs.statfsSync(dir);return s.bavail*s.bsize},spare=10*GB}={}){
@@ -50,7 +50,7 @@ export function createBig(root,{free=dir=>{const s=fs.statfsSync(dir);return s.b
   async function put(id,cwd,k){
     const c=load(id).copies[k],from=path.join(dirOf(id),k),to=c&&path.join(cwd,c.p);if(!c||!fs.existsSync(from))return {error:'That copy is gone.'};
     const s=fs.statSync(to,{throwIfNoEntry:false});if(s&&s.size===c.size&&s.mtimeMs===c.mtime)return {ok:true,same:true};
-    await fs.promises.mkdir(path.dirname(to),{recursive:true});const tmp=to+'.orbitry-back';
+    await fs.promises.mkdir(path.dirname(to),{recursive:true});const tmp=to+'.tandem-back';
     try{await fs.promises.copyFile(from,tmp);await fs.promises.utimes(tmp,new Date(),new Date(c.mtime));await fs.promises.rename(tmp,to);return {ok:true}}
     catch{try{fs.rmSync(tmp,{force:true})}catch{}return {error:path.basename(to)+' is open in another program. Close it there and try again.'}}
   }
@@ -65,7 +65,7 @@ export function createBig(root,{free=dir=>{const s=fs.statfsSync(dir);return s.b
     return [...new Set([...Object.keys(x),...Object.keys(y)])].filter(p=>x[p]!==y[p]).map(p=>({path:p,add:null,del:null,big:x[p]?y[p]?'changed':'deleted':'new'}));
   }
   function list(id){const x=load(id);return {gb:limit()/GB,used:used(),missed:x.missed||[],copies:Object.entries(x.copies).map(([k,c])=>({id:k,p:c.p,size:c.size,at:c.at})).sort((a,b)=>b.at-a.at)}}
-  // Copies of a project folder that is gone, or that were not used for 60 days, go when Orbitry starts.
+  // Copies of a project folder that is gone, or that were not used for 60 days, go when Tandem starts.
   function tidy(){for(const id of all()){const x=load(id),l=Object.values(x.copies),r=path.parse(x.cwd).root,s=fs.statSync(path.join(dirOf(id),'index.json'),{throwIfNoEntry:false});if(!l.length||s&&Date.now()-s.mtimeMs<60*864e5)continue;if(!x.cwd||fs.existsSync(r))try{fs.rmSync(dirOf(id),{recursive:true,force:true})}catch{}}}
   return {keep,back,put,between,list,scan,tidy,used,set:gb=>{if(![0,5,10,25,50,100].includes(gb))return {error:'Choose a size from the list.'};fs.mkdirSync(root,{recursive:true});fs.writeFileSync(cfg,JSON.stringify({gb}));return {ok:true}}};
 }

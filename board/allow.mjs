@@ -50,7 +50,7 @@ export function looks(cmd,cwd){
     const whole=/^(branch|remote|tag)$/.test(w[0]);return LOOKS.git.test(whole?w.join(' '):w[0])&&quietGit(cwd);
   });
 }
-// Orbitry's own video and Blender tools (studio.mjs) only read, or make a new file next to the old one. Those run without a question.
+// Tandem's own video and Blender tools (studio.mjs) only read, or make a new file next to the old one. Those run without a question.
 // "blender run" starts a script the model wrote and --replace writes over a file, so these ask like any command.
 const STUDIO=path.join(path.dirname(fileURLToPath(import.meta.url)),'studio.mjs').toLowerCase();
 const isFile=(a,b)=>{try{return path.isAbsolute(a)&&/^[a-z]:/i.test(a)&&fs.realpathSync.native(a).toLowerCase()===fs.realpathSync.native(b).toLowerCase()}catch{return false}};
@@ -60,7 +60,7 @@ export function makes(cmd,cwd){
   const names={},abs=p=>p.replace(/^\/([a-z])\//i,'$1:/');let some=false;
   // Every file is in the project or in the model's own temporary folder, also when a link leads there.
   const real=p=>{for(let d=p,rest='';;){try{return path.join(fs.realpathSync.native(d),rest).toLowerCase()}catch{const up=path.dirname(d);if(up===d)return p.toLowerCase();rest=path.join(path.basename(d),rest);d=up}}};
-  const ok=[cwd,path.join(os.tmpdir(),'orbitry-work')].map(d=>real(path.resolve(d)));
+  const ok=[cwd,path.join(os.tmpdir(),'tandem-work')].map(d=>real(path.resolve(d)));
   return parts.every(one=>{
     let c=one.trim().replace(/\s+2>&1(?=\s*(\||$))/,'').replace(/\s*\|\s*(head|tail)(\s+(-n\s*)?-?\d+)?$/,'').replace(/^&\s*/,'');if(!c)return true;
     // Moving to another folder would change what the file names mean.

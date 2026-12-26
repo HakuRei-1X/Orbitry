@@ -82,7 +82,7 @@ export function createUsageHistory(agent,file,roots){
         line(f,b,helper);at+=b.length+1;from=to+1;
       }
       if(from<chunk.length)parts.push(chunk.subarray(from));
-      await new Promise(setImmediate); // Orbitry keeps answering in between.
+      await new Promise(setImmediate); // Tandem keeps answering in between.
     }
     if(at===f.at&&store.files[name])return false;
     f.at=at;if(packed)f.packed=size;store.files[name]=f;return true;
@@ -125,7 +125,7 @@ export function createUsageHistory(agent,file,roots){
   }
   return {
     sync:()=>busy??=scan().finally(()=>{busy=null}),
-    // Orbitry's own rows, with this agent's replaced by the full count where its history is known.
+    // Tandem's own rows, with this agent's replaced by the full count where its history is known.
     merge(own){
       view??=build();
       const effort=new Map(own.filter(r=>r.agent===agent&&r.effort).map(r=>[r.chat+':'+Math.round(r.time/5000),r.effort]));

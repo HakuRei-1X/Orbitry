@@ -29,7 +29,7 @@
 .motionSetting input[type=checkbox]:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}
 /* Closed selects */
 select.pickOpen{border-color:rgb(var(--acc))!important}
-/* You: picture or initials, and the name you gave Orbitry */
+/* You: picture or initials, and the name you gave Tandem */
 .meFace{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:var(--r,4px);background:rgb(var(--acc));color:#141418;font:700 11px/1 var(--sans)}
 .hasPhoto .meFace{background:var(--user-photo) var(--photo-pos,center)/var(--photo-size,cover) no-repeat;color:transparent}
 #app .top #usageBtn{display:inline-flex;align-items:center;gap:8px;width:auto;max-width:190px;height:32px;padding:0 10px 0 4px;border:1px solid transparent;background:none;font:600 13px var(--sans);color:var(--fg)}
@@ -117,7 +117,7 @@ select.pickOpen{border-color:rgb(var(--acc))!important}
 #connectDlg :is(button,input,select,a):focus-visible{outline:2px solid rgb(var(--acc));outline-offset:1px}
 #connectDlg [hidden]{display:none!important}
 /* The general dialog rule stops at 440px; these set their own width. */
-:is(#pluginLibrary,#fileVault,#cxDiffDlg,#connectDlg,#profileDlg,dialog.orbitryKeys,dialog.pfCrop){max-width:94vw}
+:is(#pluginLibrary,#fileVault,#cxDiffDlg,#connectDlg,#profileDlg,dialog.tandemKeys,dialog.pfCrop){max-width:94vw}
 .garnish button{white-space:nowrap;width:max-content}
 .xIcon{display:block;width:14px;height:14px;margin:auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 

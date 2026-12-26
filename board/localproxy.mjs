@@ -3,7 +3,7 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 // Local model gateway: Claude Code (/v1/messages) and Codex (/v1/responses) talk to this, and it forwards to the
 // llama.cpp server for the model named in the request, starting that server first if it is asleep or stopped.
-// Listens on 127.0.0.1 only and needs Orbitry's per-launch key, so other programs cannot use it.
+// Listens on 127.0.0.1 only and needs Tandem's per-launch key, so other programs cannot use it.
 import http from 'node:http';
 import fs from 'node:fs';
 import { closed } from './private.mjs';

@@ -17,11 +17,11 @@ export async function open(t,{width=1600,height=900,url='/',init=''}={}){
     if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')errors.push('console: '+m.params.args.map(a=>a.value??a.description).join(' '));
     if(m.method==='Log.entryAdded'&&m.params.entry.level==='error'&&!/ERR_BLOCKED_BY_CLIENT/.test(m.params.entry.text))errors.push('log: '+m.params.entry.text+' '+(m.params.entry.url||''))};
   for(const d of ['Page','Runtime','Network','Log'])await send(d+'.enable');
-  await send('Network.setExtraHTTPHeaders',{headers:{'x-orbitry-session':t.session}});
+  await send('Network.setExtraHTTPHeaders',{headers:{'x-tandem-session':t.session}});
   await send('Network.setBlockedURLs',{urls:['https://*']}); // Nothing leaves this PC, session header included.
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
-  if(!process.env.LEARN)await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.orbitryLearnWait=1e9'});
-  if(!process.env.RECAP)await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.orbitryRecap='off'"});
+  if(!process.env.LEARN)await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.tandemLearnWait=1e9'});
+  if(!process.env.RECAP)await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.tandemRecap='off'"});
   if(init)await send('Page.addScriptToEvaluateOnNewDocument',{source:init});
   const evaluate=async x=>{const r=await send('Runtime.evaluate',{expression:x,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error((r.exceptionDetails.exception?.description||r.exceptionDetails.text)+' in: '+x.slice(0,120));return r.result.value};
   const waitFor=async(x,ms=10000)=>{const end=Date.now()+ms;for(;;){const v=await evaluate(x).catch(()=>false);if(v)return v;if(Date.now()>end)throw Error('waitFor timed out: '+x.slice(0,200));await sleep(60)}};

@@ -1,10 +1,10 @@
-Orbitry includes software by others. Their licenses are below or in the files named here.
+Tandem includes software by others. Their licenses are below or in the files named here.
 
 - Monaco Editor (MIT, Microsoft): board/canvas/LICENSE and board/canvas/ThirdPartyNotices.txt
 - Node.js, in the installed app only: Node-LICENSE.txt
 - Microsoft Edge WebView2 SDK (Microsoft.Web.WebView2.*.dll, WebView2Loader.dll): below
-- Rust libraries built into orbitry-scene.dll: windows 0.62.2 and its helper crates (MIT OR Apache-2.0, Microsoft): at the end
-- Rust libraries built into orbitry-core.exe:
+- Rust libraries built into tandem-scene.dll: windows 0.62.2 and its helper crates (MIT OR Apache-2.0, Microsoft): at the end
+- Rust libraries built into tandem-core.exe:
   atomic-waker 1.1.2 (Apache-2.0 OR MIT)
   axum 0.8.9 (MIT)
   axum-core 0.5.6 (MIT)

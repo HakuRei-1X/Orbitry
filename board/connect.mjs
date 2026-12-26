@@ -191,7 +191,7 @@ export function createConnect(file,dpapi){
     const pics=b.images===undefined?[]:b.images;if(!Array.isArray(pics)||pics.length>3||pics.some(x=>typeof x!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+=*$/.test(x)))return json({error:'Those pictures cannot be sent.'},400);
     const effort=saved[p.id].set?.[b.model]?.effort;
     const stop=new AbortController();res.once('close',()=>stop.abort());
-    const messages=[{role:'system',content:nameHint+'You are '+b.model+' by way of '+p.name+', in Orbitry. '+ABOUT+' Text only: you cannot open files, run commands or see the screen, so do not claim to.'},...b.messages.map(({role,content})=>({role,content}))];
+    const messages=[{role:'system',content:nameHint+'You are '+b.model+' by way of '+p.name+', in Tandem. '+ABOUT+' Text only: you cannot open files, run commands or see the screen, so do not claim to.'},...b.messages.map(({role,content})=>({role,content}))];
     // Pictures go with the newest message, in the form each service expects.
     if(pics.length){const last=messages.at(-1);last.content=p.responses?[{type:'input_text',text:last.content},...pics.map(x=>({type:'input_image',image_url:x}))]:[{type:'text',text:last.content},...pics.map(url=>({type:'image_url',image_url:{url}}))]}
     try{
@@ -206,7 +206,7 @@ export function createConnect(file,dpapi){
       if(!res.destroyed)res.destroy();
     }
   }
-  // How much a model can read at once, when its service says so. Keys saved by an older Orbitry are asked once.
+  // How much a model can read at once, when its service says so. Keys saved by an older Tandem are asked once.
   const asked=new Set();
   async function limits(id,model){
     const p=find(id),s=saved[p?.id];if(!p||!s)return {error:'Connect '+(p?.name||'this AI')+' first, in Connect an AI.'};

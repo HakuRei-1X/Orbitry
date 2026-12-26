@@ -31,13 +31,13 @@ sealed class WgcReader : IDisposable {
     Fps=fps;Named=named;
     n=w*ht*4;bufs=new[]{new byte[n],new byte[n]};
     var src="gfxcapture=hwnd="+h.ToInt64()+":capture_cursor=0:max_framerate="+fps+":width="+w+":height="+ht+":resize_mode=scale,hwdownload,format=bgra";
-    string name="Orbitry-"+Guid.NewGuid().ToString("N"),target=named?@"-y \\.\pipe\"+name:"pipe:1";
+    string name="Tandem-"+Guid.NewGuid().ToString("N"),target=named?@"-y \\.\pipe\"+name:"pipe:1";
     if(named)pipe=new NamedPipeServerStream(name,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,1<<20,0);
     try{
       // passthrough: never repeat an unchanged frame just to fill the frame rate.
       p=Process.Start(new ProcessStartInfo(ff,"-nostdin -hide_banner -loglevel quiet -f lavfi -i \""+src+"\" -fps_mode passthrough -f rawvideo -pix_fmt bgra "+target){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=!named});
     }catch{if(pipe!=null)pipe.Dispose();throw;}
-    new Thread(Loop){IsBackground=true,Name="Orbitry capture"}.Start();
+    new Thread(Loop){IsBackground=true,Name="Tandem capture"}.Start();
   }
   void Loop(){
     try{
@@ -67,10 +67,10 @@ sealed class WgcReader : IDisposable {
   public void Dispose(){done=true;try{if(!p.HasExited)p.Kill();}catch{}try{if(pipe!=null)pipe.Dispose();}catch{}try{p.Dispose();}catch{}}
 }
 
-// orbitry-scene.dll (scene/, Rust) shows a scene's window underneath the page. Frames stay on the graphics card.
+// tandem-scene.dll (scene/, Rust) shows a scene's window underneath the page. Frames stay on the graphics card.
 // Without the file, or on a PC that cannot do it, WgcReader above copies them instead.
 static class SceneLayer {
-  const string Dll="orbitry-scene.dll";
+  const string Dll="tandem-scene.dll";
   [DllImport(Dll)]public static extern IntPtr scene_open(IntPtr host,IntPtr source,int w,int h,int fps,out int error);
   [DllImport(Dll)]public static extern int scene_size(IntPtr p,int w,int h);
   [DllImport(Dll)]public static extern int scene_look(IntPtr p,float blur,float x,float y,float w,float h,float stripBlur);
@@ -176,7 +176,7 @@ sealed class Wallpaper : IDisposable {
     return list.OrderBy(i=>i.title,StringComparer.CurrentCultureIgnoreCase).ToList();
   }
   // Wallpaper Engine plays everything in one program, so Windows has one volume for all of it. Its own commands can address
-  // one window or one monitor, which keeps Orbitry's scene and the desktop wallpapers apart.
+  // one window or one monitor, which keeps Tandem's scene and the desktop wallpapers apart.
   // The scene window being played, for showing the same picture in a second place.
   public static event Action<IntPtr> Playing; public static IntPtr Now;
   static void Play(IntPtr h){Now=h;var f=Playing;if(f!=null)f(h);}
@@ -270,7 +270,7 @@ sealed class Wallpaper : IDisposable {
     readonly string stream=Guid.NewGuid().ToString("N");
     CoreWebView2SharedBuffer buffer;
     IntPtr mapping;
-    readonly string title="Orbitry-"+Guid.NewGuid().ToString("N"),exe,project;
+    readonly string title="Tandem-"+Guid.NewGuid().ToString("N"),exe,project;
     readonly Wallpaper owner;
     public readonly string Id;
     volatile bool stop;
@@ -368,7 +368,7 @@ sealed class Wallpaper : IDisposable {
         mapping=buffer.FileMappingHandle.DangerousGetHandle();
         if(mapping==IntPtr.Zero||mapping==(IntPtr)(-1))throw new InvalidOperationException();
         core.PostSharedBufferToScript(buffer,CoreWebView2SharedBufferAccess.ReadOnly,
-          owner.json.Serialize(new {type="orbitryWallpaper",id=Id,stream=stream,width=W,height=H}));
+          owner.json.Serialize(new {type="tandemWallpaper",id=Id,stream=stream,width=W,height=H}));
       }catch{
         if(buffer!=null)buffer.Close();
         buffer=null;mapping=IntPtr.Zero;
@@ -376,7 +376,7 @@ sealed class Wallpaper : IDisposable {
         W=(int)(W*ratio)&~1;H=(int)(H*ratio)&~1;
       }
     }
-    public void Start(){new Thread(Render){Name="Orbitry scene",IsBackground=false}.Start();}
+    public void Start(){new Thread(Render){Name="Tandem scene",IsBackground=false}.Start();}
     public void Ack(string key,int slot){
       if(key==stream && (slot==0||slot==1))Interlocked.Exchange(ref inUse[slot],0);
     }

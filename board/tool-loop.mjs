@@ -44,14 +44,14 @@ export async function* toolStream(response,request,body,rounds=1){
           call.function.arguments+=typeof args==='string'?args:JSON.stringify(args);
           calls.set(i,call);
         }
-        if(!delta?.tool_calls||delta.content||packet.timings||packet.usage)yield event({...packet,orbitryRound:round});
+        if(!delta?.tool_calls||delta.content||packet.timings||packet.usage)yield event({...packet,tandemRound:round});
       }
       if(!calls.size){yield 'data: [DONE]\n\n';return}
       const batch=[...calls.values()];
       messages=[...messages,{role:'assistant',content,tool_calls:batch}];
       let fresh=false;
       for(const [i,call] of batch.entries()){
-        call.id||='orbitry_'+round+'_'+i;
+        call.id||='tandem_'+round+'_'+i;
         const name=call.function.name;
         if(!tools.some(t=>t.function.name===name))throw Error();
         let result,cached=false;
@@ -63,7 +63,7 @@ export async function* toolStream(response,request,body,rounds=1){
           if(key&&!cached)cache.set(key,result);
           if(!cached)fresh=true;
         }catch{result={error:'Invalid arguments or undefined result'}}
-        yield event({orbitryTool:name,cached});
+        yield event({tandemTool:name,cached});
         messages.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(result)});
       }
       if(!fresh)rounds=round+1;

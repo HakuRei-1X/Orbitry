@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Orbitry coordination: atomic file/task claims shared by Codex and Claude Code.
+// Tandem coordination: atomic file/task claims shared by Codex and Claude Code.
 // Usage:
 //   node sync.mjs claim  <agent> <file-or-task> [note]   exit 0 = yours, exit 2 = held by the other agent
 //   node sync.mjs release <agent> <file-or-task>|--all
@@ -139,7 +139,7 @@ if (cmd === 'claim') {
   if (!b) { console.log('no plan for ' + id); process.exit(4); }
   console.log(`lead ${b.lead}\n` + showBoard(b));
 } else if (cmd === 'newchat') {
-  // Ask Orbitry to start a fresh chat for this agent. It starts right away if idle, otherwise when the current turn ends.
+  // Ask Tandem to start a fresh chat for this agent. It starts right away if idle, otherwise when the current turn ends.
   if (!ok(agent)) { console.error('usage: newchat <claude|codex> [name]'); process.exit(1); }
   fs.writeFileSync(path.join(DIR,'..','board', 'new-chat.' + agent), [target, ...rest].filter(Boolean).join(' ').slice(0, 120));
   console.log('new chat requested for ' + agent + ' (starts when this turn ends)');

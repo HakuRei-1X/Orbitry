@@ -25,7 +25,7 @@ try{
  let l=await w('trees','list');ok(l.list.length===1&&l.list[0].dirty>=1&&l.list[0].name==='try-dark-mode','it is listed',l);r=await w('trees','remove',{dir:a.cwd});ok(r.ask&&fs.existsSync(a.cwd),'removing asks when work would be lost',r);
  r=await w('trees','back',{dir:a.cwd});ok(r.ok&&fs.existsSync(path.join(P,'new.txt'))&&!fs.existsSync(path.join(P,'.env'))&&r.left?.[0]==='.env','its work comes back, secrets stay out',r);
  fs.writeFileSync(path.join(P,'readme.txt'),'A\n');git(P,'commit','-qam','a');fs.writeFileSync(path.join(a.cwd,'readme.txt'),'B\n');r=await w('trees','back',{dir:a.cwd});ok(/same lines in readme/.test(r.error)&&fs.readFileSync(path.join(P,'readme.txt'),'utf8').trim()==='A'&&!git(P,'status','--porcelain'),'a clash changes nothing',[r,git(P,'status','--porcelain')]);
- r=await w('trees','remove',{dir:P});ok(r.error&&fs.existsSync(P),'only copies can be removed',r);r=await w('trees','remove',{dir:a.cwd,sure:true});ok(r.ok&&!fs.existsSync(a.cwd)&&!git(P,'branch').includes('orbitry/'),'removed',r);
+ r=await w('trees','remove',{dir:P});ok(r.error&&fs.existsSync(P),'only copies can be removed',r);r=await w('trees','remove',{dir:a.cwd,sure:true});ok(r.ok&&!fs.existsSync(a.cwd)&&!git(P,'branch').includes('tandem/'),'removed',r);
  // rules
  r=await w('rules','list');ok(r.list.length===4&&r.list.every(x=>x.file.startsWith(P)||x.file.startsWith(t.home)),'instruction files',r);r=await w('rules','save',{id:'agents',text:'Use tabs\n',at:0});ok(r.ok&&fs.readFileSync(path.join(P,'AGENTS.md'),'utf8')==='Use tabs\n','saved',r);ok((await w('rules','save',{id:'agents',text:'x',at:0})).changed,'never over a newer one');ok((await w('rules','save',{id:'../x',text:'x'})).error,'no other file');
  ok((await w('prs','status')).remote===false,'no GitHub yet is said plainly');
@@ -34,7 +34,7 @@ try{
  const f=fs.readFileSync(path.join(t.root,'board','connectors.json'),'utf8');ok(!f.includes('banana42')&&!JSON.stringify(await C('list')).includes('banana42'),'its key is not readable');ok(/https/.test((await C('save',{name:'x',where:'http://example.com/mcp'})).error),'only https outside this PC');ok((await C('save',{name:'nope',where:'no-such-program-x'})).error,'a broken one is not saved');
  // a model with extra folder + connector
  r=await t.post('/connect',{action:'saveCustom',name:'T',base:'http://127.0.0.1:'+llm.address().port+'/v1',key:'sk-test-key-123456'});const id=r.id||r.provider?.id||'custom1';
- const other=fs.mkdtempSync(path.join(path.dirname(P),'orbitry-test-other-'));fs.writeFileSync(path.join(other,'n.txt'),'other file');
+ const other=fs.mkdtempSync(path.join(path.dirname(P),'tandem-test-other-'));fs.writeFileSync(path.join(other,'n.txt'),'other file');
  const go=async(s,x={})=>{steps=[...s,{text:'Done.'}];asked=[];const r=await t.sse('/harness',{provider:'cloud',model:id+':m1',mode:'edit',cwd:P,text:'go',chat:'k',folders:[{path:other}],...x});return {ev:r.events,r,last:JSON.stringify(asked.at(-1)?.messages?.slice(-3))}};
  let g=await go([{tool:'read',args:{path:path.join(other,'n.txt')}}]);ok(/other file/.test(g.last),'a model reads an extra folder',g);
  g=await go([{tool:'write',args:{path:path.join(other,'n.txt'),content:'bad'}}]);ok(fs.readFileSync(path.join(other,'n.txt'),'utf8')==='other file','but cannot change it',g.last);g=await go([{tool:'write',args:{path:path.join(other,'n.txt'),content:'good'}}],{folders:[{path:other,edit:true}]});ok(fs.readFileSync(path.join(other,'n.txt'),'utf8').trim()==='good','unless you allow that',g.last);

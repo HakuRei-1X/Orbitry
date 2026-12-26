@@ -2,7 +2,7 @@
 // Only draws; tabs.js runs the team and owns the data.
 (()=>{
   const one=s=>String(s??'').replace(/\s+/g,' ').trim();
-  const wrong=m=>m.error&&window.orbitryGuide?.plain(m)||m.error;
+  const wrong=m=>m.error&&window.tandemGuide?.plain(m)||m.error;
   const cap=(s,n)=>{s=one(s);return s.length>n?s.slice(0,n-1).trimEnd()+'…':s};
 
   // ---------- reading model replies ----------
@@ -231,14 +231,14 @@
     w.more.hidden=!hidden;put(w.more,w.open?'Show fewer steps':'Show all '+steps.length+' steps');w.more.setAttribute('aria-expanded',String(w.open));
     const keep=new Set();
     const later=(!brief&&Array.isArray(m.thinks)?m.thinks:[]).map((x,i)=>[x,i]).filter(([x])=>x.after&&x.text.trim()),has=new Set(steps.map(s=>s.id));
-    const think=list=>{for(const [x,i] of list){const k='think|'+i;let r=w.rows.get(k);if(!r){r=make('li','tvThought');w.rows.set(k,r)}keep.add(k);want.push(r);window.orbitryThought?.(r,m,x,i)}};
+    const think=list=>{for(const [x,i] of list){const k='think|'+i;let r=w.rows.get(k);if(!r){r=make('li','tvThought');w.rows.set(k,r)}keep.add(k);want.push(r);window.tandemThought?.(r,m,x,i)}};
     if(w.open||!hidden)think(later.filter(([x])=>!has.has(x.after)));
     for(const s of shown){
       let r=w.rows.get(s.id);if(!r){r=stepRow(s);w.rows.set(s.id,r)}
       keep.add(s.id);want.push(r);
       const live=!!m.streaming&&s.ok===undefined;
       flag(r,'s',live?'now':failed(s)?'failed':s.ok?'ok':'off');
-      const own=!failed(s)&&window.orbitryAI?.tool(m,kind(s)[0],live||!s.ok);put($('.tvVerb',r),own||phrase(s,live));const what=$('.tvWhat',r);put(what,short(s));if(what.title!==one(s.text))what.title=one(s.text);
+      const own=!failed(s)&&window.tandemAI?.tool(m,kind(s)[0],live||!s.ok);put($('.tvVerb',r),own||phrase(s,live));const what=$('.tvWhat',r);put(what,short(s));if(what.title!==one(s.text))what.title=one(s.text);
       delta($('.tvDelta',r),+s.add||0,+s.del||0);
       const key='code|'+m.id+'|'+s.id,open=!!s.diff&&opened.has(key);let see=$('.tvSee',r);
       if(s.diff&&!see){see=make('button','tvSee');see.type='button';$('.tvDelta',r).after(see);see.onclick=e=>{e.stopPropagation();const k='code|'+w.m.id+'|'+s.id;remember(k,!opened.has(k));work(el,w.m,brief)}}
@@ -298,26 +298,26 @@
     const text=String(k.details||'').trim(),p=$('p',b);put(p,text);p.hidden=!text;clamp(r,'task',p,isLong(text));
   }
   function paintRow(r,force){
-    const m=r._m,t=r._t,mine=m.who==='you',note=!mine&&(m.who==='orbitry'||!m.provider);
+    const m=r._m,t=r._t,mine=m.who==='you',note=!mine&&(m.who==='tandem'||!m.provider);
     const names=new Map(people(t).map(x=>[x.id,x.label])),planner=t.mode==='team'&&names.get(t.team?.planner);
     const to=note?'':mine?((m.to||[]).map(id=>names.get(id)).filter(Boolean).join(', ')||planner||(t.type==='group'?'Everyone':names.values().next().value||'')):m.dir||(t.type==='group'?'Everyone':'You');
     const last=m.streaming&&Array.isArray(m.steps)?m.steps.at(-1):null,files=!m.streaming&&Array.isArray(m.files)?m.files:[];
     const sig=[me(),m.streaming,m.text,wrong(m),m.note,m.time,m.label,m.role,m.undone,to,last&&last.id+last.ok+last.text,m.steps?.length,files.length,m.task?.title,m.task?.details].join('\u0001');
     if(!force&&r._sig===sig)return;r._sig=sig;
-    r.className='tvMsg'+(mine?' you':note?' note':'')+(m.streaming?' live':'');flag(r,'provider',mine||note?'':m.provider);{const a=mine||note?null:window.orbitryAI?.of(m);if(a){r.dataset.ai=a.id;r.style.setProperty('--ai',a.rgb)}else delete r.dataset.ai}
+    r.className='tvMsg'+(mine?' you':note?' note':'')+(m.streaming?' live':'');flag(r,'provider',mine||note?'':m.provider);{const a=mine||note?null:window.tandemAI?.of(m);if(a){r.dataset.ai=a.id;r.style.setProperty('--ai',a.rgb)}else delete r.dataset.ai}
     paintTask(r,m);
     const h=r.querySelector(':scope>header');paintHead(h,mine?me():m.label||'Team',to==='You'?me():to,m.time,mine||note?'':r._badge(m));
     const role=$('.tvRole',h),said=roleOf(t,m);role.hidden=!said;put(role,said);
     const v=m.role==='auditor'?verdict(m.text):'',vb=$('.tvVerdict',h);vb.hidden=!v;flag(vb,'v',v);put(vb,v==='pass'?'✓ Passed':v==='fix'?'Needs fixes':'');
     const say=$('.tvBubble',r),body=$('.md',say),text=String(m.text||'');
     when(body,[text,wrong(m),!!m.streaming].join('\u0001'),()=>{
-      if(text)patch(body,(window.orbitryTabs?.hue||((t,h)=>h))(t,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming))));
+      if(text)patch(body,(window.tandemTabs?.hue||((t,h)=>h))(t,mine?esc(text).replace(/\n/g,'<br>'):md(pretty(text,!m.streaming))));
       else body.replaceChildren();
       if(m.error)body.append(make('p','tvErr',wrong(m)));
     });
     body.hidden=!text&&!m.error;
     const live=$('.tvLive',say);live.hidden=!m.streaming;
-    if(m.streaming)put($('span',live),last&&last.ok===undefined?cap((window.orbitryAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),90)+'…':m.note||(text?'Writing…':window.orbitryAI?.verb(m)||'Thinking…'));
+    if(m.streaming)put($('span',live),last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),90)+'…':m.note||(text?'Writing…':window.tandemAI?.verb(m)||'Thinking…'));
     const s=$('.tvSum',say);s.hidden=!files.length;
     if(files.length)put(s,files.length+(files.length===1?' file':' files')+' changed · +'+sum(files,'add')+' −'+sum(files,'del')+(m.undone?' · undone':''));
     clamp(r,'text',body,!m.streaming&&isLong(text));
@@ -369,12 +369,12 @@
     flag(c,'s',live?'now':x.state==='held'||x.state==='failed'?'failed':col==='done'&&x.state!=='skip'?'ok':'todo');flag(c,'col',col);
     put($('.tvOpen b',c),one(x.title));$('.tvOpen',c).setAttribute('aria-expanded',String(!!c._open));$('.tvOpen',c).title=c._open?'Show less':'Show the details';
     const tag=$('.tvRole',c);tag.hidden=!x.round;put(tag,x.round?'Fix '+x.round:'');
-    const who=m&&!(x.state==='todo'&&x.by)?m:x.by?{...people(t).find(y=>y.id===x.by),who:x.by}:null,a=who&&window.orbitryAI?.of(who);
+    const who=m&&!(x.state==='todo'&&x.by)?m:x.by?{...people(t).find(y=>y.id===x.by),who:x.by}:null,a=who&&window.tandemAI?.of(who);
     if(a){c.dataset.ai=a.id;c.style.setProperty('--ai',a.rgb)}else{delete c.dataset.ai;c.style.removeProperty('--ai')}
     const ico=who?ctx.badge?.(who)||'':'',w=$('.tvWho',c);w.hidden=!who;when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});put(w.lastChild,who?.label||x.who||'');
     put($('time',c),live?mins(Date.now()-m.time):m&&x.state!=='todo'?m.stats||'':'');
     const checker=people(t).find(y=>y.id===t.team?.auditor)?.label||'The auditor';
-    put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.orbitryAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?'Writing the report':window.orbitryAI?.verb(m)||'Thinking')
+    put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?'Writing the report':window.tandemAI?.verb(m)||'Thinking')
       :x.state==='now'?'Starting':x.state==='held'?'Stopped. What should happen to it?':x.state==='failed'?cap(m&&wrong(m)||'Failed',140):x.state==='skip'?'Left out':x.state==='fix'?p.stage==='done'?'Passed after fixes':'Checked. '+checker+' asked for fixes'
       :col==='done'?p.skip?.audit?'Done':'Passed the check':col==='check'?p.stage==='audit'?checker+' is checking it':['stopped','failed'].includes(p.stage)?'Built, not passed':p.skip?.audit?'Built':'Built. Waiting for the check':why(x,p,tasks,i));
     flag($('.tvNow',c),'s',live||x.state==='now'||col==='check'&&p.stage==='audit'?'now':x.state==='failed'||x.state==='held'?'failed':col==='done'&&x.state!=='skip'?'ok':'todo');
@@ -411,13 +411,13 @@
       $('.tvOpen',c).onclick=()=>{const k='sum|'+c._m.id;remember(k,!opened.has(k));sumCard(b,c._m,c._t,c._ctx)};
       $('.tvTwigs',c).onclick=e=>{const x=e.target.closest('[data-msg]');if(x)c._ctx.show?.(x.dataset.msg)};
     }
-    c._m=m;c._t=t;c._ctx=ctx;flag(c,'s',m.streaming?'now':'ok');const shut=opened.has('sum|'+m.id),a=window.orbitryAI?.of(m);if(a)c.style.setProperty('--ai',a.rgb);
+    c._m=m;c._t=t;c._ctx=ctx;flag(c,'s',m.streaming?'now':'ok');const shut=opened.has('sum|'+m.id),a=window.tandemAI?.of(m);if(a)c.style.setProperty('--ai',a.rgb);
     const ico=ctx.badge?.(m)||'';when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});{const l=String(m.label||''),k=l.lastIndexOf(' · ');put($('.tvOpen b',c),k<0?'Summary':l.slice(0,k));put($('small',c),'by '+l.slice(k<0?0:k+3))}put($('time',c),hhmm(m.time));
     $('.tvOpen',c).setAttribute('aria-expanded',String(!shut));$('.tvOpen',c).title=shut?'Show the summary':'Hide the summary';
     const live=$('.tvNow',c);live.hidden=!m.streaming||!!m.text;put($('span',live),'Reading the answers…');
     const body=$('.md',c);body.hidden=shut||!m.text;when(body,m.text+'|'+!!m.streaming,()=>patch(body,md(pretty(m.text||'',!m.streaming))));
-    const i=(t.msgs||[]).indexOf(m),from=(t.msgs||[]).slice(0,i).findLastIndex(x=>x.who==='you'),last=new Map();for(const x of (t.msgs||[]).slice(from+1,i))if(x.text&&!x.event&&x.who!=='orbitry')last.set(x.who,x);
-    const tw=[...last.values()];when($('.tvTwigs',c),JSON.stringify([shut,tw.map(x=>[x.id,x.label,x.text.length])]),()=>{$('.tvTwigs',c).hidden=shut;$('.tvTwigs',c).replaceChildren(...tw.map(x=>{const r=make('button','tvTwig');r.type='button';r.dataset.msg=x.id;r.title='Go to this answer';r.innerHTML='<b></b><span></span>';put($('b',r),x.label);put($('span',r),one(x.text).replace(/[#*_`>]+/g,'').slice(0,120));const k=window.orbitryAI?.of(x);if(k)r.style.setProperty('--ai',k.rgb);return r}))});
+    const i=(t.msgs||[]).indexOf(m),from=(t.msgs||[]).slice(0,i).findLastIndex(x=>x.who==='you'),last=new Map();for(const x of (t.msgs||[]).slice(from+1,i))if(x.text&&!x.event&&x.who!=='tandem')last.set(x.who,x);
+    const tw=[...last.values()];when($('.tvTwigs',c),JSON.stringify([shut,tw.map(x=>[x.id,x.label,x.text.length])]),()=>{$('.tvTwigs',c).hidden=shut;$('.tvTwigs',c).replaceChildren(...tw.map(x=>{const r=make('button','tvTwig');r.type='button';r.dataset.msg=x.id;r.title='Go to this answer';r.innerHTML='<b></b><span></span>';put($('b',r),x.label);put($('span',r),one(x.text).replace(/[#*_`>]+/g,'').slice(0,120));const k=window.tandemAI?.of(x);if(k)r.style.setProperty('--ai',k.rgb);return r}))});
     requestAnimationFrame(()=>{const box=$('.tvSumBox',c);if(c.isConnected)c.style.setProperty('--trunk',box.offsetTop+21+'px')});
     return c;
   }
@@ -437,13 +437,13 @@
       let c=b.cards.get(key);if(!c){c=workCard();b.cards.set(key,c)}want.push(c);
       const spot=step?key:t.mode!=='team'?'models':m?.role&&m.role!=='builder'?m.role:m?.role==='builder'?'builder':p.id===team.planner?'planner':team.builders?.includes(p.id)?'builder':p.id===team.auditor?'auditor':'';if(t.mode!=='team'||m||busy)place(spot,c);
       const live=!!m?.streaming,steps=Array.isArray(m?.steps)?m.steps:[],last=steps.at(-1);
-      const a=window.orbitryAI?.of(m||p);if(a){c.dataset.ai=a.id;c.style.setProperty('--ai',a.rgb)}else delete c.dataset.ai;flag(c,'provider',p.provider||'');
+      const a=window.tandemAI?.of(m||p);if(a){c.dataset.ai=a.id;c.style.setProperty('--ai',a.rgb)}else delete c.dataset.ai;flag(c,'provider',p.provider||'');
       const ico=ctx.badge?.(m||{...p,who:p.id})||'';when($('.tvIco',c),ico,()=>{$('.tvIco',c).innerHTML=ico});
       put($('header b',c),p.label);
       {const x=$('.tvTools',c),h=t.mode!=='team'&&ctx.edit?(ctx.edit.ring(p)+'<button type="button" class="cxNick" title="'+(p.job?'Role: '+esc(p.job.slice(0,200)):'Give it a nickname and a role')+'" aria-label="Name and role"'+(p.job?' data-job':'')+'><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 13l.700-3L10.500 3.200l2.300 2.300L6 12.300z"/></svg></button>'):'';when(x,h,()=>{x.innerHTML=h});c._nick=()=>ctx.edit?.nick(p.id)}
       const names=team.names||{},r=t.mode!=='team'?'':step?step.name:roleOf(t,m||{})||[names.planner||'Orchestrator',names.builder||'Worker',names.auditor||'Auditor'][rank(p)],role=$('.tvRole',c);role.hidden=!r;put(role,r);
       const state=live?'now':!m?'todo':m.error?'failed':'ok';flag(c,'s',state);flag($('.tvNow',c),'s',state);
-      put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.orbitryAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?cap((window.orbitryTabs?.doing?.(m)||'is writing…').replace(/^is /,'')):window.orbitryAI?.verb(m)||'Thinking'):!m?busy?'Waiting for its turn':'Ready':m.error?cap(wrong(m),140):steps.length?'Finished · '+steps.length+(steps.length===1?' step':' steps'):'Answered');
+      put($('.tvNow span',c),live?last&&last.ok===undefined?cap((window.tandemAI?.tool(m,kind(last)[0],true)||phrase(last,true))+' '+short(last),110):m.note||(m.text?cap((window.tandemTabs?.doing?.(m)||'is writing…').replace(/^is /,'')):window.tandemAI?.verb(m)||'Thinking'):!m?busy?'Waiting for its turn':'Ready':m.error?cap(wrong(m),140):steps.length?'Finished · '+steps.length+(steps.length===1?' step':' steps'):'Answered');
       put($('time',c),live?mins(Date.now()-m.time):m?hhmm(m.time):'');
       const task=$('.tvTask',c);task.hidden=!m?.task;if(m?.task)put(task,'Task '+(m.task.n||1)+(m.task.of?' of '+m.task.of:'')+': '+one(m.task.title));
       // The end of what it is writing, so a model without tools still shows progress.
@@ -455,7 +455,7 @@
     const kan=plan?kanban(b,t,ctx):null;
     const sum=all.findLast(m=>m.event==='recap'&&(m.streaming||m.text));const last=sum&&want[0]!==b.empty?sumCard(b,sum,t,ctx):null;
     arrange(b.list,ctx.edit&&people(t).length&&window.teamTree?window.teamTree.paint(b,t,ctx,{cards,kan,sum:last}):[...want,kan,last].filter(Boolean));
-    const wide=b.wide||=(()=>{const w=make('button','tvWide');w.type='button';w.onclick=()=>window.orbitryDockFull?.();return w})();if(b.pipe.firstChild&&wide.parentNode!==b.pipe.firstChild)b.pipe.firstChild.append(wide);
+    const wide=b.wide||=(()=>{const w=make('button','tvWide');w.type='button';w.onclick=()=>window.tandemDockFull?.();return w})();if(b.pipe.firstChild&&wide.parentNode!==b.pipe.firstChild)b.pipe.firstChild.append(wide);
     const isFull=!!el.closest('.dockFull');put(wide,isFull?'Back to chat':'Full board');wide.setAttribute('aria-pressed',String(isFull));
   }
   window.teamView={parseTasks,wave,verdict,pretty,pipe,work,dock,board,patch,phrase:s=>'is '+phrase(s,true).replace(/^./,c=>c.toLowerCase())+' '+short(s).slice(0,60)};

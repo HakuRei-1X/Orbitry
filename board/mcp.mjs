@@ -2,7 +2,7 @@
 // and never sent to the page. A model's call to one is asked for like a command.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import readline from 'node:readline';import {randomBytes} from 'node:crypto';
 const line=(s,n=300)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,n),NAME=/^[a-z][a-z0-9-]{0,29}$/,KEY=/^[A-Za-z_][\w-]{0,79}$/;
-export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'orbitry-connectors')}){
+export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'tandem-connectors')}){
   let list=[];try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(Array.isArray(v))list=v.filter(x=>NAME.test(x?.name)&&(x.url||x.command))}catch{}
   try{for(const f of fs.readdirSync(tmp))fs.rmSync(path.join(tmp,f),{force:true})}catch{}
   const write=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(list,null,1));fs.renameSync(file+'.tmp',file)},opened=new Map();
@@ -12,7 +12,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
   const how=x=>{const bare=!/[\\/]/.test(x.command)&&!/\.exe$/i.test(x.command)&&!/^(node|python|py|docker|deno|bun|uv)$/i.test(x.command);return bare||/\.(cmd|bat)$/i.test(x.command)?{command:'cmd.exe',args:['/d','/c',x.command,...x.args]}:{command:x.command,args:x.args}};
   const view=x=>({name:x.name,on:x.on!==false,url:x.url||'',command:x.command||'',args:x.args||[],keys:Object.keys(x.keys||{}),tools:x.tools?.map(t=>({name:t.name,about:line(t.about,160)}))||null,ask:x.ask!==false});
   const split=s=>[...String(s||'').matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m=>m[1]??m[2]??m[3]);
-  const hello={protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Orbitry',version:'1'}};
+  const hello={protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Tandem',version:'1'}};
   // One open connection to a program on this PC.
   async function overStdio(x){
     const h=how(x),p=spawn(h.command,h.args,{cwd:os.tmpdir(),env:{...env(),...keysOf(x)},windowsHide:true});let err='',n=0,dead='';const waits=new Map();
@@ -44,7 +44,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
   const act={
     list:()=>({list:list.map(view)}),
     async save(b){
-      const name=line(b.name,30).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');if(!NAME.test(name)||/^(orbitry|tandem)/.test(name))throw Error('Use a name with letters, for example github.');
+      const name=line(b.name,30).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');if(!NAME.test(name)||/^(tandem|orbitry)/.test(name))throw Error('Use a name with letters, for example github.');
       const old=list.find(x=>x.name===b.old),clash=list.find(x=>x.name===name&&x!==old);if(clash)throw Error('There is a connector called '+name+' already.');if(!old&&list.length>=20)throw Error('20 connectors at most.');
       const where=String(b.where||'').trim(),x={name,on:true,ask:old?.ask,keys:{}};if(/^https?:\/\//i.test(where)){const u=new URL(where);if(u.username||u.password)throw Error('Put the key in a key field, not in the address.');if(u.protocol==='http:'&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname))throw Error('Use an https address.');x.url=u.href}else{const [c,...a]=split(where);if(!c)throw Error('Type a command or an address.');x.command=c;x.args=a}
       for(const [k,v] of Object.entries(b.keys||{})){if(!KEY.test(k))throw Error('"'+line(k,40)+'" cannot be used as a key name.');if(typeof v!=='string'||!v){if(old?.keys?.[k])x.keys[k]=old.keys[k];continue}if(/[\r\n]/.test(v)||v.length>8000)throw Error('That key is not one line of text.');const e=dpapi('protect',v);if(!e)throw Error('Windows could not encrypt the key.');x.keys[k]=e}
@@ -62,7 +62,7 @@ export function createMcp({file,dpapi,spawn,kill,env,tmp=path.join(os.tmpdir(),'
     // For Claude Code: a file, because a command line can be read by every program on the PC. It is removed when the reply ends.
     claude(){const l=live();if(!l.length)return null;const servers={};for(const x of l)try{servers[x.name]=x.url?{type:'http',url:x.url,headers:keysOf(x)}:{...how(x),env:keysOf(x)}}catch{}if(!Object.keys(servers).length)return null;
       fs.mkdirSync(tmp,{recursive:true});const f=path.join(tmp,randomBytes(12).toString('hex')+'.json');fs.writeFileSync(f,JSON.stringify({mcpServers:servers}),{mode:0o600});return {file:f,names:Object.keys(servers),done(){fs.rmSync(f,{force:true})}}},
-    // For models that work through omp: Orbitry makes the calls itself, so omp never sees a key.
+    // For models that work through omp: Tandem makes the calls itself, so omp never sees a key.
     tools:()=>live().flatMap(x=>(x.tools||[]).map(t=>({id:'mcp__'+x.name+'__'+t.name,link:x.name,tool:t.name,about:t.about||t.name,input:t.input}))).filter(t=>t.id.length<=64).slice(0,80),use,
     stop(){for(const n of [...open.keys()])shut(n)}
   };

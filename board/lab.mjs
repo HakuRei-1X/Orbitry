@@ -61,7 +61,7 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
     },
     // ---------- arena ----------
     async result(b){
-      const cwd=folder(b.cwd),of=(await git(cwd,'config','--local','--get','orbitry.forkof')).out||(await git(cwd,'config','--local','--get','tandem.forkof')).out;if(!of)throw Error('That is not a copy made by Orbitry.');
+      const cwd=folder(b.cwd),of=(await git(cwd,'config','--local','--get','tandem.forkof')).out||(await git(cwd,'config','--local','--get','orbitry.forkof')).out;if(!of)throw Error('That is not a copy made by Tandem.');
       // Where the copy started.
       const first=(await git(cwd,'reflog','show','--format=%H','HEAD')).out.split(/\r?\n/).filter(x=>HASH.test(x)).at(-1);if(!first)throw Error('This copy has no versions.');await git(cwd,'add','-A','-N','--','.');
       const num=(await git(cwd,'diff','--numstat',first,'--','.')).out.split(/\r?\n/).filter(Boolean).map(l=>{const [a,d,...p]=l.split('\t');return {path:p.join('\t'),add:+a||0,del:+d||0}});
@@ -71,7 +71,7 @@ export function createLab({spawn,run,folder,browser,picture,own=()=>0}){
     async shot(b){const cwd=folder(b.cwd),f=page(cwd,b.page);return {src:await picture(f)}},
     // ---------- bug hunter ----------
     async hunt(b){
-      if(b.url){if(!LOCAL.test(b.url))throw Error('Only pages on this PC can be hunted, such as http://localhost:3000.');if(+new URL(b.url).port===+own())throw Error('That is Orbitry itself.');return hunt.start(b.url)}
+      if(b.url){if(!LOCAL.test(b.url))throw Error('Only pages on this PC can be hunted, such as http://localhost:3000.');if(+new URL(b.url).port===+own())throw Error('That is Tandem itself.');return hunt.start(b.url)}
       const cwd=folder(b.cwd);page(cwd,b.page);return hunt.start(await site.show(cwd,false)+String(b.page).split(/[\\/]/).map(encodeURIComponent).join('/'));
     },
     async proof(b){

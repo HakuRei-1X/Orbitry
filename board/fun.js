@@ -73,7 +73,7 @@ function syncClaudeOption(){
  option.hidden=option.disabled=localStorage.claudeEnabled==='off';
  if(option.disabled&&provider.value==='claude'){provider.value='local';provider.onchange();}
 }
-window.addEventListener('orbitry-providers',syncClaudeOption);
+window.addEventListener('tandem-providers',syncClaudeOption);
 syncClaudeOption();
 models.onchange=()=>{seq++;modelNotice='';render()};q('[data-find]').onclick=()=>find();
 q('[data-settings]').onclick=()=>{seq++;window.openLocalLLM(true);document.querySelector('#localChat').addEventListener('close',()=>find(true),{once:true})};

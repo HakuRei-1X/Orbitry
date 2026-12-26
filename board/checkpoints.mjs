@@ -17,7 +17,7 @@ const queues = new Map(); // shadow dir -> promise chain
 const EXCLUDE = ['.git/', 'node_modules/', '.venv/', 'venv/', '__pycache__/', '.next/', 'dist/', 'build/', 'out/', 'target/', 'bin/Debug/', 'obj/',
   '*-profile/', 'webview-data/', 'attachment-cache/', 'wall-cache/', 'checkpoints/', '*.gguf', '*.safetensors', '*.ckpt', '*.pt', '*.onnx', '*.bin',
   '*.exe', '*.dll', '*.msi', '*.zip', '*.7z', '*.rar', '*.tar', '*.gz', '*.iso', '*.mp4', '*.mkv', '*.mov', '*.avi', '*.wav', '*.mp3', '*.psd', '*.blend',
-  '*.blend1', '*.blend2', '*.psb', '*.webm', '*.m4v', '*.mxf', '*.flac', '*.aif', '*.aiff', '*.m4a', '*.ogg', '*.kra', '*.clip', '*.aep', '*.prproj', '*.drp', '*.c4d', '*.max', '*.ma', '*.mb', '*.ztl', '*.zpr', '*.spp', '*.mogrt', '*.veg', '*.fcpxml', '.orbitry/', '*.orbitry-back',
+  '*.blend1', '*.blend2', '*.psb', '*.webm', '*.m4v', '*.mxf', '*.flac', '*.aif', '*.aiff', '*.m4a', '*.ogg', '*.kra', '*.clip', '*.aep', '*.prproj', '*.drp', '*.c4d', '*.max', '*.ma', '*.mb', '*.ztl', '*.zpr', '*.spp', '*.mogrt', '*.veg', '*.fcpxml', '.tandem/', '*.tandem-back',
   '*.log', '*.tmp', 'Thumbs.db', 'desktop.ini'];
 const HASH = /^[0-9a-f]{40}$/;
 
@@ -27,7 +27,7 @@ function git(cwd, args, timeout = 60000) {
     let out = '', err = '', p;
     try {
       p = spawn('git', ['--git-dir', dirFor(cwd), '--work-tree', cwd, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.longpaths=true',
-        '-c', 'core.quotepath=false', '-c', 'user.name=Orbitry', '-c', 'user.email=orbitry@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, windowsHide: true });
+        '-c', 'core.quotepath=false', '-c', 'user.name=Tandem', '-c', 'user.email=tandem@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, windowsHide: true });
     } catch (e) { return res({ code: -1, out: '', err: e.message }); }
     const t = setTimeout(() => { err += ' timed out'; p.kill(); }, timeout);
     p.stdout.on('data', d => { if (out.length < 64 << 20) out += d; });
@@ -61,7 +61,7 @@ function ready(cwd) {
     skip.delete(cwd);
     fs.mkdirSync(path.join(dir, 'info'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'info', 'exclude'), EXCLUDE.join('\n') + '\n');
-    fs.writeFileSync(path.join(dir, 'orbitry-folder.txt'), cwd);
+    fs.writeFileSync(path.join(dir, 'tandem-folder.txt'), cwd);
   }
   if (!listed.has(dir)) { listed.add(dir); try { const f = path.join(dir, 'info', 'exclude'), want = EXCLUDE.join('\n') + '\n'; if (fs.readFileSync(f, 'utf8') !== want) fs.writeFileSync(f, want); } catch {} } // Folders from before get new names to leave out.
   try { fs.rmSync(path.join(dir, 'index.lock'), { force: true }); } catch {}

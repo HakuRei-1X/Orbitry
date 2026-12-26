@@ -79,7 +79,7 @@ export function cleanChat(c) {
   const members = (c.type === 'group' ? c.members : [c.member]).map(member).filter(Boolean).slice(0, 8);
   if (!members.length && (c.type !== 'group' || c.msgs?.length)) return null; // A new chat has no model yet.
   const msgs = (Array.isArray(c.msgs) ? c.msgs : []).filter(m => m && (m.text || m.error)).slice(-MAX_MSGS).map(m => ({
-    id: str(m.id, 40), time: +m.time || 0, who: m.who === 'tandem' ? 'orbitry' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
+    id: str(m.id, 40), time: +m.time || 0, who: m.who === 'orbitry' ? 'tandem' : str(m.who, 260), label: str(m.label, 80), provider: str(m.provider, 20), model: str(m.model, 120),
     prompt: str(m.prompt, 20000), text: str(m.text, MAX_TEXT) || '', error: str(m.error, 400), stats: str(m.stats, 80), ...(m.ctx?.used > 0 ? { ctx: { used: +m.ctx.used, size: +m.ctx.size || 0, ...(m.ctx.about ? { about: true } : {}) } } : {}), ...work(m), ...extra(m),
     ...(Array.isArray(m.to) ? { to: m.to.filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 200)) } : {})
   }));

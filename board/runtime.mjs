@@ -1,6 +1,6 @@
 import path from 'node:path';
 import * as cp from 'node:child_process';
-// Everything Orbitry starts runs hidden (no console windows) unless a call asks to be seen with windowsHide: false.
+// Everything Tandem starts runs hidden (no console windows) unless a call asks to be seen with windowsHide: false.
 const hidden = o => Object.assign({ windowsHide: true }, o || {});
 const spawnSync = (c, a, o) => cp.spawnSync(c, a, hidden(o));
 import { stripVTControlCharacters } from 'node:util';

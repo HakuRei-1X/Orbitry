@@ -41,7 +41,7 @@
       };
       menu.append(b);
     }
-    OrbitryPicker.place(menu,el,{width:0,left:e.clientX-12,top:e.clientY-11,bottom:e.clientY+11});
+    TandemPicker.place(menu,el,{width:0,left:e.clientX-12,top:e.clientY-11,bottom:e.clientY+11});
   });
   document.addEventListener('keydown',e=>{
     if(!field)return;

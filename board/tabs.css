@@ -1,4 +1,4 @@
-/* Chats space (tabs.js): sidebar of saved chats + centred conversation. T3 Code-style controls in Orbitry's own theme (glass, lines, wallpaper accent). */
+/* Chats space (tabs.js): sidebar of saved chats + centred conversation. T3 Code-style controls in Tandem's own theme (glass, lines, wallpaper accent). */
 #spaces [data-space=chats][aria-pressed=true]{color:rgb(var(--acc));background:#9d86ff24}
 #spaces [data-space=chats].busy:after{content:'';width:6px;height:6px;border-radius:50%;background:rgb(var(--acc));margin-left:-2px;animation:cxPulse 2s ease-in-out infinite}
 @keyframes cxPulse{50%{opacity:.4}}

@@ -109,7 +109,7 @@
   }
   todoBox.onclick=e=>{const x=e.target.closest('.todoX');if(!x)return;e.preventDefault();delete lists[x.closest('details').dataset.k];drawTodos()};
   let revision=0,latestLoad=0;
-  addEventListener('orbitry',e=>{const d=e.detail;
+  addEventListener('tandem',e=>{const d=e.detail;
     if(d.t==='ask'||d.t==='askDone')revision++;
     if(d.t==='ask')addAsk(d.view);
     else if(d.t==='askDone')remove(d.key);

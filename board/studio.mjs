@@ -8,12 +8,12 @@ const inPath=(name,env=process.env)=>{for(const d of [...String(env.PATH||env.Pa
 export const ffmpeg=()=>inPath('ffmpeg.exe'),ffprobe=()=>{const a=ffmpeg(),b=a&&path.join(path.dirname(a),'ffprobe.exe');return b&&fs.existsSync(b)?b:inPath('ffprobe.exe')};
 const byNumber=(a,b)=>b.localeCompare(a,'en',{numeric:true});
 export function blender(){
-  const own=process.env.ORBITRY_BLENDER;if(own&&fs.existsSync(own))return own;const hit=inPath('blender.exe');if(hit)return hit;
+  const own=process.env.TANDEM_BLENDER;if(own&&fs.existsSync(own))return own;const hit=inPath('blender.exe');if(hit)return hit;
   for(const pf of [process.env.ProgramFiles,process.env['ProgramW6432']])try{const d=path.join(pf,'Blender Foundation');for(const n of fs.readdirSync(d).sort(byNumber)){const f=path.join(d,n,'blender.exe');if(fs.existsSync(f))return f}}catch{}
   const steam=path.join(process.env['ProgramFiles(x86)']||'C:/Program Files (x86)','Steam');let libs=[steam];try{libs=[steam,...[...fs.readFileSync(path.join(steam,'steamapps','libraryfolders.vdf'),'utf8').matchAll(/"path"\s+"([^"]+)"/g)].map(m=>m[1].replace(/\\\\/g,'\\'))]}catch{}
   for(const l of libs){const f=path.join(l,'steamapps','common','Blender','blender.exe');if(fs.existsSync(f))return f}return '';
 }
-export const speechDir=()=>process.env.ORBITRY_SPEECH||path.join(HERE,'speech');
+export const speechDir=()=>process.env.TANDEM_SPEECH||path.join(HERE,'speech');
 const HUB='https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/';
 export const SPEECH=[
   {id:'large-v3-turbo-q5_0',name:'Best',size:574041195,sha:'394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2'},
@@ -44,7 +44,7 @@ async function ff(args,{total=0,tell,signal,cwd}={}){
 }
 const esc=p=>"'"+slash(p).replace(/'/g,"'\\\\\\''").replace(/:/g,'\\:')+"'"; // A path inside a filter.
 // ---------- looking at a file ----------
-const temp=()=>{const t=process.env.TMPDIR||'',d=/orbitry-work/i.test(t)?t:process.env.ORBITRY_STUDIO_OUT||path.join(os.tmpdir(),'orbitry-studio');const x=path.join(d,'studio');fs.mkdirSync(x,{recursive:true});return x};
+const temp=()=>{const t=process.env.TMPDIR||'',d=/tandem-work/i.test(t)?t:process.env.TANDEM_STUDIO_OUT||path.join(os.tmpdir(),'tandem-studio');const x=path.join(d,'studio');fs.mkdirSync(x,{recursive:true});return x};
 const sig=f=>{const s=fs.statSync(f);return createHash('sha1').update(path.resolve(f).toLowerCase()+s.size+s.mtimeMs).digest('hex').slice(0,12)};
 const here=(f,re,what)=>{if(!f)stop('Name a file.');const p=path.resolve(f),s=fs.statSync(p,{throwIfNoEntry:false});if(!s?.isFile())stop('There is no file '+f+'.');if(re&&!re.test(p))stop(path.basename(p)+' is not '+what+'.');return p};
 export async function info(f){
@@ -215,7 +215,7 @@ export function sayScene(j){
   for(const o of j.list)l.push('- '+o.name+' ('+o.type+(o.tris?', '+o.tris.toLocaleString('en')+' tris':'')+') at '+o.at.join(',')+' size '+o.size.join('x')+(o.mods.length?' modifiers '+o.mods.join(','):'')+(o.mats.length?' materials '+o.mats.join(','):''));if(j.more)l.push('- and '+j.more+' more');
   l.push(j.problems.length?'Problems:\n'+j.problems.map(p=>'- '+p).join('\n'):'No problems found.');if(j.said)l.push('The script printed:\n'+j.said);if(j.picture)l.push('Picture: '+slash(j.picture));return l.join('\n');
 }
-export const HELP=`Orbitry studio. New files are made next to the original, which stays as it is.
+export const HELP=`Tandem studio. New files are made next to the original, which stays as it is.
 video info F
 video watch F [--from 0:10 --to 0:40] [--frames 12]     pictures with times, cuts and the spoken words
 video words F [--language en]                            the spoken words with times
@@ -231,7 +231,7 @@ blender render F [OUT.png] [--width --height --samples --frame --engine eevee|cy
 blender export F [OUT.glb|.fbx|.obj|.stl|.ply]`;
 async function main(argv){
   // Pictures go where the model may open them again: its own temporary folder, or a hidden folder in the project that Git leaves out.
-  if(!process.env.ORBITRY_STUDIO_OUT&&argv.length&&!/orbitry-work/i.test(process.env.TMPDIR||'')){const d=path.join(process.cwd(),'.orbitry');fs.mkdirSync(d,{recursive:true});if(!fs.existsSync(path.join(d,'.gitignore')))fs.writeFileSync(path.join(d,'.gitignore'),'*\n');process.env.ORBITRY_STUDIO_OUT=d;try{for(const n of fs.readdirSync(path.join(d,'studio'))){const f=path.join(d,'studio',n);if(Date.now()-fs.statSync(f).mtimeMs>7*864e5)fs.rmSync(f,{force:true})}}catch{}}
+  if(!process.env.TANDEM_STUDIO_OUT&&argv.length&&!/tandem-work/i.test(process.env.TMPDIR||'')){const d=path.join(process.cwd(),'.tandem');fs.mkdirSync(d,{recursive:true});if(!fs.existsSync(path.join(d,'.gitignore')))fs.writeFileSync(path.join(d,'.gitignore'),'*\n');process.env.TANDEM_STUDIO_OUT=d;try{for(const n of fs.readdirSync(path.join(d,'studio'))){const f=path.join(d,'studio',n);if(Date.now()-fs.statSync(f).mtimeMs>7*864e5)fs.rmSync(f,{force:true})}}catch{}}
   const flags={},rest=[],ONE=new Set(['top','replace']);for(let k=0;k<argv.length;k++){const a=argv[k];if(a.startsWith('--')){const n=a.slice(2);flags[n]=ONE.has(n)?true:argv[++k]}else rest.push(a)}
   const [part,verb,f,second,...more]=rest,only=[process.cwd(),temp()],o={only,replace:flags.replace};let last=0;const tell=p=>{if(Date.now()-last>20000){last=Date.now();console.error(Math.round(p*100)+'%')}};last=Date.now();o.tell=tell;
   const made=r=>'Made '+slash(r.file)+(r.seconds?' ('+clock(r.seconds)+', '+mbs(fs.statSync(r.file).size)+')':'');
@@ -254,6 +254,6 @@ async function main(argv){
   }
   return HELP;
 }
-// The Orbitry folder may be a link to another place, so the real files are compared.
+// The Tandem folder may be a link to another place, so the real files are compared.
 const same=(a,b)=>{try{return fs.realpathSync.native(a).toLowerCase()===fs.realpathSync.native(b).toLowerCase()}catch{return false}};
 if(process.argv[1]&&same(process.argv[1],fileURLToPath(import.meta.url)))main(process.argv.slice(2)).then(s=>console.log(s),e=>{console.error(e.message);process.exitCode=1});

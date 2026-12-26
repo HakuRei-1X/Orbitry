@@ -5,7 +5,7 @@ const SCRIPT=path.join(path.dirname(fileURLToPath(import.meta.url)),'studio.mjs'
 export function createStudio({folder,ckpt,spawn}){
   const jobs=new Map();let line=Promise.resolve();
   // Pictures and lists from more than a week ago.
-  setTimeout(()=>{const d=path.join(os.tmpdir(),'orbitry-studio','studio');try{for(const n of fs.readdirSync(d)){const f=path.join(d,n);if(Date.now()-fs.statSync(f).mtimeMs>7*864e5)fs.rmSync(f,{force:true})}}catch{}ckpt.big.tidy()},60000).unref();
+  setTimeout(()=>{const d=path.join(os.tmpdir(),'tandem-studio','studio');try{for(const n of fs.readdirSync(d)){const f=path.join(d,n);if(Date.now()-fs.statSync(f).mtimeMs>7*864e5)fs.rmSync(f,{force:true})}}catch{}ckpt.big.tidy()},60000).unref();
   function start(title,fn){
     for(const [k,j] of jobs)if(j.done&&Date.now()-j.at>600000)jobs.delete(k);
     const id=randomBytes(6).toString('hex'),stop=new AbortController(),j={title,p:0,done:false,wait:true,at:Date.now(),stop};jobs.set(id,j);

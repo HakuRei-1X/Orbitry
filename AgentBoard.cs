@@ -1,4 +1,4 @@
-// Orbitry desktop host and usage panel. Rebuild from the install folder with Build-Orbitry.ps1.
+// Tandem desktop host and usage panel. Rebuild from the install folder with Build-Tandem.ps1.
 using System;
 using System.IO;
 using System.Net;
@@ -14,8 +14,8 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 
-[assembly:System.Reflection.AssemblyTitle("Orbitry")]
-[assembly:System.Reflection.AssemblyProduct("Orbitry")]
+[assembly:System.Reflection.AssemblyTitle("Tandem")]
+[assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
 [assembly:System.Reflection.AssemblyVersion("1.6.2.0")]
 
@@ -25,18 +25,18 @@ static class Api {
   static JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
   public static string Get(string path, int timeout) {
     try {
-      var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false; if(path!="/ping") req.Headers["X-Orbitry-Session"]=Session; req.Timeout = timeout; req.ReadWriteTimeout = timeout; req.Proxy = null;
+      var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false; if(path!="/ping") req.Headers["X-Tandem-Session"]=Session; req.Timeout = timeout; req.ReadWriteTimeout = timeout; req.Proxy = null;
       using (var res = req.GetResponse()) using (var r = new StreamReader(res.GetResponseStream(), Encoding.UTF8)) return r.ReadToEnd();
     } catch { return null; }
   }
   public static void Post(string path, string json = "{}") {
-    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Orbitry-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
+    try { var req = (HttpWebRequest)WebRequest.Create(Base + path); req.AllowAutoRedirect=false;req.Headers["X-Tandem-Session"]=Session;req.Method = "POST"; req.ContentType = "application/json"; req.Headers["x-launcher"] = "1"; req.Proxy = null; req.Timeout = 3000; var b = Encoding.UTF8.GetBytes(json); req.ContentLength = b.Length; using (var s = req.GetRequestStream()) s.Write(b, 0, b.Length); req.GetResponse().Close(); } catch { }
   }
   // True while anything answers on the server's port, also when it is too busy to reply.
   public static bool Listening() {
     try { using (var c = new System.Net.Sockets.TcpClient()) { c.Connect("127.0.0.1", 47821); return true; } } catch { return false; }
   }
-  // Set once Orbitry is closing, so its server is not started again.
+  // Set once Tandem is closing, so its server is not started again.
   public static volatile bool Closing;
   public static object Parse(string s) { try { return s == null ? null : js.DeserializeObject(s); } catch { return null; } }
   public static object G(object o, params string[] p) { foreach (var k in p) { var d = o as Dictionary<string, object>; if (d == null || !d.TryGetValue(k, out o)) return null; } return o; }
@@ -67,7 +67,7 @@ static class Win {
   public static Rectangle Work; public static string PlaceFile; static IntPtr fitted = IntPtr.Zero; static string lastSaved = "";
   public static IntPtr Find() {
     IntPtr found = IntPtr.Zero; uint me = (uint)Process.GetCurrentProcess().Id;
-    EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); uint pid; GetWindowThreadProcessId(h, out pid); if (pid != me && IsWindowVisible(h) && (sb.ToString().StartsWith("Orbitry")||sb.ToString().StartsWith("Tandem"))) { found = h; return false; } return true; }, IntPtr.Zero);
+    EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); uint pid; GetWindowThreadProcessId(h, out pid); if (pid != me && IsWindowVisible(h) && (sb.ToString().StartsWith("Tandem")||sb.ToString().StartsWith("Orbitry"))) { found = h; return false; } return true; }, IntPtr.Zero);
     return found;
   }
   static Rectangle Rect(IntPtr h) { RECT r; GetWindowRect(h, out r); return Rectangle.FromLTRB(r.L, r.T, r.R, r.B); }
@@ -99,7 +99,7 @@ static class Win {
   }
   public static bool RestoreBoard() {
     IntPtr found = IntPtr.Zero;
-    EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); if (IsWindowVisible(h) && (sb.ToString().StartsWith("Orbitry")||sb.ToString().StartsWith("Tandem"))) { found = h; return false; } return true; }, IntPtr.Zero);
+    EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); if (IsWindowVisible(h) && (sb.ToString().StartsWith("Tandem")||sb.ToString().StartsWith("Orbitry"))) { found = h; return false; } return true; }, IntPtr.Zero);
     if (found == IntPtr.Zero) return false;
     ShowWindow(found, 9); SetForegroundWindow(found); return true;
   }
@@ -132,7 +132,7 @@ class Host : Form {
   static readonly Color BG = Color.FromArgb(12, 12, 15);
   public Host(Rectangle workArea, string root) {
     work = workArea; placeFile = Path.Combine(root, "board", "window.txt"); dataDir = Path.Combine(root, "board", "webview-data");
-    Text = "Orbitry"; BackColor = BG; StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.Sizable; MinimumSize = new Size(900, 560);
+    Text = "Tandem"; BackColor = BG; StartPosition = FormStartPosition.Manual; FormBorderStyle = FormBorderStyle.Sizable; MinimumSize = new Size(900, 560);
     try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
     Bounds = new Rectangle(work.X + work.Width / 10, work.Y + work.Height / 10, work.Width * 4 / 5, work.Height * 4 / 5);
     string saved = ""; try { saved = File.ReadAllText(placeFile).Trim(); } catch { }
@@ -165,13 +165,13 @@ class Host : Form {
         core.WebResourceRequested += (sender,ev)=>{
           var uri=ev.Request.Uri;
           if(uri.StartsWith(Api.Base+"/",StringComparison.Ordinal)||uri.StartsWith("http://127.0.0.1:47822/",StringComparison.Ordinal))
-            ev.Request.Headers.SetHeader("X-Orbitry-Session",Api.Session);
+            ev.Request.Headers.SetHeader("X-Tandem-Session",Api.Session);
         };
         var st = wv.CoreWebView2.Settings;
         st.AreDefaultContextMenusEnabled = false; st.AreDevToolsEnabled = false; st.IsStatusBarEnabled = false; st.IsZoomControlEnabled = false;
         st.AreBrowserAcceleratorKeysEnabled = false; st.IsGeneralAutofillEnabled = false; st.IsPasswordAutosaveEnabled = false; st.IsNonClientRegionSupportEnabled = false; // With it on, every tiny change in the top bar (a clock digit, a pressed button) stalled the window for 200 ms.
         Quiet.Apply(core,Api.Base);
-        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orbitryHost={popout:1,awake:1}"); // What this version of the app can do for the page.
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.tandemHost={popout:1,awake:1}"); // What this version of the app can do for the page.
         // Saving a file: into Downloads, without the browser's list. The page says where it went.
         core.DownloadStarting += (o,m)=>{
           m.Handled=true;var file=m.DownloadOperation;
@@ -203,7 +203,7 @@ class Host : Form {
             wv.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="draftFiles",key=c.Substring(6),paths=paths}));
             return;
           }
-          if(c=="awake:1"||c=="awake:0"){SetThreadExecutionState(c=="awake:1"?0x80000001:0x80000000);return;} // Windows forgets it by itself when Orbitry ends.
+          if(c=="awake:1"||c=="awake:0"){SetThreadExecutionState(c=="awake:1"?0x80000001:0x80000000);return;} // Windows forgets it by itself when Tandem ends.
           if(c=="pop"){Pop(root);return;}
           if(c.StartsWith("display:")){page.Handle(c.Substring(8));return;}
           if(c.StartsWith("pc:")){computer.Handle(c.Substring(3));return;}
@@ -224,9 +224,9 @@ class Host : Form {
       } catch (Exception ex) { Failed = true; File.WriteAllText(Path.Combine(Path.GetDirectoryName(placeFile), "webview-error.txt"), ex.ToString()); Hide(); NoBrowser(); }
     };
   }
-  // Without WebView2 there is nothing to show Orbitry in.
+  // Without WebView2 there is nothing to show Tandem in.
   void NoBrowser(){
-    if(Notice.Choose(null,"Orbitry","Orbitry could not open its window. It needs Microsoft Edge WebView2, which is missing or broken on this PC.\n\nInstall it, then open Orbitry again.",new[]{"Close","Get WebView2"},1,0)==1)
+    if(Notice.Choose(null,"Tandem","Tandem could not open its window. It needs Microsoft Edge WebView2, which is missing or broken on this PC.\n\nInstall it, then open Tandem again.",new[]{"Close","Get WebView2"},1,0)==1)
       try{using(Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/"){UseShellExecute=true})){}}catch{}
     Api.Closing=true;ThreadPool.QueueUserWorkItem(_=>Api.Post("/quit"));
     var late=new System.Windows.Forms.Timer{Interval=1500};late.Tick+=(o,e)=>{late.Stop();Application.Exit();};late.Start();
@@ -299,7 +299,7 @@ class Host : Form {
   }
 }
 
-// The small window in the corner while Orbitry is minimized: what each chat is doing, and which one needs you.
+// The small window in the corner while Tandem is minimized: what each chat is doing, and which one needs you.
 class Mini : Form {
   sealed class Item { public string Id="",Name="",Who="",Doing="",State="work"; public double Since; public Rectangle Box; }
   object data; Rectangle area; int frame, hover=-2; bool down, moved, dismissed, placed; Point from; readonly string placeFile; readonly float k;
@@ -321,7 +321,7 @@ class Mini : Form {
     using(var g=Graphics.FromHwnd(IntPtr.Zero))k=Math.Max(1f,g.DpiX/96f);
     fName=new Font("Segoe UI Semibold",13.5f*k,GraphicsUnit.Pixel); fText=new Font("Segoe UI",12f*k,GraphicsUnit.Pixel); fBold=new Font("Segoe UI Semibold",12f*k,GraphicsUnit.Pixel); fHead=new Font("Segoe UI Semibold",12.5f*k,GraphicsUnit.Pixel);
     AutoScaleMode=AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
-    BackColor = bg; DoubleBuffered = true; Size = new Size(P(340), P(96)); Text="Orbitry status";
+    BackColor = bg; DoubleBuffered = true; Size = new Size(P(340), P(96)); Text="Tandem status";
     Location = new Point(area.Right - Width - P(16), area.Bottom - Height - P(16));
     try { var v=File.ReadAllText(placeFile).Split(','); int x=int.Parse(v[0]), b=int.Parse(v[1]); var at=new Point(x+Width/2,b-P(20)); if(Screen.AllScreens.Any(q=>q.WorkingArea.Contains(at))){ Location=new Point(x,b-Height); placed=true; } } catch { }
     anim.Interval = 60; anim.Tick += (s, e) => Step();
@@ -349,7 +349,7 @@ class Mini : Form {
   }
   bool rounded;
   void Clip2() { var old=Region; using(var p=Round(new RectangleF(0,0,Width,Height),P(8)))Region=new Region(p); if(old!=null)old.Dispose(); }
-  // -1 the close button, 0.. a chat, -3 anywhere else (opens Orbitry).
+  // -1 the close button, 0.. a chat, -3 anywhere else (opens Tandem).
   int Hit(Point p) { if(!ClientRectangle.Contains(p))return -2; if(closeBox.Contains(p))return -1; for(int i=0;i<items.Count;i++)if(items[i].Box.Contains(p))return i; return -3; }
   Point Snap(Point p) {
     var a=Screen.FromPoint(new Point(p.X+Width/2,p.Y+Height/2)).WorkingArea; int m=P(16),near=P(14),x=p.X,y=p.Y;
@@ -402,11 +402,11 @@ class Mini : Form {
     int asks=items.Count(x=>x.State=="ask"), works=items.Count(x=>x.State=="work");
     using(var a=new Pen(Color.FromArgb(238,240,246),1.8f*k))g.DrawEllipse(a,P(12),P(13),P(11),P(11)); using(var a=new Pen(acc,1.8f*k))g.DrawEllipse(a,P(18.5),P(13),P(11),P(11));
     string head=data==null?"Starting…":asks>0?(asks==1?"A chat needs you":asks+" chats need you"):works>0?(works==1?"1 working":works+" working"):items.Any(x=>x.State=="failed")?"Something stopped":items.Count>0?"All done":"Nothing running";
-    T(g,"Orbitry",fHead,fg,P(38),P(6),P(60),P(26)); int hx=P(38)+W("Orbitry",fHead)+P(8); T(g,head,fText,asks>0?amber:dim,hx,P(6),closeBox.Left-hx-P(4),P(26));
+    T(g,"Tandem",fHead,fg,P(38),P(6),P(60),P(26)); int hx=P(38)+W("Tandem",fHead)+P(8); T(g,head,fText,asks>0?amber:dim,hx,P(6),closeBox.Left-hx-P(4),P(26));
     if(hover==-1)Fill(g,Color.FromArgb(30,255,255,255),closeBox.X,closeBox.Y,closeBox.Width,closeBox.Height,P(4));
     using(var x=new Pen(hover==-1?fg:dim,1.4f*k)){float cx=closeBox.X+closeBox.Width/2f,cy=closeBox.Y+closeBox.Height/2f,r=3.6f*k;g.DrawLine(x,cx-r,cy-r,cx+r,cy+r);g.DrawLine(x,cx+r,cy-r,cx-r,cy+r);}
     int y=P(38); double now=Api.N(data,"now");
-    if(items.Count==0){T(g,"Select to open Orbitry",fText,dim,P(14),y,Width-P(28),P(24));y+=P(30);}
+    if(items.Count==0){T(g,"Select to open Tandem",fText,dim,P(14),y,Width-P(28),P(24));y+=P(30);}
     for(int i=0;i<items.Count;i++){
       var it=items[i];var b=it.Box; var c=it.State=="ask"?amber:it.State=="failed"?red:it.State=="done"?green:acc;
       if(hover==i)Fill(g,Color.FromArgb(20,255,255,255),b.X,b.Y,b.Width,b.Height,P(5)); else if(it.State=="ask")Fill(g,Color.FromArgb(20+(int)(12*(0.5+0.5*Math.Sin(frame*0.15))),amber),b.X,b.Y,b.Width,b.Height,P(5));
@@ -454,7 +454,7 @@ static class Program {
       using(var child=Process.Start(psi)){
         if(!AssignProcessToJobObject(lifetime,child.Handle)){
           if(!child.HasExited)child.Kill();
-          throw new Exception("Could not bind the local server to Orbitry.");
+          throw new Exception("Could not bind the local server to Tandem.");
         }
       }
     }finally{Marshal.FreeHGlobal(data);}
@@ -463,14 +463,14 @@ static class Program {
     if(args.Length==1&&args[0]=="--workshop"){Workshop.Serve();return;}
     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
     var root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-    // Errors are written down and shown by Orbitry, never by Windows or .NET.
+    // Errors are written down and shown by Tandem, never by Windows or .NET.
     SetErrorMode(0x8003);
     Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
     bool told=false;
     Action<object> note=ex=>{try{File.AppendAllText(Path.Combine(root,"board","app-error.txt"),DateTime.Now.ToString("s")+" "+ex+"\r\n\r\n");}catch{}};
     Application.ThreadException+=(o,e)=>{
       note(e.Exception);if(told)return;told=true;
-      if(Notice.Ask(null,"Orbitry","Something went wrong in Orbitry:\n"+e.Exception.Message+"\n\nYour chats are saved.","Close Orbitry","Keep going"))Application.Exit();
+      if(Notice.Ask(null,"Tandem","Something went wrong in Tandem:\n"+e.Exception.Message+"\n\nYour chats are saved.","Close Tandem","Keep going"))Application.Exit();
     };
     AppDomain.CurrentDomain.UnhandledException+=(o,e)=>note(e.ExceptionObject);
     var screens = Screen.AllScreens;
@@ -478,18 +478,18 @@ static class Program {
     var b = disp.Bounds;
 
     ProcessStartInfo backend = null;
-    bool created; var mutex = new Mutex(true, "OrbitryAgentBoardMini", out created);
+    bool created; var mutex = new Mutex(true, "TandemAgentBoardMini", out created);
     if(!created){Win.RestoreBoard();return;}
     {
       // Give a closing instance time to release its ports. Never adopt another session.
       for(int i=0;i<20 && Api.Get("/ping",500)!=null;i++)Thread.Sleep(150);
-      if(Api.Get("/ping",500)!=null){Notice.Tell("The previous Orbitry server is still running. Close the previous instance and reopen Orbitry.");return;}
+      if(Api.Get("/ping",500)!=null){Notice.Tell("The previous Tandem server is still running. Close the previous instance and reopen Tandem.");return;}
       var psi = new ProcessStartInfo(File.Exists(Path.Combine(root,"node.exe"))?Path.Combine(root,"node.exe"):"node.exe", "\"" + Path.Combine(root, "board", "server.mjs") + "\" --x " + b.X + " --y " + b.Y + " --w " + b.Width + " --h " + b.Height + " --host") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
-      psi.EnvironmentVariables["ORBITRY_SESSION"]=Api.Session; psi.EnvironmentVariables.Remove("NODE_OPTIONS"); psi.EnvironmentVariables.Remove("CLAUDECODE");
-      psi.EnvironmentVariables.Remove("ORBITRY_PORT");
-      try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start Orbitry with Node.js:\n" + ex.Message); return; }
+      psi.EnvironmentVariables["TANDEM_SESSION"]=Api.Session; psi.EnvironmentVariables.Remove("NODE_OPTIONS"); psi.EnvironmentVariables.Remove("CLAUDECODE");
+      psi.EnvironmentVariables.Remove("TANDEM_PORT");
+      try { StartBackend(psi); } catch (Exception ex) { Notice.Tell("Could not start Tandem with Node.js:\n" + ex.Message); return; }
       for (int i = 0; i < 40 && Api.Get("/ping", 500) == null; i++) Thread.Sleep(250);
-      if(Api.Get("/mini",4000)==null){Notice.Tell("Orbitry could not confirm its private server session. Reopen Orbitry.");return;}
+      if(Api.Get("/mini",4000)==null){Notice.Tell("Tandem could not confirm its private server session. Reopen Tandem.");return;}
       psi.Arguments += " --no-window"; backend = psi;
     }
 

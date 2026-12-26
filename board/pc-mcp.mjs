@@ -1,6 +1,6 @@
-// Orbitry full computer use: a stdio MCP server that gives an agent screenshots, mouse and keyboard.
+// Tandem full computer use: a stdio MCP server that gives an agent screenshots, mouse and keyboard.
 // Loaded only while the user has turned on "Full computer use" for that agent (server.mjs /pcmode).
-// Safety: Esc kill switch (any real Esc press), no input into Orbitry, sign-in or password-manager windows,
+// Safety: Esc kill switch (any real Esc press), no input into Tandem, sign-in or password-manager windows,
 // no typing into password fields, rate limit, and every action is logged to pc-actions.log.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,15 +9,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const AGENT = process.env.ORBITRY_PC_AGENT || 'agent';
-const STOP_FILE = process.env.ORBITRY_PC_STOP || path.join(HERE, 'pc-stop.flag');
+const AGENT = process.env.TANDEM_PC_AGENT || 'agent';
+const STOP_FILE = process.env.TANDEM_PC_STOP || path.join(HERE, 'pc-stop.flag');
 // The model's name on the glow, and whether the names of the controls go along with every screenshot (for models that may not see pictures).
-const NAME = (process.env.ORBITRY_PC_NAME || '').replace(/[^\p{L}\p{N} .+()]/gu, '').trim().slice(0, 30), LIST = process.env.ORBITRY_PC_LIST === '1';
+const NAME = (process.env.TANDEM_PC_NAME || '').replace(/[^\p{L}\p{N} .+()]/gu, '').trim().slice(0, 30), LIST = process.env.TANDEM_PC_LIST === '1';
 const LOOKS = ['screenshot', 'zoom', 'find'];
 const LOG = path.join(HERE, 'pc-actions.log');
 const MAXW = 1280;
-// Windows an agent must never drive: Orbitry itself (it could approve its own requests), Windows sign-in/UAC, password managers.
-const BLOCKED = /^(\w*orbitry\w*|\w*tandem|agentboard|consent|credentialuibroker|logonui|lockapp|keepass(xc)?|1password|bitwarden|dashlane|lastpass|enpass|discord\w*|telegram|whatsapp\w*|signal|slack|messenger|photos|microsoft\.photos|vlc|wmplayer|microsoft\.media\.player|outlook|olk|thunderbird)$/i;
+// Windows an agent must never drive: Tandem itself (it could approve its own requests), Windows sign-in/UAC, password managers.
+const BLOCKED = /^(\w*tandem\w*|\w*orbitry|agentboard|consent|credentialuibroker|logonui|lockapp|keepass(xc)?|1password|bitwarden|dashlane|lastpass|enpass|discord\w*|telegram|whatsapp\w*|signal|slack|messenger|photos|microsoft\.photos|vlc|wmplayer|microsoft\.media\.player|outlook|olk|thunderbird)$/i;
 
 let helper, ready, screen = { w: 1, h: 1 }, pending = [], buf = '', killed = false;
 function startHelper() {
@@ -47,7 +47,7 @@ function call(cmd) {
   return ready.then(() => new Promise((res, rej) => { pending.push({ res, rej }); helper.stdin.write(JSON.stringify(cmd) + '\n'); }));
 }
 
-// Glow: a pulsing border in the Orbitry wallpaper color while the agent is acting (like Claude's own computer use).
+// Glow: a pulsing border in the Tandem wallpaper color while the agent is acting (like Claude's own computer use).
 // Screens the user lets the agent use (set from the glow's control bar): 'all' or a 1-based monitor number.
 const ALLOW = path.join(HERE, 'pc-screens-' + AGENT + '.txt');
 const allowed = () => { try { return fs.readFileSync(ALLOW, 'utf8').trim() || 'all'; } catch { return 'all'; } };
@@ -238,7 +238,7 @@ process.stdin.on('data', async d => {
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.id == null) continue;
     try {
-      if (m.method === 'initialize') out({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'orbitry-pc', version: '1.0.0' },
+      if (m.method === 'initialize') out({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'tandem-pc', version: '1.0.0' },
         instructions: 'Full control of the user\'s Windows PC. Take a screenshot first and after each step. Prefer find and click by name, use zoom for small text, and steps when you know the next few actions. Never enter passwords or payment details, never change security settings, and stop if the user presses Esc.' } });
       else if (m.method === 'tools/list') out({ jsonrpc: '2.0', id: m.id, result: { tools: TOOLS } });
       else if (m.method === 'tools/call') {

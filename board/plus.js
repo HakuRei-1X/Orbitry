@@ -3,7 +3,7 @@
 (()=>{
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(tag==='button')e.type='button';return e};
   const read=(k,d)=>{try{return JSON.parse(localStorage[k]||'null')??d}catch{return d}},save=(k,v)=>{localStorage[k]=JSON.stringify(v)};
-  const K=()=>window.orbitryTabs.kit,T=()=>window.orbitryTabs,cur=()=>T().find(T().active),flag=(k,d='on')=>(localStorage[k]??d)==='on';
+  const K=()=>window.tandemTabs.kit,T=()=>window.tandemTabs,cur=()=>T().find(T().active),flag=(k,d='on')=>(localStorage[k]??d)==='on';
   const hhmm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),day=t=>new Date(t).toLocaleDateString([],{day:'numeric',month:'short'});
   const oneLine=(s,n=140)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,n);
   function dialog(title,cls=''){
@@ -48,10 +48,10 @@
   // ---------- saved prompts ----------
   function prompts(){
     const s=dialog('Saved prompts'),draw=()=>{
-      const list=read('orbitryPrompts',[]);s.replaceChildren();if(!list.length)s.append(el('p','plNote','Save what you type often, and use it again with one click.'));
-      list.forEach((p,n)=>{const row=el('div','plRow'),b=el('button','plPick');b.append(el('b','',p.name),el('small','',oneLine(p.text)));b.onclick=()=>{shut(s);put(p.text)};row.append(b,btn('Remove',()=>{list.splice(n,1);save('orbitryPrompts',list);draw()}));s.append(row)});
+      const list=read('tandemPrompts',[]);s.replaceChildren();if(!list.length)s.append(el('p','plNote','Save what you type often, and use it again with one click.'));
+      list.forEach((p,n)=>{const row=el('div','plRow'),b=el('button','plPick');b.append(el('b','',p.name),el('small','',oneLine(p.text)));b.onclick=()=>{shut(s);put(p.text)};row.append(b,btn('Remove',()=>{list.splice(n,1);save('tandemPrompts',list);draw()}));s.append(row)});
       const f=el('form','plAdd col'),i=el('input'),a=el('textarea');i.placeholder='Name';i.maxLength=60;a.placeholder='The prompt';a.rows=4;a.maxLength=10000;a.value=T().box.value.trim();const go=el('button','btn','Save prompt');go.type='submit';f.append(i,a,go);
-      f.onsubmit=e=>{e.preventDefault();const text=a.value.trim();if(!text)return a.focus();if(list.length>=200)return toast('200 at most.');list.unshift({name:i.value.trim()||oneLine(text,40),text});save('orbitryPrompts',list);draw()};s.append(f);
+      f.onsubmit=e=>{e.preventDefault();const text=a.value.trim();if(!text)return a.focus();if(list.length>=200)return toast('200 at most.');list.unshift({name:i.value.trim()||oneLine(text,40),text});save('tandemPrompts',list);draw()};s.append(f);
     };draw();
   }
 
@@ -71,7 +71,7 @@
   // ---------- side question ----------
   // A cheap copy of the chat answers. Neither the question nor the answer is added to the chat.
   function small(t){
-    const all=K().members(t),local=flag('orbitrySmallLocal','off')&&K().choices().find(c=>c.provider==='local'&&c.kind!=='agent'&&!String(c.model).startsWith('local:'));if(local)return local;
+    const all=K().members(t),local=flag('tandemSmallLocal','off')&&K().choices().find(c=>c.provider==='local'&&c.kind!=='agent'&&!String(c.model).startsWith('local:'));if(local)return local;
     const m=all.find(x=>x.kind!=='agent')||all[0];if(!m)return null;if(m.kind!=='agent')return m;
     if(m.provider==='claude')return K().haiku();
     const x=K().choices().find(c=>c.provider==='codex'&&c.kind==='model');return x||null;
@@ -108,7 +108,7 @@
     const old=words(t.msgs.slice(-30).map(m=>m.text).join(' ')+' '+t.name);let same=0;for(const x of w)if(old.has(x))same++;return same/w.size<.15;
   }
   async function before(t,text){
-    if(!flag('orbitryTopic')||t.keepTopic===t.msgs.length||t.queue?.length||K().runs.has(t.id)||t.mode==='team'||!newSubject(t,text))return false;
+    if(!flag('tandemTopic')||t.keepTopic===t.msgs.length||t.queue?.length||K().runs.has(t.id)||t.mode==='team'||!newSubject(t,text))return false;
     if(!await askUser('This looks like something new. This chat is long, so a clean one uses far fewer tokens. Your models and folder come along, and this chat stays as it is.','New subject?','Start a clean chat')){t.keepTopic=t.msgs.length;return false}
     const list=K().members(t).map(m=>({...m})),n=T().create({name:'New chat',type:list.length===1?'model':'group',...(list.length===1?{member:list[0]}:{members:list}),mode:t.mode,cwd:t.cwd});if(!n)return false;
     if(t.rules)n.rules=[...t.rules];if(t.tools)n.tools=t.tools;return n;
@@ -116,9 +116,9 @@
 
   // ---------- notifications and what happened while you were away ----------
   let away=document.hasFocus()?0:Date.now(),news=[];const told=new Set();
-  const tell=(title,text)=>{if(flag('orbitryNotify')&&!flag('orbitryGame','off'))post('/plus',{action:'notify',title,text}).catch(()=>{})};
+  const tell=(title,text)=>{if(flag('tandemNotify')&&!flag('tandemGame','off'))post('/plus',{action:'notify',title,text}).catch(()=>{})};
   function done(t,m){
-    if(!T().find(t.id))return;window.orbitryPlus.ended?.(t,m);
+    if(!T().find(t.id))return;window.tandemPlus.ended?.(t,m);
     if(m.error&&/usage limit|rate limit|hit your .*limit|limit (?:reached|resets)|quota/i.test(m.error))limitHit(t,m);
     setTimeout(()=>{
       if(K().runs.has(t.id)||document.hasFocus()&&!document.hidden)return;
@@ -137,25 +137,25 @@
   const resetOf=m=>{const u=S.agents?.[m.provider];return u?.blockedUntil>Date.now()?u.blockedUntil:0};
   async function limitHit(t,m){
     if(t.later?.some(x=>x.why==='limit'))return;const at=resetOf(m);if(!at)return;
-    if(flag('orbitryKeepGoing','off')||!document.hasFocus()&&flag('orbitryKeepGoing')){later(t,at+60000,'Continue from where you left off.','limit');return tell(t.name,'The limit is used up. It goes on at '+hhmm(at+60000)+'.')}
-    if(await askUser(m.label+' has used up its limit. Orbitry can go on by itself when it resets at '+hhmm(at)+', as long as Orbitry is open.','Limit used up','Go on at '+hhmm(at)))later(t,at+60000,'Continue from where you left off.','limit');
+    if(flag('tandemKeepGoing','off')||!document.hasFocus()&&flag('tandemKeepGoing')){later(t,at+60000,'Continue from where you left off.','limit');return tell(t.name,'The limit is used up. It goes on at '+hhmm(at+60000)+'.')}
+    if(await askUser(m.label+' has used up its limit. Tandem can go on by itself when it resets at '+hhmm(at)+', as long as Tandem is open.','Limit used up','Go on at '+hhmm(at)))later(t,at+60000,'Continue from where you left off.','limit');
   }
   // How fast each limit fills up, from the last hour.
   function forecast(k){
-    const u=S.agents?.[k]?.usage,l=read('orbitryPace',{})[k]||[];if(!u||!(u.five>0)||l.length<2)return '';
+    const u=S.agents?.[k]?.usage,l=read('tandemPace',{})[k]||[];if(!u||!(u.five>0)||l.length<2)return '';
     const a=l[0],b=l.at(-1),pace=(b[1]-a[1])/(b[0]-a[0]);if(b[0]-a[0]<600000||pace<=0)return '';
     const at=Date.now()+(1-u.five)/pace,reset=+u.fiveReset*(u.fiveReset<1e12?1000:1);return reset&&at>=reset?'Lasts until it resets at '+hhmm(reset):'At this pace, used up around '+hhmm(at);
   }
   function pace(){
-    const all=read('orbitryPace',{});let ch=false;
+    const all=read('tandemPace',{});let ch=false;
     for(const k of ['codex','claude']){const v=S.agents?.[k]?.usage?.five;if(!(v>=0))continue;let l=(all[k]||[]).filter(x=>Date.now()-x[0]<3600000);if(l.length&&v<l.at(-1)[1])l=[];if(!l.length||Date.now()-l.at(-1)[0]>=120000){l.push([Date.now(),v]);ch=true}all[k]=l}
-    if(ch)save('orbitryPace',all);
+    if(ch)save('tandemPace',all);
   }
 
   // ---------- send later ----------
   function sendLater(t){
     const s=dialog('Send later'),draw=()=>{
-      s.replaceChildren(el('p','plNote','Orbitry sends it at that time if it is open. Good for work at night or after a limit resets.'));
+      s.replaceChildren(el('p','plNote','Tandem sends it at that time if it is open. Good for work at night or after a limit resets.'));
       for(const x of t.later||[]){const row=el('div','plRow');row.append(el('b','',day(x.at)+' '+hhmm(x.at)),el('span','plText',oneLine(x.text)),btn('Remove',()=>{t.later=t.later.filter(y=>y!==x);T().persist(t);T().paint();draw()}));s.append(row)}
       const f=el('form','plAdd col'),w=el('input'),a=el('textarea'),d=new Date(Date.now()+3600000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());w.type='datetime-local';w.setAttribute('aria-label','When to send');w.value=d.toISOString().slice(0,16);a.rows=4;a.placeholder='What to send';a.value=T().box.value.trim();const go=el('button','btn','Add');go.type='submit';f.append(w,a,go);
       f.onsubmit=e=>{e.preventDefault();const at=new Date(w.value).getTime(),text=a.value.trim();if(!text)return a.focus();if(!(at>Date.now()))return toast('Choose a time that is still to come.');if(!K().members(t).length)return toast('Choose a model for this chat first.');if(T().box.value.trim()===text){T().box.value='';T().box.dispatchEvent(new Event('input',{bubbles:true}))}later(t,at,text);draw()};s.append(f);
@@ -164,7 +164,7 @@
   function due(){
     for(const t of T().tabs()){const x=t.later?.find(x=>x.at<=Date.now());if(!x||K().runs.has(t.id)||!K().members(t).length)continue;
       t.later=t.later.filter(y=>y!==x);T().persist(t);
-      if(Date.now()-x.at>12*3600000){toast('"'+oneLine(x.text,40)+'" was not sent: its time passed while Orbitry was closed.');continue}
+      if(Date.now()-x.at>12*3600000){toast('"'+oneLine(x.text,40)+'" was not sent: its time passed while Tandem was closed.');continue}
       K().send(t,x.text)}
   }
 
@@ -175,13 +175,13 @@
     return big&&find('claude',/opus/i)||hard&&(find('claude',/sonnet/i)||free('codex')&&l.find(c=>c.provider==='codex'&&c.kind==='model'))||!hard&&(l.find(c=>c.provider==='local'&&c.kind==='model')||find('claude',/haiku/i))||l.find(c=>free(c.provider))||l[0];
   }
   function pickForMe(t){
-    const text=T().box.value.trim();if(!text)return toast('Type your message first. Then Orbitry picks a model that fits it.');const c=autoPick(text);if(!c)return toast('No model is set up yet.');
+    const text=T().box.value.trim();if(!text)return toast('Type your message first. Then Tandem picks a model that fits it.');const c=autoPick(text);if(!c)return toast('No model is set up yet.');
     if(K().runs.has(t.id))return toast('Wait for this turn, or press Stop.');T().setMembers(t,[K().plain(c)]);T().persist(t);T().paint();toast('Picked '+c.label+'.');
   }
 
   // ---------- snip and draw ----------
   async function snip(){
-    toast('Pick a part of your screen.');const d=await(await post('/plus',{action:'snip'})).json().catch(()=>({error:'Cannot reach Orbitry.'}));if(d.error)return toast(d.error);if(d.src)draw(d.src);
+    toast('Pick a part of your screen.');const d=await(await post('/plus',{action:'snip'})).json().catch(()=>({error:'Cannot reach Tandem.'}));if(d.error)return toast(d.error);if(d.src)draw(d.src);
   }
   function draw(src){
     const im=new Image();im.onload=()=>{
@@ -199,22 +199,22 @@
     let cuts=0,cut=0,fresh=0,freed=0,cached=0,read_=0;for(const t of T().tabs())for(const m of t.msgs){cuts+=m.cut?.n||0;cut+=m.cut?.tokens||0;fresh+=m.fresh?.n||0;freed+=(m.fresh?.n||0)*Math.max(0,(m.fresh?.from||0)-(m.fresh?.to||0));cached+=m.use?.cached||0;read_+=m.use?.in||0}
     const s=dialog('Tokens saved'),k=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?Math.round(n/1000)+'K':String(n),row=(a,b,c)=>{const r=el('div','plRow');r.append(el('b','plBig',a),el('span','plText',b));r.title=c||'';s.append(r)};
     row(k(cut),'tokens left out of '+cuts+' long results');row(k(freed),'tokens put away in '+fresh+' fresh starts');if(read_)row(Math.round(cached/read_*100)+'%','of what models read was repeated text at a lower price');
-    s.append(el('p','plNote','Counted from the chats saved in Orbitry since these features arrived. Each token left out would have been read again at every later step, so the real saving is larger.'));
+    s.append(el('p','plNote','Counted from the chats saved in Tandem since these features arrived. Each token left out would have been read again at every later step, so the real saving is larger.'));
   }
 
   // ---------- settings ----------
   const more=[];
   function settings(){
     const s=dialog('Chat helpers'),row=(k,d,name,text,on)=>{const r=el('label','plRow'),i=el('input');i.type='checkbox';i.checked=flag(k,d);i.onchange=()=>{localStorage[k]=i.checked?'on':'off';on?.(i.checked)};const w=el('span','plText');w.append(el('b','',name),el('small','',text));r.append(i,w);s.append(r)};
-    row('orbitryNotify','on','Windows notifications','When a chat finishes or needs you while you are in another window.');
-    row('orbitryKeepGoing','off','Go on by itself after a limit','Continues when the limit resets. Off: it asks you, and only goes on by itself when you are away.');
-    row('orbitryTopic','on','Ask when the subject changes','In long chats, offers a clean one, which uses fewer tokens.');
-    row('orbitrySmallLocal','off','Local models for small jobs','Side questions use a model on this PC when one is running. Free, but often weaker.');
+    row('tandemNotify','on','Windows notifications','When a chat finishes or needs you while you are in another window.');
+    row('tandemKeepGoing','off','Go on by itself after a limit','Continues when the limit resets. Off: it asks you, and only goes on by itself when you are away.');
+    row('tandemTopic','on','Ask when the subject changes','In long chats, offers a clean one, which uses fewer tokens.');
+    row('tandemSmallLocal','off','Local models for small jobs','Side questions use a model on this PC when one is running. Free, but often weaker.');
     for(const x of more)row(...x);
-    row('orbitryGame','off','Game mode','No notifications, and the moving wallpaper and effects pause.',game);
+    row('tandemGame','off','Game mode','No notifications, and the moving wallpaper and effects pause.',game);
   }
   const game=on=>{document.documentElement.classList.toggle('plGame',on);try{reportVis()}catch{}};
-  if(flag('orbitryGame','off'))game(true);
+  if(flag('tandemGame','off'))game(true);
 
   // ---------- where it all is ----------
   const why=(t,m)=>{const mem=K().members(t).find(x=>x.id===m.who);if(!mem)return;if(K().runs.has(t.id))return toast('Wait for this turn, or press Stop.');K().send(t,'Explain in plain words why you did it this way in your answer from '+hhmm(m.time)+': the reasons, what else you considered and what could go wrong. Do not change anything.',false,[mem])};
@@ -224,25 +224,25 @@
     if(m.text)add('To-do',()=>{const sel=String(getSelection()||'').trim();todo(t,sel&&m.text.includes(sel)?sel:m.text);toast('Added to the to-do of this chat.')});
   }
   // The profile of this chat's model, or a new one, with its character card in view.
-  const card=t=>{const p=K().members(t).map(m=>window.orbitryProfiles.get(m.id)).find(Boolean);window.orbitryProfiles.edit(p||null,()=>K().choices().filter(c=>c.group!=='Profiles'));document.querySelector('.prCardPick').scrollIntoView({block:'center'})};
+  const card=t=>{const p=K().members(t).map(m=>window.tandemProfiles.get(m.id)).find(Boolean);window.tandemProfiles.edit(p||null,()=>K().choices().filter(c=>c.group!=='Profiles'));document.querySelector('.prCardPick').scrollIntoView({block:'center'})};
   const ITEMS=[['card','Character card','give a model a personality',card],['prompts','Saved prompts','use again with one click',prompts],['side','Side question','not added to the chat',side],['snip','Snip and draw','show a part of your screen',snip],['later','Send later','at a time you choose',sendLater],['todo','To-do','',todos],['rules','Pinned rules','sent with every message',rules],['compare','Compare answers','side by side',compare],['auto','Pick a model for me','fits what you typed',pickForMe],['search','Search every chat','words from any chat',()=>search()],['saver','Tokens saved','how much, and by what',saver],['set','Chat helpers','notifications, limits, game mode',settings]];
   // Everything in the Tools menu as one flat list, for the command menu.
-  const flat=t=>[...window.orbitryPlus.top.map(x=>[...x,'Tools']),...ITEMS.map(x=>[...x,'Tools']),...window.orbitryPlus.groups.flatMap(g=>g.items.map(x=>[...x.slice(0,4),g.label]))].map(x=>({id:x[0],n:x[1],h:x[2],g:x[4]||'Tools',f:()=>x[3](t)}));
+  const flat=t=>[...window.tandemPlus.top.map(x=>[...x,'Tools']),...ITEMS.map(x=>[...x,'Tools']),...window.tandemPlus.groups.flatMap(g=>g.items.map(x=>[...x.slice(0,4),g.label]))].map(x=>({id:x[0],n:x[1],h:x[2],g:x[4]||'Tools',f:()=>x[3](t)}));
   const PLACE={};
   function menu(anchor){const t=cur();if(!t)return;const n=(t.todos||[]).filter(x=>!x.done).length,h={todo:n?n+' open':'things to do from this chat',rules:t.rules?.length?t.rules.length+' pinned':'sent with every message',later:t.later?.length?t.later.length+' waiting':'at a time you choose'};
-    const PART={...PLACE,...Object.fromEntries(window.orbitryPlus.groups.flatMap(g=>g.items).filter(x=>x[4]).map(x=>[x[0],x[4]])),flow:'This project',arena:'This project',build:'This project',hunt:'This project',map:'This project',saver2:'Models',prompts:'Write and send',side:'Write and send',snip:'Write and send',later:'Write and send',card:'Models',auto:'Models',compare:'Models',todo:'This chat',rules:'This chat',search:'This chat',saver:'This chat',set:'Settings',gProject:'More',gOrbitry:'More'},parts=['This project','Write and send','Models','This chat','Settings','More','Make','Keep track','Share','Connect'];
-    const sub=(list,back)=>K().openMenu(anchor,{wide:true,cols:list.length>14,items:(list.some(i=>PART[i[0]])?[...list].sort((a,b)=>parts.indexOf(PART[a[0]])-parts.indexOf(PART[b[0]])):list).map(([id,label,hint])=>({id,label,hint:h[id]??hint,group:PART[id]})),done:x=>list.find(i=>i[0]===x.id)[3](t)}),groups=window.orbitryPlus.groups;
+    const PART={...PLACE,...Object.fromEntries(window.tandemPlus.groups.flatMap(g=>g.items).filter(x=>x[4]).map(x=>[x[0],x[4]])),flow:'This project',arena:'This project',build:'This project',hunt:'This project',map:'This project',saver2:'Models',prompts:'Write and send',side:'Write and send',snip:'Write and send',later:'Write and send',card:'Models',auto:'Models',compare:'Models',todo:'This chat',rules:'This chat',search:'This chat',saver:'This chat',set:'Settings',gProject:'More',gTandem:'More'},parts=['This project','Write and send','Models','This chat','Settings','More','Make','Keep track','Share','Connect'];
+    const sub=(list,back)=>K().openMenu(anchor,{wide:true,cols:list.length>14,items:(list.some(i=>PART[i[0]])?[...list].sort((a,b)=>parts.indexOf(PART[a[0]])-parts.indexOf(PART[b[0]])):list).map(([id,label,hint])=>({id,label,hint:h[id]??hint,group:PART[id]})),done:x=>list.find(i=>i[0]===x.id)[3](t)}),groups=window.tandemPlus.groups;
     // The menu closes itself after a click, so the next one opens right after.
-    sub([...window.orbitryPlus.top,...ITEMS,...groups.filter(g=>g.items.length).map(g=>[g.id,g.label+' ›',g.hint,()=>setTimeout(()=>sub(g.items),0)])])}
+    sub([...window.tandemPlus.top,...ITEMS,...groups.filter(g=>g.items.length).map(g=>[g.id,g.label+' ›',g.hint,()=>setTimeout(()=>sub(g.items),0)])])}
   const COMMANDS={'/btw':(t,a)=>side(t,a),'/pin':(t,a)=>a?pin(t,a):rules(t),'/todo':(t,a)=>{if(a){todo(t,a);toast('Added.')}else todos(t)},'/find':(t,a)=>search(a),'/prompts':()=>prompts(),'/later':t=>sendLater(t),'/snip':()=>snip(),'/compare':t=>compare(t),'/card':t=>card(t)};
   const command=(t,cmd,arg)=>{const f=COMMANDS[cmd];if(!f)return false;f(t,arg);return true};
   setInterval(()=>{
-    if(!window.orbitryTabs?.kit)return;due();pace();
+    if(!window.tandemTabs?.kit)return;due();pace();
     for(const t of T().tabs())for(const m of t.msgs.slice(-8)){
       if(m.streaming&&m.asks?.length&&!document.hasFocus()){const id=m.asks[0].id;if(!told.has(id)){told.add(id);tell(t.name+' needs you',(m.label||'A model')+' is waiting for your answer.')}}
       // Nothing heard for five minutes and no question open: say so once.
       if(m.streaming&&!m.asks?.length&&Date.now()-(m.heard||m.time)>300000&&!told.has(m.id)){told.add(m.id);const text=m.label+' has been silent for 5 minutes. Press Stop, then Retry, if it does not go on.';document.hasFocus()?toast(text):tell(t.name+' may be stuck',text)}
     }
   },15000);
-  window.orbitryPlus={buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'apps, autopilot, notes, sharing',items:[]},{id:'gOrbitry',label:'Orbitry',hint:'safety, backup, check-up',items:[]}],COMMANDS};
+  window.tandemPlus={buttons,command,before,done,menu,forecast,dialog,quiet,small,put,show,tell,el,btn,oneLine,autoPick,due,newSubject,top:[],settings:more,items:flat,items0:{push:(...l)=>{for(const x of l){PLACE[x[0]]=x[4];ITEMS.push(x.slice(0,4))}}},groups:[{id:'gProject',label:'Project',hint:'apps, autopilot, notes, sharing',items:[]},{id:'gTandem',label:'Tandem',hint:'safety, backup, check-up',items:[]}],COMMANDS};
 })();

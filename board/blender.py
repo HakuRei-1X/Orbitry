@@ -1,4 +1,4 @@
-# Runs inside Blender for Orbitry (studio.mjs). Reads one job, writes one answer.
+# Runs inside Blender for Tandem (studio.mjs). Reads one job, writes one answer.
 import bpy, bmesh, json, sys, os, io, math, traceback, contextlib
 from mathutils import Vector
 job = json.load(open(sys.argv[-1], encoding='utf-8'))
@@ -54,7 +54,7 @@ def corners():
 # A camera on that side, just far enough to see everything.
 def aim(direction):
     pts = corners(); mid = Vector([(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]); s = bpy.context.scene; x = s.render; shape = x.resolution_x / max(1, x.resolution_y)
-    data = bpy.data.cameras.new('OrbitryView'); cam = bpy.data.objects.new('OrbitryView', data); s.collection.objects.link(cam); data.angle = math.radians(40); wide = math.tan(math.radians(20)); w = wide * min(1, shape); h = wide * min(1, 1 / shape)
+    data = bpy.data.cameras.new('TandemView'); cam = bpy.data.objects.new('TandemView', data); s.collection.objects.link(cam); data.angle = math.radians(40); wide = math.tan(math.radians(20)); w = wide * min(1, shape); h = wide * min(1, 1 / shape)
     d = Vector(direction).normalized(); turn = (-d).to_track_quat('-Z', 'Y'); back = turn.inverted(); far = 0.01
     for p in pts: q = back @ (p - mid); far = max(far, q.z + abs(q.x) * 1.12 / w, q.z + abs(q.y) * 1.12 / h)
     cam.location = mid + d * far; cam.rotation_euler = turn.to_euler(); data.clip_start = far / 1000; data.clip_end = far * 100; return cam
@@ -81,7 +81,7 @@ def card():
 # Four looks in one picture: from the corner, the front, the side and above. Fast, without the scene's own lights.
 def picture(png):
     s = bpy.context.scene; engine(s, 'workbench'); sh = s.display.shading; sh.light = 'STUDIO'; sh.color_type = 'TEXTURE' if any(i.users and i.source == 'FILE' for i in bpy.data.images) else 'MATERIAL'; sh.show_cavity = True; sh.show_shadows = False; sh.show_object_outline = True
-    world = bpy.data.worlds.new('OrbitryGrey'); world.color = (.03, .032, .04); s.world = world; s.render.film_transparent = False; s.render.use_compositing = False; s.render.use_sequencer = False; s.render.use_border = False; s.render.resolution_x = 560; s.render.resolution_y = 420; s.render.resolution_percentage = 100; s.render.use_multiview = False
+    world = bpy.data.worlds.new('TandemGrey'); world.color = (.03, .032, .04); s.world = world; s.render.film_transparent = False; s.render.use_compositing = False; s.render.use_sequencer = False; s.render.use_border = False; s.render.resolution_x = 560; s.render.resolution_y = 420; s.render.resolution_percentage = 100; s.render.use_multiview = False
     f = s.render.image_settings; 
     if hasattr(f, 'media_type'): f.media_type = 'IMAGE'
     f.file_format = 'PNG'; f.color_mode = 'RGB'; f.color_depth = '8'
@@ -92,7 +92,7 @@ def picture(png):
         cam = aim(d); s.camera = cam; s.render.filepath = png + '.tile.png'; bpy.ops.render.render(write_still=True)
         i = bpy.data.images.load(s.render.filepath); a = np.empty(560 * 420 * 4, dtype=np.float32); i.pixels.foreach_get(a); tiles.append(a.reshape(420, 560, 4)); bpy.data.images.remove(i); os.remove(s.render.filepath); bpy.data.objects.remove(cam)
     a = np.concatenate([np.concatenate([tiles[2], tiles[3]], 1), np.concatenate([tiles[0], tiles[1]], 1)], 0)
-    out = bpy.data.images.new('OrbitrySheet', 1120, 840); out.pixels.foreach_set(a.ravel()); out.filepath_raw = png; out.file_format = 'PNG'; out.save()
+    out = bpy.data.images.new('TandemSheet', 1120, 840); out.pixels.foreach_set(a.ravel()); out.filepath_raw = png; out.file_format = 'PNG'; out.save()
 
 def save(to):
     ext = os.path.splitext(to)[1].lower()
@@ -120,9 +120,9 @@ def go():
         if job.get('height'): s.render.resolution_y = job['height']; s.render.resolution_percentage = 100
         if job.get('frame') is not None: s.frame_set(job['frame'])
         if not s.camera: s.camera = aim((1, -1.3, .8))
-        if not s.world: s.world = bpy.data.worlds.new('OrbitryGrey'); s.world.color = (.05, .05, .055)
+        if not s.world: s.world = bpy.data.worlds.new('TandemGrey'); s.world.color = (.05, .05, .055)
         if not any(o.type == 'LIGHT' for o in shown()):
-            sun = bpy.data.objects.new('OrbitrySun', bpy.data.lights.new('OrbitrySun', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (.7, .2, .5); s.collection.objects.link(sun)
+            sun = bpy.data.objects.new('TandemSun', bpy.data.lights.new('TandemSun', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (.7, .2, .5); s.collection.objects.link(sun)
         f = s.render.image_settings
         if hasattr(f, 'media_type'): f.media_type = 'IMAGE'
         f.file_format = 'JPEG' if job['to'].lower().endswith('.jpg') else 'PNG'; s.render.filepath = job['to']; bpy.ops.render.render(write_still=True); return dict(width=s.render.resolution_x, height=s.render.resolution_y)

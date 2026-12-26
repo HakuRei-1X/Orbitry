@@ -1,4 +1,4 @@
-// Connect an AI: add your own API key for a cloud AI. The key goes to Orbitry on this PC, which encrypts it; it never comes back here.
+// Connect an AI: add your own API key for a cloud AI. The key goes to Tandem on this PC, which encrypts it; it never comes back here.
 (()=>{
   let list=[],changed=()=>{},open='',busy=false;
   const dlg=document.createElement('dialog');dlg.id='connectDlg';dlg.setAttribute('aria-labelledby','cnTitle');
@@ -32,7 +32,7 @@
     }catch(x){err.textContent=x.message;err.hidden=false;go.disabled=false;go.textContent='Test and add'}
     finally{busy=false}
   };
-  async function call(body){const r=await post('/connect',body),d=await r.json().catch(()=>({}));if(!d.providers)throw Error(d.error||'Orbitry did not answer.');list=d.providers;return d}
+  async function call(body){const r=await post('/connect',body),d=await r.json().catch(()=>({}));if(!d.providers)throw Error(d.error||'Tandem did not answer.');list=d.providers;return d}
   // Context and thinking for each model of a custom endpoint.
   const EFFORT={none:'Off',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max'};
   const size=n=>n>=1048576?+(n/1048576).toFixed(1)+'M':Math.round(n/1024)+'K';
@@ -66,7 +66,7 @@
       return el;
     }));
   }
-  const badge=p=>window.orbitryAI?.badge({provider:'cloud',model:p.id+':'})||'<i class="xDot"></i>';
+  const badge=p=>window.tandemAI?.badge({provider:'cloud',model:p.id+':'})||'<i class="xDot"></i>';
   // OpenCode: its free models work right away. A key or an account adds more. OpenCode itself is a program on this PC.
   function opencode(p,error){
     const f=document.createElement('form');f.autocomplete='off';
@@ -74,10 +74,10 @@
     const button=(t,fn,c='')=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=c;b.onclick=()=>fn(b);return b},note=t=>{const n=document.createElement('p');n.className='cnNote';n.textContent=t;return n},acts=(...x)=>{const d=document.createElement('div');d.className='cnActs';d.append(...x);return d},sp=()=>{const s=document.createElement('span');s.className='sp';return s};
     const err=document.createElement('p');err.className='cnErr';err.setAttribute('role','alert');err.textContent=error;err.hidden=!error;
     const look=b=>again(b,'Looking…',async()=>{await call({action:'refresh',id:'opencode'});paint();changed()});
-    if(!p.installed){f.append(note('OpenCode is a free program that adds models to Orbitry, some of them without a key. It opens a window that installs it with npm.'),err,acts(sp(),button('Look again',look),button('Install OpenCode',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'install',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);if(r.page){dlg.close();post('/openext',{target:r.page,browser:true});return toast('Installing it needs Node.js. The OpenCode page shows other ways.')}toast('When that window is done, press Look again.')}),'primary')));f.onsubmit=e=>e.preventDefault();return f}
+    if(!p.installed){f.append(note('OpenCode is a free program that adds models to Tandem, some of them without a key. It opens a window that installs it with npm.'),err,acts(sp(),button('Look again',look),button('Install OpenCode',b=>again(b,'Opening…',async()=>{const r=await(await post('/setup',{action:'install',id:'opencode',window:true})).json();if(r.error)throw Error(r.error);if(r.page){dlg.close();post('/openext',{target:r.page,browser:true});return toast('Installing it needs Node.js. The OpenCode page shows other ways.')}toast('When that window is done, press Look again.')}),'primary')));f.onsubmit=e=>e.preventDefault();return f}
     const have=[...p.saved.map(x=>({...x,own:true})),...p.accounts.filter(a=>!p.saved.some(s=>s.id===a.id)).map(a=>({...a,name:p.services.find(s=>s.id===a.id)?.name||a.id}))];
     for(const x of have){const d=document.createElement('div'),n=p.models.filter(m=>m.startsWith(x.id+'/')).length;d.className='cnSaved';d.innerHTML='<span><b></b><small></small></span>';$('b',d).textContent=x.name;$('small',d).textContent=(x.own?'Your key':x.key?'Key saved in OpenCode':'Signed in')+' · '+n+(n===1?' model':' models');
-      d.append(button(x.own?'Remove':'Sign out',async b=>{if(busy||!await askUser(x.own?'Remove your '+x.name+' key? It is deleted from this PC.':'Sign out of '+x.name+' in OpenCode? This also counts for OpenCode outside Orbitry.',x.name,x.own?'Remove':'Sign out'))return;again(b,'…',async()=>{await call({action:x.own?'remove':'signout',id:'opencode',service:x.id});paint();changed()})}));f.append(d)}
+      d.append(button(x.own?'Remove':'Sign out',async b=>{if(busy||!await askUser(x.own?'Remove your '+x.name+' key? It is deleted from this PC.':'Sign out of '+x.name+' in OpenCode? This also counts for OpenCode outside Tandem.',x.name,x.own?'Remove':'Sign out'))return;again(b,'…',async()=>{await call({action:x.own?'remove':'signout',id:'opencode',service:x.id});paint();changed()})}));f.append(d)}
     const l=document.createElement('label'),pick=document.createElement('input'),names=document.createElement('datalist'),k=document.createElement('label'),key=document.createElement('input');
     names.id='cnServices';for(const s of p.services){const o=document.createElement('option');o.value=s.name;names.append(o)}l.append('Service ('+p.services.length+' to choose from)',pick,names);pick.setAttribute('list','cnServices');pick.placeholder='Type a name, for example OpenRouter';pick.spellcheck=false;pick.value='OpenCode Zen';pick.onfocus=()=>pick.select();
     k.append('API key',key);key.type='password';key.autocomplete='new-password';key.spellcheck=false;key.maxLength=2000;key.placeholder='Paste your key';
@@ -99,7 +99,7 @@
         // A custom endpoint: show where it points, let the key be replaced, or remove it.
         const f=document.createElement('form');f.autocomplete='off';
         f.innerHTML='<p class="cnNote"></p><div class="cnModelsTop"><b>Models</b><small role="status"></small><button type="button" class="cnRefresh">Refresh</button></div><div class="cnModels"></div>'+
-          '<p class="cnNote">Context is how much of the chat Orbitry sends. It does not change the size the server was started with.</p>'+
+          '<p class="cnNote">Context is how much of the chat Tandem sends. It does not change the size the server was started with.</p>'+
           '<label>Add a model by name (only if the server lists none)<input data-add spellcheck="false" maxlength="200" placeholder="model-id"></label><label>API key<input type="password" autocomplete="new-password" spellcheck="false" maxlength="500"></label>'+
           '<p class="cnErr" role="alert" hidden></p><div class="cnActs"><span class="sp"></span><button type="button" class="cnOff">Remove</button><button type="submit" class="primary">Test and update</button></div>';
         $('.cnNote',f).textContent=p.name+' · '+p.maker;
@@ -111,7 +111,7 @@
           catch(x){note.textContent='Showing the saved list. '+x.message}
           finally{busy=false;again.disabled=go.disabled=false}
         };
-        if(!p.info||p.models.some(m=>!p.info[m]))setTimeout(()=>{if(f.isConnected)again.click()}); // Saved before Orbitry kept these details.
+        if(!p.info||p.models.some(m=>!p.info[m]))setTimeout(()=>{if(f.isConnected)again.click()}); // Saved before Tandem kept these details.
         key.placeholder=p.hasKey?'Saved. Paste a new key to replace it':'None saved. Paste one if this endpoint needs a key';
         f.onsubmit=async e=>{
           e.preventDefault();if(busy)return;busy=true;go.disabled=true;go.textContent='Testing…';err.hidden=true;
@@ -131,7 +131,7 @@
         f.innerHTML='<label>API key<input type="password" autocomplete="new-password" spellcheck="false" maxlength="500"></label>'+(p.regions?'<label>'+(p.id==='glm'?'Plan':'Region')+'<select></select></label>':'')+
           '<p class="cnErr" role="alert" hidden></p><div class="cnActs"><a target="_blank" rel="noreferrer">Get a key</a><span class="sp"></span>'+(p.connected?'<button type="button" class="cnOff">Disconnect</button>':'')+'<button type="submit" class="primary"></button></div>';
         const key=$('input',f),sel=$('select',f),go=$('.primary',f),err=$('.cnErr',f);
-        key.placeholder=p.connected?'Saved. Paste a new key to replace it':'Paste your '+p.name+' key';$('a',f).href=p.keys;$('a',f).onclick=()=>dlg.close(); // The page opens inside Orbitry, under this dialog.
+        key.placeholder=p.connected?'Saved. Paste a new key to replace it':'Paste your '+p.name+' key';$('a',f).href=p.keys;$('a',f).onclick=()=>dlg.close(); // The page opens inside Tandem, under this dialog.
         go.textContent=p.connected?'Test and update':'Test and connect';
         if(sel){for(const [v,l] of p.regions)sel.add(new Option(l,v));sel.value=p.region||p.regions[0][0]}
         if(p.id==='sonar'){const n=document.createElement('p');n.className='cnNote';n.textContent='Testing sends one very short message, which Perplexity may charge for.';err.before(n)}
@@ -154,7 +154,7 @@
   $('.cnClose',dlg).onclick=()=>dlg.close();
   dlg.onclose=()=>{open='';box.replaceChildren();cxShow(false);cxClear()}; // Leaves no typed key behind.
   const credits={};
-  window.orbitryConnect={
+  window.tandemConnect={
     // Members for the picker: provider "cloud", model "<connection>:<model id>".
     get models(){return list.filter(p=>p.connected).flatMap(p=>p.models.map(id=>({id:'cloud|'+p.id+':'+id,kind:'model',provider:'cloud',model:p.id+':'+id,label:id.split('/').pop(),hint:p.name})))},
     // How much chat to send a connected model, in tokens.
@@ -175,7 +175,7 @@
     async tune(model,ctx,effort){const e=this.endpoint(model);try{await call({action:'tune',id:e.id,model:e.model,ctx,effort})}catch(x){toast(x.message)}changed()},
     async load(){
       try{await call({action:'list'});changed();if(list.some(p=>p.own&&p.installed&&!p.connected))await call({action:'list',wait:true})}catch{return}changed();
-      // Endpoints saved before Orbitry kept context and thinking details: ask the server once, quietly.
+      // Endpoints saved before Tandem kept context and thinking details: ask the server once, quietly.
       for(const p of list.filter(p=>p.custom&&p.models.some(m=>!p.info?.[m])))try{await call({action:'saveCustom',id:p.id});changed()}catch{}
     },
     async show(mode){try{await call({action:'list'})}catch(e){return toast(e.message)}open=list.some(p=>p.custom&&p.id===mode)?mode:'';paint();if(mode==='custom')cxShow(true);dlg.showModal()}

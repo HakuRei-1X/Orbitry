@@ -57,5 +57,5 @@
     if(!list.length)return;host.media||=box(list,cwd,inside);body.after(host.media);
     for(const v of playing)if(v.isConnected)v.play().catch(()=>{});
   }
-  window.orbitryMedia={find,paint,playing:host=>[...(host.media?.querySelectorAll('video,audio')||[])].filter(v=>!v.paused)};
+  window.tandemMedia={find,paint,playing:host=>[...(host.media?.querySelectorAll('video,audio')||[])].filter(v=>!v.paused)};
 })();

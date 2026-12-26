@@ -9,7 +9,7 @@ export function shorten(text,where){
   const mid=text.slice(a.length,text.length-b.length).split('\n').filter(l=>l.trim()),bad=[...new Set(mid.filter(l=>BAD.test(l)).map(l=>l.trim().slice(0,240)))];
   // The first problems usually cause the rest, and the last ones are the newest.
   const show=bad.length>16?[...bad.slice(0,11),'… '+(bad.length-16)+' more like these …',...bad.slice(-5)]:bad;
-  return a+'\n\n[Orbitry left out '+mid.length+' lines here to save tokens. '+(where?'Full output: '+where+' (search or read only the part you need).':'Run it again if you need them.')+']\n'+(show.length?'[Lines left out that mention a problem:]\n'+show.join('\n')+'\n[End of those lines]\n':'')+'\n'+b;
+  return a+'\n\n[Tandem left out '+mid.length+' lines here to save tokens. '+(where?'Full output: '+where+' (search or read only the part you need).':'Run it again if you need them.')+']\n'+(show.length?'[Lines left out that mention a problem:]\n'+show.join('\n')+'\n[End of those lines]\n':'')+'\n'+b;
 }
 // Saved under a name made from its content, so the same output is saved once. Returns '' when it cannot be saved.
 function save(dir,text){try{const f=path.join(dir,'output-'+hash(text)+'.txt');fs.mkdirSync(dir,{recursive:true});if(!fs.existsSync(f))fs.writeFileSync(f,text);return f}catch{return ''}}
@@ -40,7 +40,7 @@ export function trimOld(b,dir){
   const size=list.map(m=>JSON.stringify(m).length),after=[];let sum=0,from=-1;for(let i=size.length-1;i>=0;i--){after[i]=sum;sum+=size[i]}
   // Worth it when what goes is at least twice what has to be read again: paid back after about five steps.
   for(let i=open.length-1,g=0;i>=0;i--){g+=open[i].text.length-500;if(g>=ENOUGH&&g>=(after[open[i].at]-g)*2)from=i}
-  if(from>=0)for(const x of open.slice(from))shrink(x,x.text.slice(0,300)+'\n\n[Orbitry left out the rest of this older result to save tokens. '+(x.tool==='read'?'Read the file again':'Do it again')+' if you need it.]');
+  if(from>=0)for(const x of open.slice(from))shrink(x,x.text.slice(0,300)+'\n\n[Tandem left out the rest of this older result to save tokens. '+(x.tool==='read'?'Read the file again':'Do it again')+' if you need it.]');
   return n?{n,tokens:Math.round(cut/4)}:null;
 }
 

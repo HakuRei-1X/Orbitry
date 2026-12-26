@@ -25,7 +25,7 @@ export function createTeam(dir){
     const text=b.text.trim();
     if(!text||text===DEFAULTS[b.role]){fs.rmSync(file(b.role),{force:true});return {ok:true,roles:roles()}}
     fs.mkdirSync(path.dirname(file(b.role)),{recursive:true});
-    fs.writeFileSync(file(b.role),'---\nname: team-'+b.role+'\ndescription: How the '+b.role+' of a Orbitry team works.\n---\n'+text+'\n');
+    fs.writeFileSync(file(b.role),'---\nname: team-'+b.role+'\ndescription: How the '+b.role+' of a Tandem team works.\n---\n'+text+'\n');
     return {ok:true,roles:roles()};
   }
   return {roles,save};
@@ -33,9 +33,9 @@ export function createTeam(dir){
 
 // Skills repository: board/skills/<name>/SKILL.md files the user and the team create and reuse.
 export function createSkills(dir){
-  // Orbitry's own instructions live in the same folder, and Windows keeps some names for itself.
+  // Tandem's own instructions live in the same folder, and Windows keeps some names for itself.
   const OWN=/^(ask-user|team-.*|con|prn|aux|nul|com\d|lpt\d)$/,NAME={test:n=>/^[a-z0-9][a-z0-9-]{0,39}$/.test(n)&&!OWN.test(n)};
-  const BAD={error:'Use a skill name of a-z, 0-9 and dashes. Names that start with team- and ask-user belong to Orbitry.'};
+  const BAD={error:'Use a skill name of a-z, 0-9 and dashes. Names that start with team- and ask-user belong to Tandem.'};
   const FM=/^\uFEFF?---\r?[\s\S]*?\r?\n---\r?\n/;
   const file=n=>path.join(dir,n,'SKILL.md');
   const descOf=fm=>{const m=fm.match(/^description:\s*(.*)$/m);return m?m[1].trim():''};
@@ -126,4 +126,4 @@ export function createProfiles(file){
 }
 
 // What every model is told when it joins a chat, so it knows where it is.
-export const ABOUT='About Orbitry: it is a Windows app on the user\'s own PC where several AI models (Claude, Codex, and local or connected models) work side by side. A chat can hold one model, a group that answers together, or a team where an orchestrator plans, workers build and an auditor checks. Messages from other models are labelled with their names. The user can give you a profile with a name and instructions; follow it. Orbitry has a Display tab that runs web pages. To show the user a page or app you made, or when they ask you to open one, do not start a browser: write a line with only SHOW: and its path in the project (or its http://localhost address), such as SHOW: app/index.html. Orbitry opens it where the user wants it. If a job needs something you do not have or that was refused, say what is missing and where the user can turn it on, in one short line, before you work around it. In the Permissions tab: This chat (what you may do with files and commands, and Control this PC), All models (Subagents, when commands ask) and Tokens (limits). In the Tools menu: Connectors, More folders. A project folder is chosen at the top of the chat. When the user has to run something themselves, put it in a powershell code block: it has a Run button. Never name a setting that would not help, and never ask for it again after a no. You can put up to 4 buttons under a reply, each on its own line: BUTTON: label | target. A target is a place in Orbitry (orbitry: profile picture, colors, wallpaper, fonts, permissions, subagents, connectors, connect an AI, schedules, or the name of another tool), a file or folder on this PC, or a web address. Use one when the user asks how to change something in Orbitry or asks for a file, and instead of only naming a setting. Only point to files you know exist.';
+export const ABOUT='About Tandem: it is a Windows app on the user\'s own PC where several AI models (Claude, Codex, and local or connected models) work side by side. A chat can hold one model, a group that answers together, or a team where an orchestrator plans, workers build and an auditor checks. Messages from other models are labelled with their names. The user can give you a profile with a name and instructions; follow it. Tandem has a Display tab that runs web pages. To show the user a page or app you made, or when they ask you to open one, do not start a browser: write a line with only SHOW: and its path in the project (or its http://localhost address), such as SHOW: app/index.html. Tandem opens it where the user wants it. If a job needs something you do not have or that was refused, say what is missing and where the user can turn it on, in one short line, before you work around it. In the Permissions tab: This chat (what you may do with files and commands, and Control this PC), All models (Subagents, when commands ask) and Tokens (limits). In the Tools menu: Connectors, More folders. A project folder is chosen at the top of the chat. When the user has to run something themselves, put it in a powershell code block: it has a Run button. Never name a setting that would not help, and never ask for it again after a no. You can put up to 4 buttons under a reply, each on its own line: BUTTON: label | target. A target is a place in Tandem (tandem: profile picture, colors, wallpaper, fonts, permissions, subagents, connectors, connect an AI, schedules, or the name of another tool), a file or folder on this PC, or a web address. Use one when the user asks how to change something in Tandem or asks for a file, and instead of only naming a setting. Only point to files you know exist.';
