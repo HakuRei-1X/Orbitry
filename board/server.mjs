@@ -38,7 +38,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { createSubs, claudeSubs, codexSubs ,shellEnv} from './subs.mjs';
 import { createKids } from './kids.mjs';
-import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';
+import { claudeArgs, claudeTurn, codexTool, codexTurn, learnClaude } from './providers.mjs';import { noHits } from './shellwords.mjs';
 import {createPlus} from './plus.mjs';
 import {createCare} from './care.mjs';
 import {createProject} from './project.mjs';
@@ -658,6 +658,7 @@ function send(a, prompt, shown, opts = {}) {
   if(opts.said)job.said=opts.said;if(opts.chat)job.chat=opts.chat;if(opts.older)job.older=opts.older;
   if(opts.paired)job.paired=true;
   if(opts.guide)job.guide=true;
+  if(opts.team)job.team=true;
   if(opts.about)job.about=true;
   if(Array.isArray(opts.folders)&&opts.folders.length)job.folders=opts.folders;
   if(opts.unified)Object.assign(job,{unified:true,paired:opts.paired,retried:opts.retried,sharedId:opts.sharedId,folder:agentCwd(a),permission:a.permission,chatOnly:!!a.chatOnly});
@@ -742,7 +743,7 @@ function start(a, job, kind = 'chat', pcOnce = false) {
   }
   // Ask/plan/to-do cards: only for desktop chat turns where the user is at the screen.
   if (kind==='chat' && !policy.chat && !policy.discord && source==='desktop')
-    policy.tools = { mcp: path.join(HERE, 'orbitry-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key };
+    policy.tools = { mcp: path.join(HERE, 'orbitry-tools.mjs'), url: `http://127.0.0.1:${PORT}/agent-tool`, key: TOOLS_KEY, agent: a.key, noPlan: !!job.team }; // A team has its own question about the plan. Two would look as if it got stuck.
   if(kind==='chat'&&!policy.chat&&!policy.discord&&source==='desktop'){policy.more=moreFolders(job.folders,cwd);if(!isCodex&&!nda.find(cwd))policy.links=mcp.claude();else if(isCodex){policy.link=harness.share.bridgeNow(cwd);if(policy.link)policy.link.permit=(t,input)=>new Promise(yes=>{if(a.run?.policy!==policy)return yes({allow:false,reason:'This turn has ended.'});requestApproval(a,'link'+crypto.randomUUID(),t.id,JSON.stringify(input,null,2).slice(0,6000),ok=>yes({allow:ok}))})}}
   const options={policy,cwd,images:kind==='chat'?job.images||[]:[],session:isolated ? null : a.sessionId,autoCompact:a.autoCompact,trim:trimOn,kind,extra:splitArgs(cfg.claude_args),shared:named(typed)};
   const memDir=path.dirname(memPath());
@@ -1052,7 +1053,7 @@ function codexNotification(a, method, data) {
   }
   if(!completed)return;
   c.text=clean(tool.text); if(tool.files)c.files=tool.files; if(item.type==='fileChange')Object.assign(c,codeOf(codexDiff(item.changes)));
-  const problem=['failed','declined','denied','cancelled'].includes(item.status)||item.success===false||item.exitCode!=null&&item.exitCode!==0;
+  const problem=['failed','declined','denied','cancelled'].includes(item.status)||item.success===false||item.exitCode!=null&&item.exitCode!==0,none=item.type==='commandExecution'&&noHits(item.command,item.exitCode,item.aggregatedOutput||c.live);
   const detail=item.aggregatedOutput || item.error?.message || item.failure ||
     (item.type==='fileChange'?item.changes?.map(ch=>ch.path+'\n'+(ch.diff||'')).join('\n'):null) ||
     (item.type==='webSearch'?item.results?.map(h=>[h.title,h.url].filter(Boolean).join(' ')).join('\n'):null) || c.live;
@@ -1060,7 +1061,7 @@ function codexNotification(a, method, data) {
   if(Number.isFinite(item.durationMs))c.elapsed=item.durationMs;
   output(c,detail);
   const reason=item.status==='declined'?'Permission declined':(item.error?.message || item.failure || detail || 'The tool failed. Open the project folder and check its permissions.');
-  endCmd(a,c,problem?'error':'ok',problem?String(reason).slice(-700):'');
+  endCmd(a,c,problem&&!none?'error':'ok',problem&&!none?String(reason).slice(-700):'');
   updateActivity(a);
 }
 function updateActivity(a) {
@@ -2178,8 +2179,8 @@ const server = http.createServer(async (req, res) => {
       b.trim=trimOn;b.fresh=!ls&&+b.fresh>=1000?(+b.had>60000?Math.min(+b.fresh,FRESH_LEAST):+b.fresh):0;if(b.provider==='claude'&&!ls)freshEnv(env,b.fresh);
       const folder=b.cwd?chatFolder(b.cwd,''):noFolder();
       if(!folder)return json({error:"This chat's project folder is not available."},400);
-      // Builders change files, so they only run after a checkpoint that can undo them.
-      if(b.role==='builder'&&!validHash(b.before))return json({error:'No checkpoint, so nothing was built.'},409);
+      // A checkpoint that is sent along must be a real one. Without one the chat already says that there is no Undo.
+      if(b.role==='builder'&&b.before!==undefined&&!validHash(b.before))return json({error:'No checkpoint, so nothing was built.'},409);
       if(ls)localTrack(ls.origin,ls.upstream||ls.id,res);
       if(b.images!==undefined&&(ls||!validImages(b.images)))return json({error:ls?ls.id+' cannot see pictures.':'Invalid picture.'},400);
       const pictures=b.images?.length?cacheImages(b.images).filter(Boolean):[];
@@ -2206,11 +2207,12 @@ const server = http.createServer(async (req, res) => {
       const cwd=chatFolder(b.cwd,'');
       if(!b.cwd||!cwd)return json({error:'Choose an existing project folder.'},400);
       if(b.action==='snapshot'){
-        const hash=await ckpt.snapshot(cwd,'team build');
-        return hash?json({hash}):json({error:'Orbitry cannot checkpoint this folder'+(ckpt.why(cwd)?' ('+ckpt.why(cwd)+')':'')+', so builders will not edit it. Choose a project folder.'},409);
+        // Without a checkpoint the team still builds, like a chat does. It only says that there is no Undo.
+        const hash=await ckpt.before(cwd,'team build',+process.env.ORBITRY_TEAM_WAIT||45000);
+        return json(hash?{hash}:{hash:'',why:{'folder too broad':'this is a whole drive or a main folder such as Desktop or Downloads','git unavailable':'Git is not installed'}[ckpt.why(cwd)]||'saving a copy of this folder took too long'});
       }
       if(b.action==='changes'){
-        const after=validHash(b.after)?b.after:await ckpt.snapshot(cwd,'team build end');
+        const after=validHash(b.after)?b.after:validHash(b.before)?await ckpt.before(cwd,'team build end',+process.env.ORBITRY_TEAM_WAIT||45000):'';
         const r=await ckpt.changes(cwd,b.before,after);return json({...r,after},r.error?409:200);
       }
       if(b.action==='undo'){
@@ -2355,7 +2357,7 @@ const server = http.createServer(async (req, res) => {
       const join=parallel?.lead?'[Join '+agents[parallel.lead].name+' on this project now. Use orbitry-sync list and the latest handoff. Take a complementary part, claim files and start immediately. Do not delegate again.]\n\n':'';
       const older={};if(local&&b.back===true)for(const k of targets)older[k]=await lookBack(b,agentCwd(pick(k)),k,String(b.said||'').slice(0,8000),String(b.chat||'').slice(0,40));
       if(once){if(sentOnce.has(once))return json({ok:true});sentOnce.add(once);if(sentOnce.size>200)sentOnce.delete(sentOnce.values().next().value)}
-      for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
+      for (const k of targets) send(pick(k), preface(pick(k), both, sharedId) + join + assignment, text,{source,unified,paired:both||!!parallel,sharedId,images,fullPaths,thumbs:images.length&&thumbs.length?thumbs:undefined,force:local&&b.force===true,guide:local&&b.guide===true,team:local&&b.team===true,about:local&&b.about===true,folders:local?b.folders:undefined,...(local?{said:typeof b.said==='string'?b.said.slice(0,8000):'',chat:String(b.chat||'').slice(0,40),older:older[k]}:{})});
       shared('YOU  ->  ' + (both ? 'CODEX + CLAUDE CODE' : targets[0] === 'codex' ? 'CODEX' : 'CLAUDE CODE'), text);
       return json({ ok: true,...(parallel?{started:targets}:{}) });
     }
@@ -2851,7 +2853,7 @@ server.listen(PORT, '127.0.0.1', () => { if (!argv.includes('--no-window')) open
 // index.html changes: tell open pages to reload. server.mjs changes: restart once no agent is working.
 const mtime = f => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
 const uiVersion=()=>['index.html','draw.js','daily.js','go.js','daily.css','work.js','work.css','browse.js','browse.css','guide.js','guide.css','display.js','display.css','surface.js','archive.js','fun.js','fun.css','picker.js','picker.css','spelling.js','asks.js','asks.css','tabs.js','tabs.css','menus.js','menus.css','plus.js','media.js','plus.css','care.js','project.js','pages.js','flow.js','lab.js','lab.css','studio.js','studio.css','versions.js','versions.css','welcome.js','welcome.css','profiles.js','ai.js','ai.css','connect.js','team-view.js','team-view.css','carousel.js','team-dialog.js','team-dialog.css'].map(mtime).join('/');
-const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
+const serverVersion=()=>['server.mjs','connect.mjs','setup.mjs','jobs.mjs','opencode.mjs','learn.mjs','recall.mjs','harness.mjs','harness-guard.mjs','allow.mjs','providers.mjs','shellwords.mjs','runtime.mjs','crossagent.mjs','checkpoints.mjs','localproxy.mjs','gpu.mjs','parallel.mjs','local-agent.mjs','local-chat.mjs','extras.mjs','team.mjs','model-tools.mjs','tool-loop.mjs','fun.mjs','spelling.mjs','local-history.mjs','chat-log.mjs','core.mjs','lab.mjs','studio.mjs','studio-desk.mjs','bigsafe.mjs','site.mjs','hunt.mjs','project.mjs','pc.mjs','kids.mjs','mcp.mjs','trim.mjs','subs.mjs'].map(mtime).join('/');
 // Esc pressed during full computer use: pc-mcp writes a stop file. Stop that turn and switch control off.
 function pcStopFile(a) { return path.join(HERE, 'pc-stop-' + a.key + '.flag'); }
 setInterval(() => { for (const a of Object.values(agents)) if (a.computerUse && fs.existsSync(pcStopFile(a))) {

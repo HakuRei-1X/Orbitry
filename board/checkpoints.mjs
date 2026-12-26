@@ -51,13 +51,14 @@ function tooBroad(cwd) {
 const listed = new Set();
 function ready(cwd) {
   if (!cwd || !fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) return false;
-  if (skip.has(cwd)) return false;
+  if (skip.has(cwd) && skip.get(cwd) !== 'git unavailable') return false; // Git may have been installed since.
   if (tooBroad(cwd)) { skip.set(cwd, 'folder too broad'); return false; }
   const dir = dirFor(cwd);
   if (!fs.existsSync(path.join(dir, 'HEAD'))) {
     fs.mkdirSync(dir, { recursive: true });
     const r = spawnSync('git', ['init', '-q', '--bare', dir], { windowsHide: true, encoding: 'utf8' });
     if (r.status !== 0) { skip.set(cwd, 'git unavailable'); return false; }
+    skip.delete(cwd);
     fs.mkdirSync(path.join(dir, 'info'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'info', 'exclude'), EXCLUDE.join('\n') + '\n');
     fs.writeFileSync(path.join(dir, 'orbitry-folder.txt'), cwd);
@@ -87,10 +88,10 @@ async function commit(cwd, label) {
 // Snapshot the folder now. Resolves to the commit hash, or '' when checkpoints are off for this folder.
 // Big creative files are copied next to it (bigsafe.mjs). `told` hears the hash before that copying.
 export const snapshot = (cwd, label = 'turn', told) => queued(cwd, async () => { const h = await commit(cwd, label).catch(() => ''); told?.(h); if (h) await big.keep(idOf(cwd), path.resolve(cwd), h).catch(() => {}); return h; });
-// Before a model starts: 5 seconds at most for the project files, and up to a minute more while big files are still being copied.
-export async function before(cwd, label) {
+// Before a model starts: 5 seconds at most for the project files (a team waits longer), and up to a minute more while big files are still being copied.
+export async function before(cwd, label, most = 5000) {
   let h = '', t; const wait = ms => new Promise(r => { t = setTimeout(() => r(undefined), ms); }), p = snapshot(cwd, label, x => h = x).catch(() => '');
-  let r = await Promise.race([p, wait(5000)]); clearTimeout(t);
+  let r = await Promise.race([p, wait(most)]); clearTimeout(t);
   if (r === undefined && h) { r = await Promise.race([p, wait(60000)]); clearTimeout(t); }
   return r ?? (h || undefined);
 }

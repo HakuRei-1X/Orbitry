@@ -19,7 +19,7 @@ const TOOLS = [
   { name: 'ask_agent', description: 'Ask the other AI (codex or claude) as a read-only helper in the same project folder, and get its answer. Good for a second opinion, a review, or research in parallel. The helper cannot edit files. Takes up to 20 minutes.',
     annotations: { readOnlyHint: true },
     inputSchema: { type: 'object', required: ['agent', 'prompt'], properties: { agent: { type: 'string', enum: ['codex', 'claude'] }, prompt: { type: 'string', description: 'Full task. The helper does not see this chat.' } } } },
-];
+].filter(t => t.name !== 'propose_plan' || !process.env.ORBITRY_TOOLS_NOPLAN); // In a team Orbitry itself asks about the plan.
 
 function call(name, args) {
   if (!URL_) return Promise.reject(new Error('Orbitry is not running.'));
@@ -44,7 +44,7 @@ process.stdin.on('data', d => {
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.id == null) continue;
     if (m.method === 'initialize') out({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'orbitry', version: '1.0.0' },
-      instructions: 'Orbitry UI tools. ask_user: ask the user with buttons instead of guessing. propose_plan: get approval before big changes. update_todos: keep a visible checklist on multi-step work.' } });
+      instructions: 'Orbitry UI tools. ask_user: ask the user with buttons instead of guessing. ' + (process.env.ORBITRY_TOOLS_NOPLAN ? '' : 'propose_plan: get approval before big changes. ') + 'update_todos: keep a visible checklist on multi-step work.' } });
     else if (m.method === 'tools/list') out({ jsonrpc: '2.0', id: m.id, result: { tools: TOOLS } });
     else if (m.method === 'tools/call') {
       call(m.params.name, m.params.arguments || {})

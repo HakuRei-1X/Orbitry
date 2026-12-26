@@ -1,7 +1,7 @@
 import {holdOpen} from './subs.mjs';
 import {trimHook,trimCommand} from './trim.mjs';
 import path from 'node:path';
-import { clean } from './runtime.mjs';
+import { clean } from './runtime.mjs';import { bare } from './shellwords.mjs';
 import { claudeLock } from './private.mjs';
 
 // Claude Code shares its thinking only when asked, and versions before this one stop at an option they do not know.
@@ -33,13 +33,13 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
   if (policy.pc) servers['orbitry-pc']=pcServer(policy.pc);
   // Ask/plan/to-do cards in Orbitry. Claude's own AskUserQuestion/ExitPlanMode cannot reach the user in print mode.
   const deny=policy.guide?['Edit','Write','NotebookEdit']:[]; // Planner and auditor turns guide; they never edit.
-  if (policy.tools) { servers.orbitry=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode'); }
+  if (policy.tools) { servers.orbitry=toolsServer(policy.tools); deny.push('AskUserQuestion','ExitPlanMode',...(policy.tools.noPlan?['mcp__orbitry__propose_plan']:[])); }
   // More folders of this chat. Those that are only to look at stay unchanged.
   if(policy.more?.length){args.push('--add-dir',...policy.more.map(f=>f.path));for(const f of policy.more)if(!f.edit)for(const t of ['Edit','Write'])deny.push(t+'(//'+f.path[0].toLowerCase()+f.path.slice(2).replace(/\\/g,'/')+'/**)')}
   if (deny.length) args.push('--disallowedTools',...deny);
   const setups=[...(Object.keys(servers).length?[JSON.stringify({mcpServers:servers})]:[]),...(policy.links?[policy.links.file]:[])];if(setups.length)args.push('--mcp-config',...setups);
   const allow = policy.mode === 'ask' && !policy.discord ? [] : ['WebSearch','WebFetch'];
-  if (policy.tools) allow.push('mcp__orbitry__ask_user','mcp__orbitry__propose_plan','mcp__orbitry__update_todos','mcp__orbitry__ask_agent');
+  if (policy.tools) allow.push('mcp__orbitry__ask_user',...(policy.tools.noPlan?[]:['mcp__orbitry__propose_plan']),'mcp__orbitry__update_todos','mcp__orbitry__ask_agent');
   if(policy.full) allow.push('Read','Write','Edit','Glob','Grep','Bash','PowerShell','NotebookEdit');
   if (allow.length) {
     // --allowedTools is variadic. Do not override the existing Git allowlist.
@@ -50,7 +50,7 @@ export function claudeArgs({policy,session,extra,kind,shared}) {
 }
 
 export function toolsServer(t) {
-  return {command:process.execPath,args:[t.mcp],env:{ORBITRY_TOOLS_URL:t.url,ORBITRY_TOOLS_KEY:t.key,ORBITRY_TOOLS_AGENT:t.agent}};
+  return {command:process.execPath,args:[t.mcp],env:{ORBITRY_TOOLS_URL:t.url,ORBITRY_TOOLS_KEY:t.key,ORBITRY_TOOLS_AGENT:t.agent,...(t.noPlan?{ORBITRY_TOOLS_NOPLAN:'1'}:{})}};
 }
 export function pcServer(pc) {
   return {command:process.execPath,args:[pc.mcp],env:{ORBITRY_PC_AGENT:pc.agent,ORBITRY_PC_STOP:pc.stop,...(pc.name?{ORBITRY_PC_NAME:pc.name}:{})}};
@@ -192,7 +192,7 @@ export function codexTurn(p, options, prompt, handlers) {
 export function codexTool(item) {
   const {type}=item;
   switch(type) {
-    case 'commandExecution': return {kind:'shell',text:'$ '+(item.command||'Command')};
+    case 'commandExecution': return {kind:'shell',text:'$ '+(bare(item.command)||'Command')};
     case 'fileChange': {
       const changes=item.changes||[];
       const text=changes.map(c=>(c.kind?.type||'edit')+' '+path.basename(c.path||'')).join(', ');

@@ -1,3 +1,4 @@
+import {bare,noHits} from './shellwords.mjs';
 // What subagents do, from any program that reports it: who asked, what for, every message and step, and how it ended.
 // One view per subagent: {id,from,target,name,prompt,state,start,end,log:[{say}|{id,tool,text,ok}],result,can}
 const one=(s,n)=>String(s??'').replace(/\s+/g,' ').trim().slice(0,n);
@@ -60,8 +61,8 @@ export function codexSubs(subs,turns,method,x,child=''){
   if(x.turnId||method==='turn/started'&&x.turn?.id){turns.set(child,x.turnId||x.turn.id);subs.open(child,{can:true})}
   if(method==='turn/completed')return subs.end(child,x.turn?.status==='completed'?'done':x.turn?.status==='interrupted'?'stopped':'failed',x.turn?.error?.message);
   if(i.type==='agentMessage'&&done)return subs.say(child,i.text,i.id);
-  const what=i.type==='commandExecution'?['Run',i.command]:i.type==='fileChange'?['Edit',(i.changes||[]).map(c=>c.path).join(', ')]:i.type==='webSearch'?['Web search',i.query]:i.type==='mcpToolCall'?['Tool',i.tool]:null;
-  if(what)subs.step(child,{id:i.id,tool:what[0],text:what[1],...(done?{ok:!['failed','declined'].includes(i.status)&&!(i.exitCode>0)}:{})});
+  const what=i.type==='commandExecution'?['Run',bare(i.command)]:i.type==='fileChange'?['Edit',(i.changes||[]).map(c=>c.path).join(', ')]:i.type==='webSearch'?['Web search',i.query]:i.type==='mcpToolCall'?['Tool',i.tool]:null;
+  if(what)subs.step(child,{id:i.id,tool:what[0],text:what[1],...(done?{ok:!['failed','declined'].includes(i.status)&&!(i.exitCode>0&&!noHits(i.command,i.exitCode,i.aggregatedOutput))}:{})});
 }
 // Claude can leave a long command or a subagent running, end its answer, and is woken when that is done. Its input has to stay
 // open until then, or every tool it uses afterwards fails. Something that never ends, such as a dev server, is not waited for.

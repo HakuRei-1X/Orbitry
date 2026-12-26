@@ -86,6 +86,7 @@
     for(const f of fences(text).reverse()){
       if(!isTasks(f))continue;
       const list=read(f.body,!f.closed&&!done);
+      if(!list&&f.lang==='tasks'&&(f.closed||done)&&/^\s*(\[\s*\]\s*)?$/.test(f.body.join('\n'))){lines.splice(f.from,f.to-f.from+1);continue} // Nothing left to do: no empty box.
       if(!list&&(f.closed||done))continue;
       const plain=s=>one(s).replace(/[*`]/g,'');
       const md=list?['',...list.map((t,i)=>(i+1)+'. **'+plain(t.title)+'**'+(t.details?' '+one(t.details):'')+(t.files.length?' '+t.files.map(x=>'`'+plain(x)+'`').join(' '):'')),'']:['','*Writing the task list…*',''];

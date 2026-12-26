@@ -31,7 +31,7 @@ export function stuckWatch(limit=6,window=30){
   };
 }
 
-import {claudeLock} from './private.mjs';
+import {claudeLock} from './private.mjs';import {bare,noHits} from './shellwords.mjs';
 import {PC,isPc,pcStep} from './pc.mjs';
 // Local agents (model local:<id>) run Claude Code on the llama.cpp model with read-only file tools.
 const LOCAL_TOOLS='Read,Grep,Glob';
@@ -120,8 +120,6 @@ export function editDiff(tool,input,cwd){
 }
 // What a model is doing right now, for the live work view: {step:{id,tool,text,add?,del?}} and {stepDone:{id,ok}}.
 const count=s=>typeof s==='string'&&s?s.split('\n').length:0;
-// Codex names the whole shell call. People want to read the command in it.
-const bare=c=>{const m=/^"?[^"]*?(?:powershell|pwsh|cmd|bash)(?:\.exe)?"?(?:\s+-NoProfile)?\s+(?:-Command|-l?c|\/c)\s+([\s\S]+)$/i.exec(String(c??''));if(!m)return c;const s=m[1].trim(),q=s[0];return s.length>1&&(q==='"'||q==="'")&&s.endsWith(q)?q==='"'?s.slice(1,-1).replace(/\\(["\\])/g,'$1'):s.slice(1,-1):s};
 export function extraSteps(provider,o){
   const out=[],cut=s=>String(s??'').replace(/\s+/g,' ').slice(0,160);
   if(provider==='claude'){
@@ -144,7 +142,7 @@ export function extraSteps(provider,o){
   else if(i.type==='command_execution')out.push({step:{id,tool:'Run',text:cut(bare(i.command))}});
   else if(i.type==='file_change')out.push({step:{id,tool:'Edit',text:cut((i.changes||[]).map(c=>c.path).join(', '))}});
   else return out;
-  if(o.type==='item.completed')out.push({stepDone:{id,ok:i.status!=='failed'}});
+  if(o.type==='item.completed')out.push({stepDone:{id,ok:i.status!=='failed'||i.type==='command_execution'&&noHits(i.command,i.exit_code,i.aggregated_output)}});
   return out;
 }
 const LONG=' Start a command that may take over a minute (a render, an install, long tests) with run_in_background, then do other work or end your turn: you are told when it finishes. Never wait with sleep. Put temporary files in $TMPDIR, not /tmp: only there can you open them again.';

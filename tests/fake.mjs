@@ -31,7 +31,7 @@ async function turn(prompt,{canEdit,model,t,tool,askPermission}){
   else if(/\bASK_PERMISSION\b/.test(s)&&askPermission)text='Permission '+(await askPermission()?'allowed':'denied')+'.';
   else if(/\bASK_USER\b/.test(s)&&toolsEnv())text='You answered: '+await askOrbitry();
   else if(/MAKEPAGE/.test(s)&&role==='builder'){const f=path.join(cwd,'index.html');fs.writeFileSync(f,'<meta name=viewport content="width=device-width"><h1>Team '+Date.now()+'</h1><button onclick="nope.go()">Press</button>');await tool('Write',{file_path:f,content:'x'},true);text='I built it.'}
-  else if(role==='planner'){await tool('Glob',{pattern:'**/*'},true);text=/\bNOTASKS\b/.test(s)?'No code changes are needed.':'Here is the plan.\n\n'+fence(PLAN)}
+  else if(role==='planner'){await tool('Glob',{pattern:'**/*'},true);text=/\bFORGOTTASKS\b/.test(s)&&!s.includes('[It has no tasks block')?'My plan: make one file. Do you approve it?':/\bNOTASKS\b/.test(s)?'No code changes are needed.':'Here is the plan.\n\n'+fence(PLAN)}
   else if(role==='auditor'){await tool('Read',{file_path:path.join(cwd,'task1.txt')},fs.existsSync(path.join(cwd,'task1.txt')));text=audit(s)}
   else if(role==='builder'){
     // The task names its file; prefer a "Task" section over the overall goal above it.

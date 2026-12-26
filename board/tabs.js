@@ -1119,6 +1119,15 @@
   const teamApi=b=>post('/team',b).then(r=>r.json());
   const TASKS='End with exactly one fenced block labelled tasks that holds a JSON array, like this:\n```tasks\n[{"title":"Short name","details":"Exactly what to change and how to tell it worked","files":["path/file.js"]}]\n```\nUse 1 to 8 tasks. Tasks with different files are built at the same time by different workers, so split the work that way: list every file a task creates or changes in "files", and never list a file in two tasks. Only when a task really needs another one finished first, add "after":[1] with that task\'s number. A builder sees only its own task and the goal, so make each one complete. To choose who does a task, add "worker":"name" as listed under Builders. Give a small model only what fits it, and never a task that needs commands when it cannot run them.';
   function note(t,text){t.msgs.push({id:uid('m'),time:Date.now(),who:'orbitry',label:'Team',provider:'local',model:'',text})}
+  // The copy of the project before somebody edits it. Without one the work still goes on, and the chat says that there is no Undo.
+  async function safeFirst(t,r,get){
+    r.saving=(r.saving||0)+1;setStatus();let d;try{d=await get()}finally{r.saving--;setStatus()}
+    if(d.error)throw Error(d.error);
+    if(!d.hash&&!r.noUndo&&!r.stopped){r.noUndo=true;const text='Undo is off for this run: '+(d.why||'this folder could not be saved')+'. The team works on.';if(!t.msgs.some(m=>m.time>=(r.live?.at||0)&&m.text===text)){note(t,text);persist(t);if(T.active===t.id)paintPage()}}
+    return d;
+  }
+  // Without a copy to compare with: the files its own steps wrote.
+  const wroteBy=(t,m)=>[...new Set([...(m.steps||[]),...(m.subs||[]).flatMap(h=>h.log||[])].filter(s=>s.ok!==false&&/^(write|edit|multiedit|notebookedit)$/i.test(s.tool||'')).flatMap(s=>String(s.text||'').split(', ')).map(p=>within(t.cwd,p)).filter(Boolean))].map(path=>({path}));
   // Whose change is this? The task that listed the file, or the worker that edited it.
   const flat=f=>String(f||'').toLowerCase().replace(/\\/g,'/').replace(/^\.\//,'');
   function touched(w,file){
@@ -1193,10 +1202,10 @@
     // The roles you added yourself. Each gets the goal, what was done so far and what the other added roles said.
     const extras=async(when,done='')=>{
       for(const s of (team.steps||[]).filter(s=>s.when===when)){
-        const b=by(s.who);let snap;if(s.edit){snap=await api({action:'snapshot',cwd:t.cwd});if(!snap.hash)throw Error(snap.error||'Could not checkpoint the project folder.')}
+        const b=by(s.who);let snap;if(s.edit){snap=await safeFirst(t,r,()=>api({action:'snapshot',cwd:t.cwd}))}
         if(r.stopped)return false;warm(b);
-        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?{before:snap.hash}:{})},m=await relay(t,r,crowd,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+await useSkills('s:'+s.id,s.name+'\n'+goal)+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+where()+(s.edit?'':'\n\nDo not edit files.')+SPOTS+'Reply in under 15 lines.'+HELP(b),mine,{edit:!!s.edit,then:(b,m)=>consult(b,m,mine)});
-        if(snap){const c=await api({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({}));if(c.files){m.files=c.files;m.after=c.after;edits.patch+=c.patch||'';edits.n+=c.files.length;persist(t)}}
+        const mine={role:s.edit?'builder':'auditor',step:{id:s.id,name:s.name},dir:'Team',cwd:t.cwd,...(snap?.hash?{before:snap.hash}:{})},m=await relay(t,r,crowd,b,'[Your role in this team: '+s.name+']\n'+(s.text||'Do what your role says.')+await useSkills('s:'+s.id,s.name+'\n'+goal)+'\n\n[Goal from the user]\n'+goal.slice(0,4000)+(done?'\n\n[Done so far]\n'+done.slice(-12000):'')+(said?'\n\n[From the other roles]\n'+said.slice(-8000):'')+where()+(s.edit?'':'\n\nDo not edit files.')+SPOTS+'Reply in under 15 lines.'+HELP(b),mine,{edit:!!s.edit,then:(b,m)=>consult(b,m,mine)});
+        if(snap?.hash){const c=await api({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({}));if(c.files){m.files=c.files;m.after=c.after;edits.patch+=c.patch||'';edits.n+=c.files.length;persist(t)}}
         if(r.stopped)return false;if(m.error){stage('failed');return false}
         found(m.text);remembers(t,'s:'+s.id,m.text);
         said+=(said?'\n\n':'')+s.name+' ('+b.label+'):\n'+m.text.slice(0,4000);
@@ -1219,9 +1228,15 @@
     else if(!lead)tasks=[{title:goal.replace(/\s+/g,' ').slice(0,120),details:goal,files:[]}];
     if(!boss)stage('build',{tasks:plan0(tasks,0)});
     for(;boss;){
-      const m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+where()+'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. Put the path:line of every place you found into the details of the task that needs it. '+TASKS,{role:'planner',dir:names,pics});
+      let m=await relay(t,r,crowd,lead,skill('planner')+await useSkills('planner',goal)+'\n\n[Team planning. Builders: '+able+'. Auditor: '+checker+'. Do not edit files.]\n'+(feedback?'The user wants the plan changed: '+feedback+'\n\nCurrent plan:\n'+plan+'\n\n':'')+'Goal from the user:\n'+goal+notes()+where()+'\n\nAnswer questions and simple actions (such as opening an app) yourself, with no tasks. Look up only what the plan needs, with few and exact searches. If nothing needs to be built, just answer the user. Otherwise write a short plan. '+(team.approve?'The user approves it with a button that Orbitry shows once your reply ends with the tasks block, and nothing is built before that. So always end with that block, also when the user wants to see or approve the plan first, and do not ask for it yourself. ':'')+'Put the path:line of every place you found into the details of the task that needs it. '+TASKS,{role:'planner',dir:names,pics});
       if(r.stopped)return;if(m.error)return stage('failed');
-      tasks=deal(V.parseTasks(m.text));plan=m.text.slice(0,8000);found(m.text,tasks);remembers(t,'planner',m.text);
+      tasks=deal(V.parseTasks(m.text));
+      // A plan without its tasks would end here, with nothing to press. It is asked for them once.
+      if(!tasks.length&&!/```tasks/.test(m.text)&&/\b(plan|propos\w*|approv\w*)\b/i.test(m.text)&&/\b(plan|approv\w*|build|make|create|write|add|change|implement|fix|redesign|rewrite)\b/i.test(goal)){
+        m=await turn(t,by(m.who)||lead,m.prompt+'\n\n[Your plan]\n'+m.text.slice(0,8000)+'\n\n[It has no tasks block, so nobody can approve or build it]\nIf something is to be built, write the same plan again in short and end with the tasks block. If nothing is to be built, just give your answer again.',r,null,{role:'planner',dir:names});
+        if(r.stopped)return;if(m.error)return stage('failed');tasks=deal(V.parseTasks(m.text));
+      }
+      plan=m.text.slice(0,8000);found(m.text,tasks);remembers(t,'planner',m.text);
       if(!tasks.length){m.dir='You';t.pipe=null;return}
       stage(team.approve?'wait':'build',{tasks:plan0(tasks,0)});
       if(!team.approve)break;
@@ -1236,19 +1251,19 @@
     const AUTO=team.fixes==='auto',most=AUTO?8:team.fixes,asked=new Set();
     for(let round=0,from=boss?lead.label:'the user';;round++){
       if(round)stage('build',{round,past:[...(t.pipe.past||[]),...t.pipe.tasks.map(x=>({...x,state:x.state==='ok'?'fix':x.state}))],tasks:plan0(tasks,round)});else stage('build');
-      const W=r.work,reports=W.reports;let patch='',changed=0,turnNo=0;
+      const W=r.work,reports=W.reports;let patch='',changed=0,turnNo=0,blind=false;
       while(W.open.length||W.held.size){
         const fit=crew.filter(c=>!tired(r,c)),now=V.wave(tasks,W.open,fit.length?fit:crew,turnNo,4,[...W.held]);
         // Only stopped tasks are left, or everything else depends on one: the user decides.
         if(!now.length){stage('build',{hold:true});await new Promise(ok=>{r.wake=ok});r.wake=null;stage('build',{hold:false});if(r.stopped)return;continue}
         turnNo+=now.length;W.open=W.open.filter(i=>!now.some(w=>w.i===i));
         for(const w of now){const chip=t.pipe.tasks[w.i];chip.state='now';chip.who=w.who.label;chip.by=w.who.id}stage('build');
-        const snap=await api({action:'snapshot',cwd:t.cwd});if(!snap.hash)throw Error(snap.error||'Could not checkpoint the project folder.');
+        const snap=await safeFirst(t,r,()=>api({action:'snapshot',cwd:t.cwd}));
         if(r.stopped)return;
         const ran=await Promise.all(now.map(async({i,who:b})=>{
           const x=tasks[i],chip=t.pipe.tasks[i],near=now.filter(w=>w.i!==i).map(w=>tasks[w.i]);
           let m;for(;;){
-          const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},before:snap.hash,cwd:t.cwd};
+          const mine={role:'builder',dir:checker,task:{n:i+1,of:tasks.length,title:x.title,details:x.details,from,round},...(snap.hash?{before:snap.hash}:{}),cwd:t.cwd};
           m=await turn(t,b,skill('builder')+await useSkills('w:'+b.id,x.title+'\n'+x.details)+'\n\n[Goal]\n'+goal.slice(0,3000)+notes()+'\n\n[Your task, '+(i+1)+' of '+tasks.length+', from '+from+']\n'+x.title+'\n'+x.details+(x.files.length?'\nFiles: '+x.files.join(', '):'')+(x.again?'\n\n[Someone started this task before you and was stopped]\nIts files may be half done, or already finished. Read them first, then do only what is still missing. If nothing is missing, change nothing and say so in your report.':'')
             +(near.length?'\n\n[Being built by others right now. Do not touch these files]\n'+near.map(y=>y.title+': '+y.files.join(', ')).join('\n'):'')
             +(reports.length?'\n\n[Already done]\n'+reports.map(y=>y.title+': '+(y.files||'no file changes')).join('\n'):'')+where()+SPOTS+HELP(b),r,null,mine);m=await consult(b,m,mine);
@@ -1265,7 +1280,9 @@
           chip.state=held?'held':m.error?'failed':'ok';stage('build');return {i,b,x,m,held};
         }));
         // Record what changed even when a turn failed or was stopped, so it can be reviewed and undone.
-        const c=await api({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({})),mineOf=ran.map(()=>[]);
+        const c=snap.hash?await api({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({})):{},mineOf=ran.map(()=>[]);
+        // No copy to compare with: go by their own steps. A finished task counts as a change, because a command may have made it.
+        if(!c.files){blind=true;ran.forEach((w,k)=>{mineOf[k]=wroteBy(t,w.m);if(!w.m.error)changed+=mineOf[k].length||1})}
         for(const f of c.files||[]){const k=ran.findIndex(w=>touched(w,f.path));mineOf[k<0?Math.max(0,ran.findIndex(w=>!w.x.files.length)):k].push(f)}
         if(c.files){changed+=c.files.length;patch+=c.patch||''}
         ran.forEach(({b,x,m,held},k)=>{
@@ -1282,7 +1299,7 @@
       if(!audit)return finish(done);
       stage('audit');
       const ei=r.apis++,saw=ei in L.api?L.api[ei]:await eyes(t,reports.flatMap(x=>x.files?x.files.split(', '):[]));if(leaving)return new Promise(()=>{});L.api[ei]=saw;saveLive();if(r.stopped)return;
-      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):'none')+saw+where()+'\n\nReview the work. Go by what you can check, not by what the reports say: a task counts as done only when its result is really there and works. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
+      let m=await relay(t,r,crowd,audit,skill('auditor')+await useSkills('auditor',goal)+'\n\n[Team audit. Do not edit files.]\nGoal from the user:\n'+goal.slice(0,4000)+'\n\n[Builder reports]\n'+reports.map((x,i)=>(i+1)+'. '+x.title+' ('+x.who+')\nFiles changed: '+(x.files||'none')+'\n'+x.text).join('\n\n').slice(0,9000)+notes()+'\n\n[Changes]\n'+(patch?patch.slice(0,10000)+(patch.length>10000?'\n[trimmed: read the files for the rest]':''):blind?'not recorded this time: read the files themselves':'none')+saw+where()+'\n\nReview the work. Go by what you can check, not by what the reports say: a task counts as done only when its result is really there and works. Start from the changes above and read only what you need around them, not the whole project. Then write a line with VERDICT: PASS or VERDICT: FIX. For FIX, also list the fixes. '+(AUTO?'Ask for a fix only when something is broken or the goal is not met. Mention small things without asking for a fix. ':'')+'Reply in under 15 lines, not counting the tasks block. '+TASKS,{role:'auditor',dir:'You'},{last:team.builders});
       if(r.stopped)return;if(m.error)return stage('failed');
       let v=V.verdict(m.text);tasks=deal(V.parseTasks(m.text));found(m.text,tasks);remembers(t,'auditor',m.text);
       // Small models forget the verdict line. A list of fixes says it as well; without one the auditor is asked once more.
@@ -1317,14 +1334,14 @@
     async function work(n){
       const c=count[n.id]=(count[n.id]||0)+1,k=n.id+'.'+c,b=by(n.who),near=beside(n),before=G.ins(n.id).filter(l=>open.get(l.a+l.b)).map(l=>f.nodes.find(x=>x.id===l.a));let extra='',m;warm(b);
       for(let tries=0;;tries++){
-        let snap;if(n.edit){snap=await once(k+'b'+tries,()=>teamApi({action:'snapshot',cwd:t.cwd}));if(!snap.hash)throw Error(snap.error||'Could not checkpoint the project folder.')}if(r.stopped)return;
+        let snap;if(n.edit){snap=await safeFirst(t,r,()=>once(k+'b'+tries,()=>teamApi({action:'snapshot',cwd:t.cwd})))}if(r.stopped)return;
         const from=before.map(x=>x.name+':\n'+String(said[x.id]||'').slice(0,Math.max(2500,Math.floor(14000/before.length)))).join('\n\n'),text='[Your role in this team: '+n.name+']\n'+(n.text||'Do what your role says.')+await skillText(team.skills?.['s:'+n.id])+memoryText(team,'s:'+n.id)+'\n\n[Goal from the user]\n'+goal.slice(0,6000)+(from?'\n\n[What the roles before you said]\n'+from:'')
           +(near.length?'\n\n[Working at the same time as you: '+near.map(x=>x.name).join(', ')+'. '+(n.edit?'Do only your own part, and do not touch files that belong to theirs.':'')+']':'')
           +(fix[n.id]?'\n\n[Your earlier work came back with this. Fix it, and keep what was good]\n'+fix[n.id].slice(0,6000):'')+(n.check&&patches.length?'\n\n[Changes so far]\n'+patches.join('\n').slice(-10000)+(await once(k+'p'+tries,async()=>({say:await eyes(t,t.msgs.filter(x=>x.time>=L.at).flatMap(x=>(x.files||[]).map(f=>f.path)))}))).say:'')+extra
           +(n.edit?'':'\n\nDo not edit files.')+(n.check?'\n\nWrite a line with VERDICT: PASS or VERDICT: FIX. For FIX, say exactly what must change. Ask for a fix only when something is broken or the goal is not met.':'')+'\nName places that matter as path:line. Reply in under 20 lines.';
-        const mine={role:n.edit?'builder':'auditor',step:{id:n.id,name:n.name},dir:G.next(n.id).map(l=>f.nodes.find(x=>x.id===l.b).name).join(', ')||'You',cwd:t.cwd,...(snap?{before:snap.hash}:{}),...(pics&&!before.length?{pics}:{})};
+        const mine={role:n.edit?'builder':'auditor',step:{id:n.id,name:n.name},dir:G.next(n.id).map(l=>f.nodes.find(x=>x.id===l.b).name).join(', ')||'You',cwd:t.cwd,...(snap?.hash?{before:snap.hash}:{}),...(pics&&!before.length?{pics}:{})};
         sent.push({n:n.id,from:Date.now()});const me=sent.at(-1);m=await relay(t,r,crowd,b,text,mine,{edit:!!n.edit});me.to=Date.now();
-        if(snap){
+        if(snap?.hash){
           const ch=await once(k+'c'+tries,()=>teamApi({action:'changes',cwd:t.cwd,before:snap.hash}).catch(()=>({})));
           // Others changed files in the meantime: only what this role's own steps touched is its work.
           const shared=sent.some(x=>x!==me&&f.nodes.find(y=>y.id===x.n)?.edit&&(!x.to||x.to>me.from)),own=(ch.files||[]).filter(y=>!shared||touched({x:{files:[]},m},y.path));
@@ -1815,7 +1832,7 @@
     const since=sent?.since||Date.now();if(!sent&&m.live){m.live.sent={since,old,kept:!!kept,once:m.go?'':crypto.randomUUID()};saveLive()}
     // Until the server says it has the message, it is sent again after a reload. The server takes each one only once.
     const mine=m.live?.sent,got=sent&&(sent.got||!sent.once);
-    const d=got?{ok:true}:m.go?await m.go():await(await post('/send',{once:mine?.once||undefined,...recalls(t,m),text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined})).json().catch(e=>{if(e instanceof TypeError)throw e;return {}});
+    const d=got?{ok:true}:m.go?await m.go():await(await post('/send',{once:mine?.once||undefined,...recalls(t,m),text:persona(mem,pins(t,m)+(m.kit||'')+(m.role==='builder'?'':roster(t,mem))+text),images:m.pics?.map(p=>p.src),thumbs:m.pics?.map(p=>p.thumb),about:!kept||undefined,folders:t.folders,target:k,guide:m.role==='planner'||m.role==='auditor'||undefined,team:!!m.role||undefined})).json().catch(e=>{if(e instanceof TypeError)throw e;return {}});
     if(d.ok&&mine&&!mine.got){mine.got=true;saveLive()}
     if(!d.ok){if(m.live)delete m.live.sent;throw Error(d.error||'Could not reach '+NAMES[k]+'.')}
     const until=since+60*60000;let seen=false,idle=0;musing[k]=m;
@@ -2307,7 +2324,7 @@
     const t=cur();if(!t){page.classList.remove('isBusy','needsYou');return status.textContent=''}
     const r=runs.get(t.id),live=[...t.msgs.filter(m=>m.streaming).reduce((n,m)=>n.set(m.label,(n.get(m.label)||0)+1),new Map())].map(([l,n])=>l+(n>1?' ×'+n:''));
 const now=t.msgs.filter(m=>m.streaming),one=now.length===1?now[0]:null,age=one?Math.round((Date.now()-one.time)/1000):0,quiet=one&&!one.asks?.length?Math.round((Date.now()-(one.heard||one.time))/1000):0;
-    const say=r?.gate?'Waiting for your OK on the plan':r&&t.msgs.some(m=>m.asks?.length)?'Waiting for your OK · Esc to stop':r?(one?one.label+' '+doing(one)+(age>1?' '+secs(age):'')+(quiet>=20?' · nothing new for '+secs(quiet):''):live.length?live.join(', ')+' are answering…':'Working…')+(t.queue?.length?' · '+t.queue.length+(t.held?' on hold':' queued'):'')+' · Esc to stop':'';
+    const say=r?.gate?'Waiting for your OK on the plan':r&&t.msgs.some(m=>m.asks?.length)?'Waiting for your OK · Esc to stop':r?(one?one.label+' '+doing(one)+(age>1?' '+secs(age):'')+(quiet>=20?' · nothing new for '+secs(quiet):''):live.length?live.join(', ')+' are answering…':r.saving?'Saving a copy of your project first, so you can undo…':'Working…')+(t.queue?.length?' · '+t.queue.length+(t.held?' on hold':' queued'):'')+' · Esc to stop':'';
     if(status.textContent!==say)status.textContent=say;
     // The moving signal sits here too, one for each model that is working, so it is in view wherever you scroll.
     const going=r?now.filter(m=>!m.asks?.length).slice(0,4):[],marks=going.map(m=>m.id).join();
