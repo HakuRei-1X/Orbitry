@@ -15,7 +15,7 @@ export function createVersions({run}){
   const lined=(cwd,fn)=>{const k=path.resolve(cwd).toLowerCase(),next=(queue.get(k)||Promise.resolve()).then(fn,fn);queue.set(k,next.catch(()=>{}));return next};
   const git=(cwd,...args)=>run('git',['-c','core.quotepath=false','-c','core.longpaths=true',...args],cwd);
   async function need(cwd,...args){const r=await git(cwd,...args);if(r.code!==0)throw Error(line(r.err||r.out||'Git could not do that.',300));return r.out}
-  const cfg=async(cwd,k)=>{const r=await git(cwd,'config','--local','--get-all',k);const old=k.startsWith('tandem.')?await cfg(cwd,k.replace('tandem.','orbitry.')):[];return [...old,...(r.code?[]:r.out.split(/\r?\n/).filter(Boolean))]};
+  const cfg=async(cwd,k)=>{const r=await git(cwd,'config','--local','--get-all',k);const old=k.startsWith('tandem.')?await cfg(cwd,k.replace('tandem.','orbitry.')):[];return [...(r.code?[]:r.out.split(/\r?\n/).filter(Boolean)),...old]}; // The setting made under the name Orbitry is the newer one until it is changed here.
   function folder(cwd){
     if(typeof cwd!=='string'||!path.isAbsolute(cwd)||!fs.statSync(cwd,{throwIfNoEntry:false})?.isDirectory())throw Error('Choose a project folder for this chat first.');
     const p=path.resolve(cwd).toLowerCase(),home=os.homedir().toLowerCase();
@@ -52,13 +52,13 @@ export function createVersions({run}){
     async on(cwd){
       if((await git(cwd,'rev-parse','--show-toplevel')).code){
         await need(cwd,'init','-q','-b','main');const f=path.join(cwd,'.gitignore');if(!fs.existsSync(f))fs.writeFileSync(f,IGNORE);
-        await need(cwd,'config','--local','tandem.autosave','true');
+        await git(cwd,'config','--local','--unset-all','orbitry.autosave');await need(cwd,'config','--local','tandem.autosave','true');
       }
       const r=await saveNow(cwd,'First version');if(r.nothing&&(await git(cwd,'rev-parse','HEAD')).code)await commit(cwd,'First version','--allow-empty');return r;
     },
     save:(cwd,b)=>saveNow(cwd,b.text),
     async auto(cwd,b){if((await cfg(cwd,'tandem.autosave')).at(-1)!=='true')return {ok:true,off:true};return saveNow(cwd,b.text)},
-    async setauto(cwd,b){await need(cwd,'config','--local','tandem.autosave',b.on?'true':'false');return {ok:true}},
+    async setauto(cwd,b){await git(cwd,'config','--local','--unset-all','orbitry.autosave');await need(cwd,'config','--local','tandem.autosave',b.on?'true':'false');return {ok:true}},
     // Going back is itself a new version, and unsaved work is saved first, so nothing is ever lost.
     async back(cwd,b){
       if(!HASH.test(String(b.id||'')))throw Error('Unknown version.');const text=await need(cwd,'log','-1','--format=%s',b.id);

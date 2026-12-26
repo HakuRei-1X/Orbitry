@@ -18,6 +18,8 @@ The first time you open Tandem, a welcome screen finds what you already have and
 
 ## Updates
 
+The app was called Orbitry from version 1.4.1 to 1.6.2. Version 1.7.0 brings back the name Tandem. Run **TandemSetup.exe** to update in place and keep your chats and settings.
+
 Tandem looks for new releases here and shows a note when there is one. It never updates by itself: nothing downloads or installs until you click and agree. It only accepts releases published by HakuRei-1X, and checks the download against the fingerprint GitHub publishes. Chats and settings are kept.
 
 ## Build it yourself

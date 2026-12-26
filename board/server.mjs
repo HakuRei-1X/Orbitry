@@ -2049,7 +2049,7 @@ const server = http.createServer(async (req, res) => {
   const fromLauncher = req.headers['x-launcher'] === '1' && url.pathname === '/quit';
   if (url.pathname !== '/open' && !fromLauncher && req.headers['x-board'] !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
   const b = await body(req);
-  if(typeof b?.cwd==='string'&&/[\\/]Tandem files[\\/]?$/.test(b.cwd))sharedFolder();
+  if(typeof b?.cwd==='string'&&/[\\/](Tandem|Orbitry) files[\\/]?$/.test(b.cwd))sharedFolder();
   const pick = k => k==='codex'||k==='claude' ? agents[k] : null;
   const local=!phone && req.headers['x-tandem-desktop']===DESKTOP;
   const source=local?'desktop':'phone';

@@ -33,7 +33,7 @@ class Setup {
  static string Norm(string p){ return Path.GetFullPath(p).TrimEnd('\\')+"\\"; }
 
  // Shortcuts are made through Windows itself (IShellLink), because some PCs block Windows Script Host.
- // Create when missing; only ever replace or delete ones that point into our folder, or at a program that is gone.
+ // Replace links to this install, the previous registered Tandem, or a missing program.
  [ComImport,Guid("00021401-0000-0000-C000-000000000046")] class LinkObject {}
  [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("000214F9-0000-0000-C000-000000000046")] interface IShellLinkW {
   void GetPath([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder file,int max,IntPtr data,uint flags);
@@ -49,13 +49,16 @@ class Setup {
   var o=new LinkObject(); try { ((IPersistFile)o).Load(link,0); var s=new StringBuilder(1024); ((IShellLinkW)o).GetPath(s,s.Capacity,IntPtr.Zero,4); return s.ToString(); } finally { Marshal.FinalReleaseComObject(o); }
  }
  static bool Ours(string link,string dir){
-  try { return File.Exists(link)&&Norm(Path.GetDirectoryName(TargetOf(link))).Equals(Norm(dir),StringComparison.OrdinalIgnoreCase); } catch { return false; }
+  try { return File.Exists(link)&&Norm(Real(Path.GetDirectoryName(TargetOf(link)))).Equals(Norm(Real(dir)),StringComparison.OrdinalIgnoreCase); } catch { return false; }
  }
  static bool Dead(string link){ try { string t=TargetOf(link); return (Path.GetFileName(t).Equals("Tandem.exe",StringComparison.OrdinalIgnoreCase)||Path.GetFileName(t).Equals("Orbitry.exe",StringComparison.OrdinalIgnoreCase))&&!File.Exists(t); } catch { return false; } }
- static void Shortcut(string dir,string folder) {
+ static bool Previous(string link,string previous){
+  return previous!=null&&Ours(link,previous)&&Path.GetFileName(TargetOf(link)).Equals("Tandem.exe",StringComparison.OrdinalIgnoreCase);
+ }
+ static void Shortcut(string dir,string folder,string previous=null) {
   Directory.CreateDirectory(folder);
   string link=Path.Combine(folder,"Tandem.lnk"),exe=Path.Combine(dir,"Tandem.exe");
-  if(File.Exists(link)&&!Ours(link,dir)&&!Dead(link)) { Record("Kept existing shortcut "+link); return; }
+  if(File.Exists(link)&&!Ours(link,dir)&&!Dead(link)&&!Previous(link,previous)) throw new IOException("Kept existing shortcut "+link);
   var o=new LinkObject();
   try { var s=(IShellLinkW)o; s.SetPath(exe); s.SetWorkingDirectory(dir); s.SetIconLocation(exe,0); s.SetDescription("Tandem"); ((IPersistFile)o).Save(link,true); }
   finally { Marshal.FinalReleaseComObject(o); }
@@ -64,7 +67,7 @@ class Setup {
  }
  static string linksIn; // Test installs put their shortcuts here instead.
  static string Place(string name,Environment.SpecialFolder real){ return Path.Combine(linksIn==null?Environment.GetFolderPath(real):Path.Combine(linksIn,name),"Tandem.lnk"); }
- // Tandem was called Tandem before. Its old shortcuts go once the new ones are there.
+ // Orbitry shortcuts go only after their replacements are in place.
  static string OldName(string link){ return Path.Combine(Path.GetDirectoryName(link),"Orbitry.lnk"); }
  static string StartLink(){ return Place("Start",Environment.SpecialFolder.Programs); }
  static string DeskLink(){ return Place("Desktop",Environment.SpecialFolder.DesktopDirectory); }
@@ -96,29 +99,36 @@ class Setup {
  }
  static long SizeKb(string dir){ try { return new DirectoryInfo(dir).EnumerateFiles("*",SearchOption.AllDirectories).Sum(f=>f.Length)/1024; } catch { return 0; } }
 
- // The app was called Orbitry before 1.5.0. Once the new program is in place, its old program files go; chats and settings are not touched.
+ // Versions 1.5.0 through 1.6.2 shipped Orbitry filenames. Keep chats and settings.
  static readonly string[] OldFiles={ "Orbitry.exe",@"board\orbitry-tools.mjs",@"board\icon\orbitry.ico",@"board\icon\orbitry.png",@"board\icon\orbitry.svg",@"core\target\release\orbitry-core.exe","orbitry-scene.dll",@"orbitry-sync\sync.mjs" };
  static void RemoveOld(string dir){
   foreach(var f in OldFiles){ string p=Path.Combine(dir,f); if(File.Exists(p)) Try("Old file "+f,()=>File.Delete(p)); }
   string sync=Path.Combine(dir,"orbitry-sync"); if(Directory.Exists(sync)&&!Directory.EnumerateFileSystemEntries(sync).Any()) Try("Old folder",()=>Directory.Delete(sync));
  }
  // A pin on the taskbar keeps working: it now opens the new program.
- static void Pins(string dir){
+ static void Pins(string dir,string previous){
   string at=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"), exe=Path.Combine(dir,"Tandem.exe");
   if(!Directory.Exists(at)) return;
-  foreach(var l in Directory.GetFiles(at,"*.lnk")) if(Ours(l,dir)&&Path.GetFileName(TargetOf(l)).Equals("Orbitry.exe",StringComparison.OrdinalIgnoreCase)) Try("Taskbar pin",()=>{
-   var o=new LinkObject(); try { ((IPersistFile)o).Load(l,2); var s=(IShellLinkW)o; s.SetPath(exe); s.SetIconLocation(exe,0); ((IPersistFile)o).Save(l,true); } finally { Marshal.FinalReleaseComObject(o); }
-  });
+  foreach(var l in Directory.GetFiles(at,"*.lnk")) if(Previous(l,previous)||(Ours(l,dir)&&Path.GetFileName(TargetOf(l)).Equals("Orbitry.exe",StringComparison.OrdinalIgnoreCase))) Try("Taskbar pin",()=>Point(l,dir,exe));
+ }
+ static void Point(string link,string dir,string exe){
+  var o=new LinkObject(); try { ((IPersistFile)o).Load(link,2); var s=(IShellLinkW)o; s.SetPath(exe); s.SetWorkingDirectory(dir); s.SetDescription("Tandem"); s.SetIconLocation(exe,0); ((IPersistFile)o).Save(link,true); } finally { Marshal.FinalReleaseComObject(o); }
  }
  static bool Has(string dir){ return File.Exists(Path.Combine(dir,"Tandem.exe"))||File.Exists(Path.Combine(dir,"Orbitry.exe")); }
- // Without --dir: the copy that is already installed, wherever it is, so nobody ends up with two. Otherwise the usual folder.
+ static string Registered(string key){
+  try { using(var r=Registry.CurrentUser.OpenSubKey(key)){ string d=r==null?null:r.GetValue("InstallLocation") as string; if(!string.IsNullOrEmpty(d)&&Path.IsPathRooted(d)&&Has(d)) return Path.GetFullPath(d).TrimEnd('\\'); } } catch {}
+  return null;
+ }
+ // Orbitry can leave a pre-1.5 Tandem registration behind. Conversion removes the Orbitry key.
  static string Home(){
-  foreach(var k in new[]{Key,OldKey}) try { using(var r=Registry.CurrentUser.OpenSubKey(k)){ string d=r==null?null:r.GetValue("InstallLocation") as string; if(!string.IsNullOrEmpty(d)&&Path.IsPathRooted(d)&&Has(d)) return Path.GetFullPath(d).TrimEnd('\\'); } } catch {}
+  string installed=Registered(OldKey)??Registered(Key);
+  if(installed!=null) return installed;
   string programs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs"),old=Path.Combine(programs,"Orbitry"),now=Path.Combine(programs,"Tandem");
-  return !Has(now)&&Directory.Exists(Path.Combine(old,"board"))?old:now;
+  return Has(old)||(!Has(now)&&Directory.Exists(Path.Combine(old,@"board\chats")))?old:now;
  }
  static void DropOldKey(string dir){
-  try { using(var r=Registry.CurrentUser.OpenSubKey(OldKey)){ if(r==null) return; string d=r.GetValue("InstallLocation") as string; if(d==null||!Norm(d).Equals(Norm(dir),StringComparison.OrdinalIgnoreCase)) return; } Registry.CurrentUser.DeleteSubKeyTree(OldKey,false); } catch(Exception ex){ Record("Old entry: "+ex.Message); }
+  string d=Registered(OldKey);
+  if(d==null||Norm(Real(d)).Equals(Norm(Real(dir)),StringComparison.OrdinalIgnoreCase)) Registry.CurrentUser.DeleteSubKeyTree(OldKey,false);
  }
 
  static void Register(string dir){
@@ -174,14 +184,18 @@ class Setup {
    }
    if(!test) File.WriteAllLines(Path.Combine(dir,Manifest),files);
   }
-  if(!test) RemoveOld(dir);
   Record("Installed");
   string warning="";
   if(test) Shortcut(dir,here);
   else{
-   bool start=Try("Start menu",()=>Shortcut(dir,Path.GetDirectoryName(StartLink()))),desk=Try("Desktop shortcut",()=>Shortcut(dir,Path.GetDirectoryName(DeskLink())));
-   foreach(var l in Links()) if(File.Exists(l)&&Ours(OldName(l),dir)) Try("Old shortcut",()=>File.Delete(OldName(l)));
-   if(linksIn==null) { Try("Installed apps",()=>{ Register(dir); DropOldKey(dir); }); Try("Taskbar pins",()=>Pins(dir)); }
+   string previous=linksIn==null?Registered(Key):null;
+   if(previous!=null&&Norm(previous).Equals(Norm(dir),StringComparison.OrdinalIgnoreCase)) previous=null;
+   bool start=Try("Start menu",()=>Shortcut(dir,Path.GetDirectoryName(StartLink()),previous)),desk=Try("Desktop shortcut",()=>Shortcut(dir,Path.GetDirectoryName(DeskLink()),previous));
+   foreach(var l in Links()) if((l==StartLink()?start:desk)&&Ours(l,dir)&&(Ours(OldName(l),dir)||Dead(OldName(l)))) Try("Old shortcut",()=>File.Delete(OldName(l)));
+   else if(Ours(OldName(l),dir)) Try("Old shortcut",()=>Point(OldName(l),dir,exe)); // Another program owns the name Tandem there: the old shortcut stays and opens the new program.
+   if(linksIn==null) Try("Taskbar pins",()=>Pins(dir,previous));
+   RemoveOld(dir);
+   if(linksIn==null) Try("Installed apps",()=>{ Register(dir); DropOldKey(dir); });
    if(!start||!desk) warning="\nWindows did not allow "+(start?"the desktop shortcut":desk?"the Start menu entry":"the Start menu entry and the desktop shortcut")+". You can open Tandem.exe from the folder above.\n";
    else warning="\nFind it in the Start menu under All apps, or on your desktop.\n";
   }

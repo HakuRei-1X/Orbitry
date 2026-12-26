@@ -1,4 +1,4 @@
-// Tandem desktop host and usage panel. Rebuild from the install folder with Build-Tandem.ps1.
+// Tandem desktop host and usage panel. Build with MakePrivate.ps1.
 using System;
 using System.IO;
 using System.Net;
@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("Tandem")]
 [assembly:System.Reflection.AssemblyProduct("Tandem")]
 [assembly:System.Reflection.AssemblyDescription("Codex and Claude workspace")]
-[assembly:System.Reflection.AssemblyVersion("1.6.2.0")]
+[assembly:System.Reflection.AssemblyVersion("1.7.0.0")]
 
 static class Api {
   public static readonly string Session = Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
